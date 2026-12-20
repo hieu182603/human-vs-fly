@@ -115,7 +115,7 @@ scope.onmessage = (e) => {
               };
             })()
           : { seed: msg.seed, map, agents: msg.agents };
-      createMatch(setup)
+      createMatch({ ...setup, maxDynamicProps: msg.maxDynamicProps })
         .then((s) => {
           if (mine !== generation) return; // a newer start replaced this one
           sim = s;

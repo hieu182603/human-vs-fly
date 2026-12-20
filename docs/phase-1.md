@@ -176,14 +176,20 @@ Kill Cam 2,5 giây ở tốc độ 0,4; Near Miss 0,5 + 0,5 giây ở 0,25; bán
 | MVP-CTRL-03 | Hỗ trợ nhắm `assistAim`: xoay hướng tay về con ruồi đang chuyển động gần nhất trong nón 0,5 rad, tối đa 0,17 rad và giữ lại ít nhất 40% độ lệch, nên tự nó không bao giờ gây trúng                                                                                                                                                                                                                                | `touch.test.ts`: 2.000 ca ngẫu nhiên không vượt giới hạn xoay và không bao giờ về 0 độ lệch; bỏ qua vật đứng yên, ngoài nón, không có mục tiêu                                                                                                                           |
 | MVP-PERF-02 | `quality-presets.ts` (chỉ chứa dữ liệu preset): Mobile giới hạn 30 fps (`FrameLimiter`), pixel ratio tối đa 1,25, độ phân giải động từ 0,5 đến 1 (`DynamicResolution`), tối đa 5 vật Rapier động. Máy cảm ứng tự chọn Mobile; `?quality=low\|medium\|high\|mobile` ép preset. `main.ts` dùng pixel ratio, giới hạn fps và độ phân giải động của preset                                                            | `quality-presets.test.ts`: chọn preset, 30 fps trên màn 60 Hz và 120 Hz đúng 300 khung mỗi 10 giây, độ phân giải động giảm khi quá hạn, tăng chậm, bỏ qua một khung giật                                                                                                 |
 
+### Bổ sung M5
+
+- Khi bắt đầu trận, worker nhận giới hạn từ preset. Rapier lấy tối đa 5 đồ vật đầu theo thứ tự bản đồ ở Mobile, 8 ở máy tính. Vật còn lại vẫn hiển thị đúng chỉ số và có va chạm tĩnh. Đổi preset giữa trận chỉ đổi hình ảnh ngay, ngân sách vật lý áp dụng từ trận sau. `props-budget.test.ts` kiểm va chạm, số vật động và hash khi lặp lại.
+- `view.setEffects` tắt riêng bóng đổ và hậu kỳ (ánh xạ tông màu). Mobile và Thấp tắt cả hai. `lighting.test.ts` kiểm bóng của người, tay và đồ vật và từng tổ hợp công tắc. `quality-presets.test.ts` kiểm preset.
+- Nhãn nút, biểu tượng và tên trợ năng của điều khiển cảm ứng qua `t()`. `ui-m6.test.ts` kiểm cả `touch-ui.ts`.
+
 ### Chưa làm trong M5
 
 - Số đo 30 fps ổn định, p99 dưới 40 ms trong 5 phút trên một máy Android và một iPhone thật (phần chấp nhận của MVP-PERF-02): cần máy thật và chủ dự án đo, ghi vào biên bản. Hiện chưa có số nào.
 - "Người thử trên điện thoại hiểu điều khiển dưới 3 phút" (MVP-CTRL-03): cần người thử thật. Cũng chưa thử cảm giác ngưỡng vuốt, giữ chộp, vỗ trên màn hình thật.
 - "Cùng chuỗi Command cho cùng state hash với desktop": đã chứng minh ở mức một Command (cùng byte); chưa có test chạy cả trận bằng cảm ứng giả lập, vì cần bản ghi replay của M6 và M7.
-- Mobile giới hạn 5 vật Rapier: con số nằm trong preset (`maxDynamicProps`) nhưng việc áp vào sim thuộc phần sim và maps, chưa nối. Preset Mobile cũng chưa tắt được bóng, hiệu ứng hậu kỳ hay giảm chất lượng ánh sáng vì renderer chưa có công tắc nào (thuộc M4).
-- Người chưa có joystick đi bộ trên cảm ứng (spec không nêu): người chơi cảm ứng chưa đi được khi đứng, chỉ ngồi dậy rồi đứng cạnh giường.
-- Cài đặt đồ hoạ trong menu để đổi preset: M6 (menu và Settings).
+
+- Câu hỏi cho chủ dự án. Khi người đứng, nên dùng thao tác nào để đi bộ trên cảm ứng mà vẫn điều khiển được hai tay? Chưa triển khai vì spec chưa quy định.
+
 - Playwright cho cảm ứng chưa viết (cần chạy trên CI, không chạy máy này).
 
 ### Con số khởi đầu mới (chỉnh ở M7)
@@ -204,7 +210,7 @@ Phần sim (backend) làm trước và có test xác định; phần giao diện
 | MVP-MATCH-05 (điểm)      | `score.ts`: điểm người và ruồi từ sự kiện, tổng không âm, khoá điểm cao theo vai, độ khó, độ dài                                                                                                             | `rules.test.ts`, `match-m6.test.ts` (điểm tính từ sự kiện)                                                                                              |
 | MVP-FLOW-01 đến 08       | `ui/flow.ts` (máy trạng thái màn hình), `ui/screens.ts` (title, setup, tutorial, about, settings, pause, result, error), `ui/hud.ts`, loading                                                                | `ui/ui-m6.test.ts` (mọi đường đi), e2e `m1.spec.ts`, `m2.spec.ts`, `phase0.spec.ts` (chỉ chạy trên CI)                                                  |
 | MVP-SAVE-01, MVP-DATA-01 | `save.ts` (phiên bản, di chuyển dữ liệu, dữ liệu hỏng thì khôi phục mặc định, kỷ lục), `playlog.ts` (xuất nhật ký chơi), `apps/web/src/save/store.ts` (IndexedDB, chặn lưu thì vẫn chơi được)                | `rules.test.ts`, `ui/ui-m6.test.ts` (backend hỏng, dữ liệu hỏng, vòng đi về)                                                                            |
-| MVP-L10N-01              | `l10n/vi.json` (333 khoá), `t()`; chuỗi trong menu, HUD, gợi ý đều qua `t()`                                                                                                                                 | `ui/ui-m6.test.ts` (mọi khoá dùng đều tồn tại; không có tiếng Việt cứng trong mã trừ `touch-ui.ts` của M5)                                              |
+| MVP-L10N-01              | `l10n/vi.json` và `t()` cho menu, HUD, gợi ý và điều khiển cảm ứng                                                                                                                                           | `ui/ui-m6.test.ts` kiểm khoá tồn tại và rà chữ viết cứng                                                                                                |
 | MVP-A11Y-01, 02          | `ui/theme.ts` (tương phản >= 4,5:1), phụ đề, cỡ chữ, giảm chuyển động, đổi phím (`ui/keybinds.ts`), điều hướng menu bằng tay cầm                                                                             | `ui/ui-m6.test.ts` (tương phản, phím, vòng tiêu điểm)                                                                                                   |
 | MVP-CINE-03, 04, 05      | `packages/cinematic/src/rules.ts` (`CinematicPlanner`: hồi 60 giây, ngân sách 10% trận, Rage đúng một lần, cài đặt tất cả / chỉ Kill Cam / tắt)                                                              | `packages/cinematic/src/rules.test.ts`                                                                                                                  |
 | MVP-AUD-05               | `packages/audio/src/music.ts` (hạ nhạc 12 dB khi ruồi trong 50 cm, chuyển bài 2 giây), `direction.ts` (vòng chỉ hướng tiếng vo ve)                                                                           | `packages/audio/src/music.test.ts`                                                                                                                      |
@@ -220,7 +226,7 @@ Phần sim (backend) làm trước và có test xác định; phần giao diện
 
 - Âm lượng nhạc và môi trường chưa có tác dụng cho đến khi bộ âm thanh M4 đọc `settingsListeners`.
 - Playwright không chạy được trên máy này; các spec đã sửa theo luồng menu mới nhưng chỉ CI mới chứng minh.
-- `touch-ui.ts` (M5) còn chuỗi tiếng Việt viết cứng, vi phạm L10N.
+
 - Hash vàng đổi từ 2103754588 sang 4032785116 do M3 đổi hình học `BEDROOM_GRAYBOX` (rèm, blanket-fold), không phải do M6; luật M6 không đổi hash trước khi vào Rage.
 
 ### Con số khởi đầu mới (chỉnh ở M7)

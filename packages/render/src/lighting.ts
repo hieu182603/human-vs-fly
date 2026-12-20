@@ -77,7 +77,15 @@ export class LightRig {
     this.sky = new THREE.HemisphereLight(0xffffff, 0x404050, 0);
     this.street = new THREE.DirectionalLight(0xffffff, 0);
     // Street light enters through the curtain on the east wall.
-    this.street.position.set(2, 3, 1);
+    // Place the shadow camera outside the bedroom while preserving the light direction.
+    this.street.position.set(4, 6, 2);
+    const shadow = this.street.shadow;
+    shadow.mapSize.set(512, 512);
+    shadow.normalBias = 0.005;
+    shadow.camera.left = shadow.camera.bottom = -4;
+    shadow.camera.right = shadow.camera.top = 4;
+    shadow.camera.far = 12;
+    shadow.camera.updateProjectionMatrix();
     this.lamp = new THREE.PointLight(0xffb469, 0, 4, 1.6);
     this.lamp.position.set(NIGHTLIGHT_AT[0], NIGHTLIGHT_AT[1], NIGHTLIGHT_AT[2]);
     this.ceiling = new THREE.PointLight(0xfff1d6, 0, 9, 1.2);

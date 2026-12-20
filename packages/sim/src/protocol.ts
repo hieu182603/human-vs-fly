@@ -14,6 +14,7 @@ export type ToWorker =
       readonly mode: 'match';
       readonly seed: number;
       readonly mapId: string;
+      readonly maxDynamicProps?: number;
       readonly playerRole: PlayerRole;
       readonly durationSeconds: number;
       readonly difficulty?: Difficulty;
@@ -24,6 +25,7 @@ export type ToWorker =
       readonly mode: 'sandbox';
       readonly seed: number;
       readonly mapId: string;
+      readonly maxDynamicProps?: number;
       readonly agents: readonly AgentSpec[];
     }
   /** Quantized Command (32 bytes) for one locally controlled agent; transferred. */

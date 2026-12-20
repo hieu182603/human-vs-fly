@@ -1,5 +1,6 @@
 import { MIN_TOUCH_TARGET, TouchFly, TouchHands } from '@hvf/input';
 import type { FlyTouchButton, HumanTouchButton } from '@hvf/input';
+import { t } from './l10n/index.ts';
 
 /** MVP-CTRL-03 virtual buttons: placement is pure so a test can check the 44 pt rule. */
 export interface ButtonRect {
@@ -42,19 +43,31 @@ export function layoutButtons(
   return out;
 }
 
-const HUMAN_BUTTONS: readonly [HumanTouchButton, string][] = [
-  ['wave', 'Xua tay'],
-  ['sitUp', 'Đứng dậy'],
-  ['interact', 'Bật đèn'],
-  ['crouch', 'Cúi'],
-];
-const FLY_BUTTONS: readonly [FlyTouchButton, string][] = [
-  ['up', 'Lên'],
-  ['down', 'Xuống'],
-  ['boost', 'Tăng tốc'],
-  ['land', 'Đậu'],
-  ['buzz', 'Vo ve'],
-];
+/** Short touch labels fit the buttons. The pause symbol also has a spoken name. */
+export function touchLabels(): {
+  human: readonly [HumanTouchButton, string][];
+  fly: readonly [FlyTouchButton, string][];
+  pauseIcon: string;
+  pauseLabel: string;
+} {
+  return {
+    human: [
+      ['wave', t('action.human.wave')],
+      ['sitUp', t('touch.human.sitUp')],
+      ['interact', t('touch.human.interact')],
+      ['crouch', t('action.human.crouch')],
+    ],
+    fly: [
+      ['up', t('action.fly.up')],
+      ['down', t('action.fly.down')],
+      ['boost', t('action.fly.boost')],
+      ['land', t('touch.fly.land')],
+      ['buzz', t('action.fly.buzz')],
+    ],
+    pauseIcon: t('touch.pauseIcon'),
+    pauseLabel: t('pause.title'),
+  };
+}
 
 const CSS = `
 #touch{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;display:none;z-index:5}
@@ -162,22 +175,23 @@ export function createTouchUi(): TouchUi {
     if (!role) return;
     const w = innerWidth;
     const h = innerHeight;
+    const labels = touchLabels();
     if (role === 'human') {
-      layoutButtons(HUMAN_BUTTONS.length, w, h, 'center').forEach((r, i) => {
-        const [name, label] = HUMAN_BUTTONS[i] as [HumanTouchButton, string];
+      layoutButtons(labels.human.length, w, h, 'center').forEach((r, i) => {
+        const [name, label] = labels.human[i] as [HumanTouchButton, string];
         root.append(makeButton(label, r, (d) => human.setButton(name, d)));
       });
     } else {
-      layoutButtons(FLY_BUTTONS.length, w, h, 'right', 3).forEach((r, i) => {
-        const [name, label] = FLY_BUTTONS[i] as [FlyTouchButton, string];
+      layoutButtons(labels.fly.length, w, h, 'right', 3).forEach((r, i) => {
+        const [name, label] = labels.fly[i] as [FlyTouchButton, string];
         root.append(makeButton(label, r, (d) => fly.setButton(name, d)));
       });
       root.append(stickBase);
     }
-    const pause = makeButton('II', { x: w - 14 - 48, y: 14, size: 48 }, (d) => {
+    const pause = makeButton(labels.pauseIcon, { x: w - 14 - 48, y: 14, size: 48 }, (d) => {
       if (d) ui.onPause();
     });
-    pause.setAttribute('aria-label', 'Tạm dừng');
+    pause.setAttribute('aria-label', labels.pauseLabel);
     root.append(pause);
   }
 

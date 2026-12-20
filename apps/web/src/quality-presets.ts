@@ -16,11 +16,15 @@ export interface QualityPreset {
   readonly minScale: number;
   readonly maxScale: number;
   readonly maxDynamicProps: number;
+  readonly shadows: boolean;
+  readonly postProcessing: boolean;
 }
 
 export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
   low: {
     name: 'low',
+    shadows: false,
+    postProcessing: false,
     maxPixelRatio: 1,
     targetFps: 0,
     minScale: 0.6,
@@ -29,6 +33,8 @@ export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
   },
   medium: {
     name: 'medium',
+    shadows: true,
+    postProcessing: true,
     maxPixelRatio: 1.5,
     targetFps: 0,
     minScale: 0.65,
@@ -37,6 +43,8 @@ export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
   },
   high: {
     name: 'high',
+    shadows: true,
+    postProcessing: true,
     maxPixelRatio: 2,
     targetFps: 0,
     minScale: 0.75,
@@ -45,6 +53,8 @@ export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
   },
   mobile: {
     name: 'mobile',
+    shadows: false,
+    postProcessing: false,
     maxPixelRatio: 1.25,
     targetFps: 30,
     minScale: 0.5,

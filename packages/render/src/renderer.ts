@@ -5,6 +5,22 @@ import type { BackendPreference } from './interpolate.ts';
 import { LightRig } from './lighting.ts';
 import { surfaceLook } from './surfaces.ts';
 
+export interface RenderEffects {
+  readonly shadows: boolean;
+  readonly postProcessing: boolean;
+}
+
+/** Both renderer backends use the same directional shadow and final colour transform. */
+export function applyRenderEffects(
+  renderer: Pick<THREE.WebGPURenderer, 'toneMapping' | 'shadowMap'>,
+  rig: LightRig,
+  effects: RenderEffects,
+): void {
+  renderer.shadowMap.enabled = effects.shadows;
+  rig.street.castShadow = effects.shadows;
+  renderer.toneMapping = effects.postProcessing ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+}
+
 export interface GameRenderer {
   readonly renderer: THREE.WebGPURenderer;
   readonly scene: THREE.Scene;
@@ -14,6 +30,7 @@ export interface GameRenderer {
   resize(width: number, height: number, pixelRatio: number): void;
   /** Room light (MVP-MAP-02): dark with street light, nightlight, or ceiling light. */
   setLights(state: LightState): void;
+  setEffects(effects: RenderEffects): void;
   render(): void;
   dispose(): void;
 }
@@ -56,10 +73,14 @@ export async function createGameRenderer(
     setLights(state) {
       rig.apply(state);
     },
+    setEffects(effects) {
+      applyRenderEffects(renderer, rig, effects);
+    },
     render() {
       renderer.render(scene, camera);
     },
     dispose() {
+      rig.street.shadow.dispose();
       renderer.dispose();
     },
   };
@@ -103,6 +124,7 @@ export function createPropViews(
       const mesh = debug.getObjectByName(s.id);
       if (!mesh) continue;
       debug.remove(mesh);
+      mesh.castShadow = true;
       mesh.position.sub(origin);
       group.add(mesh);
     }
@@ -177,6 +199,8 @@ export function addMapDebugBoxes(scene: THREE.Scene, map: MapDefinition): THREE.
       (s.box.min[1] + s.box.max[1]) / 2,
       (s.box.min[2] + s.box.max[2]) / 2,
     );
+    // The walls and ceiling must let the directional light enter the room.
+    mesh.receiveShadow = true;
     mesh.name = s.id;
     group.add(mesh);
   }

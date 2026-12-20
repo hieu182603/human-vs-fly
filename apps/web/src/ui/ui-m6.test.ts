@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { defaultSave, sanitizeSettings } from '@hvf/sim/rules';
 import { allKeys, hasKey, t } from '../l10n/index.ts';
+import { touchLabels } from '../touch-ui.ts';
 import { createSaveStore, type Backend } from '../save/store.ts';
 import { INITIAL_FLOW, nextFlow, SCREENS, type FlowEvent, type FlowState } from './flow.ts';
 import { parseLicenses } from './about.ts';
@@ -45,10 +46,29 @@ describe('MVP-L10N-01 strings', () => {
     expect(missing).toEqual([]);
   });
 
-  it('no Vietnamese text is hard-coded in the menu, HUD or main code', () => {
-    const vi = /[ăâđêôơưàáạảãèéẹẻẽìíịỉĩòóọỏõùúụủũỳýỵỷỹ]/i;
+  it('uses short Vietnamese labels for both sets of touch buttons and names the pause icon', () => {
+    const labels = touchLabels();
+    expect(Object.fromEntries(labels.human)).toEqual({
+      wave: 'Xua tay',
+      sitUp: 'Đứng dậy',
+      interact: 'Bật đèn',
+      crouch: 'Cúi',
+    });
+    expect(Object.fromEntries(labels.fly)).toEqual({
+      up: 'Lên',
+      down: 'Xuống',
+      boost: 'Tăng tốc',
+      land: 'Đậu',
+      buzz: 'Vo ve',
+    });
+    expect(labels.pauseIcon).toBe('II');
+    expect(labels.pauseLabel).toBe('Tạm dừng');
+  });
+
+  it('no Vietnamese text is hard-coded in the UI, including touch controls', () => {
+    const vi = /[ăâđêôơưàáãèéìíĩòóõùúũý\u1ea0-\u1ef9]/i;
     const bad = files
-      .filter((f) => !f.includes('l10n') && !f.endsWith('touch-ui.ts')) // touch-ui.ts is M5's
+      .filter((f) => !f.includes('l10n'))
       .filter((f) => vi.test(readFileSync(f, 'utf8').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')));
     expect(bad).toEqual([]);
   });

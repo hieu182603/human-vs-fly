@@ -70,6 +70,8 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
       torso.position.set(0, 0.3, 0.05);
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), face);
       head.name = 'human-head';
+      torso.castShadow = true;
+      head.castShadow = true;
       head.position.set(0, 0.74, 0.05);
       group.add(torso, head);
       scene.add(group);
@@ -121,6 +123,7 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
             new THREE.CapsuleGeometry(radius, Math.max(1e-4, a.distanceTo(b)), 4, 12),
             skin,
           );
+          mesh.castShadow = true;
           scene.add(mesh);
           meshes.push(mesh);
         }

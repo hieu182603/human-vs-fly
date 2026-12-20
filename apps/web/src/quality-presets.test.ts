@@ -11,6 +11,8 @@ describe('Mobile quality preset (MVP-PERF-02)', () => {
   it('is 30 fps, a lower pixel ratio, and 5 dynamic props', () => {
     expect(PRESETS.mobile.targetFps).toBe(30);
     expect(PRESETS.mobile.maxDynamicProps).toBe(5);
+    expect(PRESETS.mobile).toMatchObject({ shadows: false, postProcessing: false });
+    expect(PRESETS.high).toMatchObject({ shadows: true, postProcessing: true });
     expect(PRESETS.mobile.maxPixelRatio).toBeLessThan(PRESETS.high.maxPixelRatio);
     for (const p of [PRESETS.low, PRESETS.medium, PRESETS.high]) expect(p.maxDynamicProps).toBe(8);
   });

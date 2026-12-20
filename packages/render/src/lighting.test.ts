@@ -1,10 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { POSE_HAND_CAPSULES, poseLength, snapshotLength } from '@hvf/core';
 import { BEDROOM_GRAYBOX } from '@hvf/maps';
 import {
   addMapDebugBoxes,
-  createBlanketView,
+  applyRenderEffects,
   createActorViews,
+  createPropViews,
+  createBlanketView,
   LIGHT_LEVELS,
   LIGHT_STATE_ORDER,
   LightFlickerGuard,
@@ -12,6 +15,50 @@ import {
   lightLevelTotal,
   surfaceLook,
 } from './index.ts';
+
+describe('MVP-PERF-02 renderer effects', () => {
+  it('independently switches the street shadow and output tone mapping on a live rig', () => {
+    const scene = new THREE.Scene();
+    const rig = new LightRig(scene);
+    const output: Pick<THREE.WebGPURenderer, 'toneMapping' | 'shadowMap'> = {
+      shadowMap: { enabled: false, transmitted: false, type: THREE.PCFShadowMap },
+      toneMapping: THREE.NoToneMapping,
+    };
+    expect(rig.street.shadow.mapSize.toArray()).toEqual([512, 512]);
+    for (const shadows of [true, false, true]) {
+      for (const postProcessing of [true, false]) {
+        applyRenderEffects(output, rig, { shadows, postProcessing });
+        rig.apply('ceiling');
+        expect(output.shadowMap.enabled).toBe(shadows);
+        expect(rig.street.castShadow).toBe(shadows);
+        expect(rig.ceiling.castShadow || rig.lamp.castShadow).toBe(false);
+        expect(output.toneMapping).toBe(
+          postProcessing ? THREE.NeutralToneMapping : THREE.NoToneMapping,
+        );
+      }
+    }
+  });
+
+  it('casts shadows from the human, hands and moving props onto the room', () => {
+    const scene = new THREE.Scene();
+    const actors = createActorViews(scene);
+    const agents = new Float32Array(snapshotLength(1));
+    agents.set([0, 1, 0, 0]);
+    const pose = new Float32Array(poseLength(1, 0, 0));
+    pose[0] = 1;
+    actors.update(agents, pose);
+    const casters: THREE.Object3D[] = [];
+    scene.traverse((obj) => {
+      if (obj.castShadow) casters.push(obj);
+    });
+    expect(casters).toHaveLength(2 + POSE_HAND_CAPSULES);
+    const room = addMapDebugBoxes(scene, BEDROOM_GRAYBOX);
+    createPropViews(scene, BEDROOM_GRAYBOX, room);
+    expect(scene.getObjectByName('lamp-base')?.castShadow).toBe(true);
+    expect(room.getObjectByName('floor')?.receiveShadow).toBe(true);
+    expect(room.getObjectByName('ceiling')?.castShadow).toBe(false);
+  });
+});
 
 describe('MVP-MAP-02 three light states', () => {
   it('shows a flushed face in a Rage shot and restores it on exit', () => {

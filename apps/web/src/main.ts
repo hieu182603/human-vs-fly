@@ -249,7 +249,10 @@ async function boot(): Promise<void> {
 
   const worker = new Worker(new URL('./worker/sim.worker.ts', import.meta.url), { type: 'module' });
   const send = (msg: ToWorker | CinematicSettingMessage, transfer: Transferable[] = []): void =>
-    worker.postMessage(msg, transfer);
+    worker.postMessage(
+      msg.type === 'start' ? { ...msg, maxDynamicProps: quality.maxDynamicProps } : msg,
+      transfer,
+    );
   const input = new KeyboardMouse(canvas);
   const pad = new GamepadTracker();
   const touch = createTouchUi();
@@ -332,6 +335,7 @@ async function boot(): Promise<void> {
       s.preset !== 'auto' && !isPresetName(q)
         ? PRESETS[s.preset]
         : choosePreset(location.search, { coarsePointer: matchMedia('(pointer: coarse)').matches });
+    view.setEffects(quality);
     frameLimiter = new FrameLimiter(fpsCap(s, quality.targetFps));
     dynRes = new DynamicResolution(quality);
     document.body.dataset['quality'] = quality.name;

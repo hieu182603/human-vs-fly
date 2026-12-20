@@ -302,6 +302,8 @@ function forfeitCommandSystem(match: MatchSystem, ai?: AiParts): SimSystem {
 
 export interface MatchSetup {
   readonly seed: number;
+  /** Fixed at world creation. Replays of maps over budget must use the same limit. */
+  readonly maxDynamicProps?: number | undefined;
   readonly map: MapDefinition;
   readonly agents: readonly AgentSpec[];
   /** Match rules (countdown, clock, win and loss). Left out: a free sandbox with no clock. */
@@ -317,7 +319,7 @@ export interface MatchSetup {
 /** Builds a match with every sim system in place. Async because Rapier WASM must load first. */
 export async function createMatch(setup: MatchSetup): Promise<Simulation> {
   const rapier = await loadRapier();
-  const props = createPropsWorld(rapier, setup.map);
+  const props = createPropsWorld(rapier, setup.map, setup.maxDynamicProps);
   const world = createWorld(setup.seed, setup.agents);
   const boxes: StaticBox[] = toStaticBoxes(setup.map);
   // Heads move with the bodies; every system collides with them like with the room.

@@ -7,7 +7,7 @@ import {
   type V3,
   type WorldState,
 } from '@hvf/core';
-import type { MapDefinition, PropDef } from '@hvf/maps';
+import { MAX_DYNAMIC_PROPS, type MapDefinition, type PropDef } from '@hvf/maps';
 
 /**
  * Props physics: the lamp, the glass and the phone falling over and breaking (MVP-HAND-08,
@@ -31,6 +31,8 @@ export function loadRapier(): Promise<Rapier> {
 export interface PropsWorld {
   readonly rapier: Rapier;
   readonly world: World;
+  /** The first N entries in map order are dynamic throughout this match. */
+  readonly dynamicPropCount: number;
 }
 
 const half = (min: readonly number[], max: readonly number[], i: number): number =>
@@ -40,12 +42,24 @@ const mid = (min: readonly number[], max: readonly number[], i: number): number 
 
 /**
  * Creates a physics world with the map's fixed surfaces as fixed colliders, in map order. The
- * surfaces of loose props are left out; createPropsSystem adds them as moving bodies.
+ * first props up to the preset budget are added by createPropsSystem as moving bodies.
+ * Surfaces of any remaining props stay collidable as part of the room (MVP-MAP-06).
  */
-export function createPropsWorld(rapier: Rapier, map: MapDefinition): PropsWorld {
+export function createPropsWorld(
+  rapier: Rapier,
+  map: MapDefinition,
+  maxDynamicProps = MAX_DYNAMIC_PROPS,
+): PropsWorld {
+  if (
+    !Number.isInteger(maxDynamicProps) ||
+    maxDynamicProps < 0 ||
+    maxDynamicProps > MAX_DYNAMIC_PROPS
+  )
+    throw new RangeError(`maxDynamicProps must be an integer from 0 to ${MAX_DYNAMIC_PROPS}`);
+  const dynamicPropCount = Math.min(map.props.length, maxDynamicProps);
   const world = new rapier.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = TICK_SECONDS;
-  const loose = new Set(map.props.flatMap((p) => p.surfaces));
+  const loose = new Set(map.props.slice(0, dynamicPropCount).flatMap((p) => p.surfaces));
   for (const s of map.surfaces) {
     if (loose.has(s.id)) continue;
     const { min, max } = s.box;
@@ -54,7 +68,7 @@ export function createPropsWorld(rapier: Rapier, map: MapDefinition): PropsWorld
       .setFriction(0.7);
     world.createCollider(desc);
   }
-  return { rapier, world };
+  return { rapier, world, dynamicPropCount };
 }
 
 /** Hash of Rapier's full serialized state; compared across runs and machines. */
@@ -135,7 +149,7 @@ export function createPropsSystem(
   const all: PropState[] = [];
   const hands = new Map<string, { body: RigidBody; collider: Collider }>();
 
-  for (const def of map.props) {
+  for (const [index, def] of map.props.entries()) {
     const surfaces = def.surfaces.map((id) => {
       const s = map.surfaces.find((x) => x.id === id);
       if (!s) throw new Error(`prop ${def.id}: unknown surface ${id}`);
@@ -151,6 +165,16 @@ export function createPropsSystem(
       }
     }
     const origin: [number, number, number] = [mid(lo, hi, 0), mid(lo, hi, 1), mid(lo, hi, 2)];
+    const state: PropState = {
+      def,
+      broken: false,
+      disturbed: false,
+      position: { x: origin[0], y: origin[1], z: origin[2] },
+      rotation: [0, 0, 0, 1],
+    };
+    all.push(state);
+    // Keep a pose for every map index, even for props fixed in place on Mobile.
+    if (index >= props.dynamicPropCount) continue;
     const body = world.createRigidBody(
       rapier.RigidBodyDesc.dynamic()
         .setTranslation(origin[0], origin[1], origin[2])
@@ -182,14 +206,6 @@ export function createPropsSystem(
       colliders.push(world.createCollider(desc, body));
       parts.push({ id: s.id, half: h, local });
     }
-    const state: PropState = {
-      def,
-      broken: false,
-      disturbed: false,
-      position: { x: origin[0], y: origin[1], z: origin[2] },
-      rotation: [0, 0, 0, 1],
-    };
-    all.push(state);
     live.push({ state, body, colliders, parts, prevVel: { x: 0, y: 0, z: 0 } });
   }
 
