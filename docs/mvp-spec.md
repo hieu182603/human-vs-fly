@@ -1,6 +1,6 @@
 # Spec MVP: Human vs Fly Simulator, bản hoàn chỉnh với phòng ngủ
 
-Bản 0.4, ngày 20/12/2026 (D-01 đến D-03 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
+Bản 0.5, ngày 20/12/2026 (D-01 đến D-04 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
 
 MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, giao diện tiếng Việt, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (đã chốt ngày 20/12/2026, D-01).
 
@@ -118,7 +118,7 @@ Chơi lại từ Kết quả vào thẳng Trận với cùng thiết lập. Lầ
 
 ### MVP-FLOW-03 Thiết lập trận (P0)
 
-- Chọn vai: Người hoặc Ruồi. Độ khó AI: Dễ, Thường, Khó (mặc định Thường). Độ dài: 3, 5 hoặc 8 phút (mặc định 5, đề xuất D-04). Camera mặc định: người góc nhìn thứ nhất, ruồi góc nhìn thứ ba; đổi được.
+- Chọn vai: Người hoặc Ruồi. Độ khó AI: Dễ, Thường, Khó (mặc định Thường). Độ dài: 3, 5 hoặc 8 phút (mặc định 5, đã chốt D-04). Camera mặc định: người góc nhìn thứ nhất, ruồi góc nhìn thứ ba; đổi được.
 - Lựa chọn lần trước được nhớ (MVP-SAVE-01).
 - Chấp nhận: mọi tổ hợp 2 vai x 3 độ khó x 3 độ dài vào được trận đúng tham số (Vitest cho cấu hình trận, Playwright cho 2 tổ hợp).
 
@@ -160,7 +160,7 @@ Người thắng khi giết được ruồi; ruồi thắng khi hết giờ ho�
 
 ### MVP-MATCH-01 Độ dài và đồng hồ (P0)
 
-- Mặc định 5 phút (GDD 2.1), chọn được 3 hoặc 8 phút (đề xuất D-04). Đồng hồ ngừng khi tạm dừng và trong cinematic.
+- Mặc định 5 phút (GDD 2.1), chọn được 3 hoặc 8 phút (đã chốt D-04). Đồng hồ ngừng khi tạm dừng và trong cinematic.
 - Chấp nhận: trận 5 phút kết thúc đúng tick 36.000, không tính tick tạm dừng (Vitest).
 
 ### MVP-MATCH-02 Điều kiện thắng thua (P0)
@@ -742,14 +742,14 @@ M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài �
 
 ## 13. Quyết định còn mở
 
-D-01, D-02 và D-03 đã chốt ngày 20/12/2026; còn 4 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
+D-01 đến D-04 đã chốt ngày 20/12/2026; còn 3 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
 
 | Mã   | Câu hỏi                                                                                                     | Đề xuất                                                                                             |
 | ---- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | D-01 | MVP là bản hoàn chỉnh (menu, cài đặt, 3 độ khó, điểm, lưu, 4 cinematic, 2 ngôn ngữ), MVP từ 32 lên 38 tuần? | Đã chốt 20/12/2026: đồng ý 38 tuần, bản 1.0 khoảng tuần 71                                          |
 | D-02 | Người chơi vai người có thua sau 45 giây ở mức Cuồng nộ không?                                              | Đã chốt 20/12/2026: lên Cuồng nộ thì có 45 giây tăng sức, không hạ được ruồi là thua (MVP-MATCH-05) |
 | D-03 | Ngôn ngữ của MVP                                                                                            | Đã chốt 20/12/2026: chỉ tiếng Việt, chữ để sẵn trong bảng chuỗi                                     |
-| D-04 | Độ dài trận                                                                                                 | Mặc định 5 phút, chọn được 3 và 8 phút                                                              |
+| D-04 | Độ dài trận                                                                                                 | Đã chốt 20/12/2026: mặc định 5 phút, chọn được 3 và 8 phút                                          |
 | D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | itch.io trước, web riêng thêm sau                                                                   |
 | D-06 | Nhạc nền                                                                                                    | Không có ở MVP, chỉ âm nền ban đêm                                                                  |
 | D-07 | Analytics và báo lỗi                                                                                        | Không gửi gì về server; playtest dùng nhật ký xuất tay                                              |
