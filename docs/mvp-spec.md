@@ -1,8 +1,8 @@
 # Spec MVP: Human vs Fly Simulator, bản hoàn chỉnh với phòng ngủ
 
-Bản 0.3, ngày 20/12/2026 (D-01, D-02 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
+Bản 0.4, ngày 20/12/2026 (D-01 đến D-03 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
 
-MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, tiếng Việt và tiếng Anh, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (đã chốt ngày 20/12/2026, D-01).
+MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, giao diện tiếng Việt, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (đã chốt ngày 20/12/2026, D-01).
 
 ## 0. Cách đọc spec
 
@@ -28,25 +28,25 @@ MVP có mọi thứ của một sản phẩm trọn vẹn với một bản đ�
 
 ### 2.1 Có trong MVP (In)
 
-| Nhóm       | Nội dung                                                                                      |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| Bản đồ     | Phòng ngủ ban đêm, 3 trạng thái đèn, bề mặt mềm và cứng, chỗ nấp, mồi, 3 đồ vỡ                |
-| Vai        | Người tay không và ruồi nhà, cả hai chơi được và cả hai có AI                                 |
-| Tay        | Đập một tay, vỗ hai tay, chộp (bóp hoặc ném), xua tay, Hand Pain, tự tát, làm đổ đồ           |
-| Ruồi       | Bay 6DOF có quán tính, tăng tốc bùng nổ, thể lực, đậu và bò trên tường, trần, cất cánh, vo ve |
-| Phán định  | Swept test, khe ngón, luồng khí, bề mặt mềm và cứng, không tự trúng                           |
-| AI người   | Nhận thức không gian lận kể cả bóng tối, chuỗi ngủ tới đuổi, 5 mức cảm xúc, trí nhớ, bỏ cuộc  |
-| AI ruồi    | Kiếm ăn, khiêu khích, né theo looming, nấp, đổi chiến thuật                                   |
-| Cinematic  | Kill Cam, Near Miss, Epic Fail, Rage; dựng từ replay thật, bỏ qua được                        |
-| Luồng game | Khởi động, menu, chọn vai, độ khó, độ dài trận, hướng dẫn, trận, tạm dừng, kết quả, chơi lại  |
-| Độ khó     | 3 mức: Dễ, Thường, Khó                                                                        |
-| Điểm       | Điểm theo vai, điểm cao nhất theo vai và độ khó                                               |
-| Cài đặt    | Điều khiển, đổi phím bàn phím, âm thanh, đồ hoạ, ngôn ngữ, trợ năng                           |
-| Lưu        | Cài đặt, điểm cao, thống kê, đã xem hướng dẫn; IndexedDB trên máy                             |
-| Thiết bị   | Bàn phím và chuột, gamepad, cảm ứng; desktop, laptop, điện thoại màn hình ngang               |
-| Âm thanh   | Vo ve 3D HRTF, tiếng đập theo vật liệu, tiếng người không lời, âm nền ban đêm                 |
-| Ngôn ngữ   | Tiếng Việt và tiếng Anh (đề xuất, D-03)                                                       |
-| Phát hành  | Build tĩnh chạy được trên web riêng và trong khung nhúng của itch.io                          |
+| Nhóm       | Nội dung                                                                                        |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| Bản đồ     | Phòng ngủ ban đêm, 3 trạng thái đèn, bề mặt mềm và cứng, chỗ nấp, mồi, 3 đồ vỡ                  |
+| Vai        | Người tay không và ruồi nhà, cả hai chơi được và cả hai có AI                                   |
+| Tay        | Đập một tay, vỗ hai tay, chộp (bóp hoặc ném), xua tay, Hand Pain, tự tát, làm đổ đồ             |
+| Ruồi       | Bay 6DOF có quán tính, tăng tốc bùng nổ, thể lực, đậu và bò trên tường, trần, cất cánh, vo ve   |
+| Phán định  | Swept test, khe ngón, luồng khí, bề mặt mềm và cứng, không tự trúng                             |
+| AI người   | Nhận thức không gian lận kể cả bóng tối, chuỗi ngủ tới đuổi, 5 mức cảm xúc, trí nhớ, bỏ cuộc    |
+| AI ruồi    | Kiếm ăn, khiêu khích, né theo looming, nấp, đổi chiến thuật                                     |
+| Cinematic  | Kill Cam, Near Miss, Epic Fail, Rage; dựng từ replay thật, bỏ qua được                          |
+| Luồng game | Khởi động, menu, chọn vai, độ khó, độ dài trận, hướng dẫn, trận, tạm dừng, kết quả, chơi lại    |
+| Độ khó     | 3 mức: Dễ, Thường, Khó                                                                          |
+| Điểm       | Điểm theo vai, điểm cao nhất theo vai và độ khó                                                 |
+| Cài đặt    | Điều khiển, đổi phím bàn phím, âm thanh, đồ hoạ, ngôn ngữ, trợ năng                             |
+| Lưu        | Cài đặt, điểm cao, thống kê, đã xem hướng dẫn; IndexedDB trên máy                               |
+| Thiết bị   | Bàn phím và chuột, gamepad, cảm ứng; desktop, laptop, điện thoại màn hình ngang                 |
+| Âm thanh   | Vo ve 3D HRTF, tiếng đập theo vật liệu, tiếng người không lời, âm nền ban đêm                   |
+| Ngôn ngữ   | Chỉ tiếng Việt (đã chốt D-03); chữ nằm trong bảng chuỗi để thêm tiếng Anh sau mà không sửa code |
+| Phát hành  | Build tĩnh chạy được trên web riêng và trong khung nhúng của itch.io                            |
 
 ### 2.2 Không có trong MVP (Out)
 
@@ -536,7 +536,7 @@ UI và HUD viết bằng React 19 trên lớp DOM (đã có trong stack khoá); 
 | Camera     | Góc nhìn mặc định từng vai, FOV 60–100, rung camera bật tắt                                                    |
 | Âm thanh   | Tổng, Hiệu ứng, Âm nền, Giao diện                                                                              |
 | Đồ hoạ     | Preset Thấp, Vừa, Cao, Mobile; backend Tự động, WebGPU, WebGL 2; dynamic resolution; giới hạn fps              |
-| Ngôn ngữ   | Tiếng Việt, English                                                                                            |
+| Ngôn ngữ   | Chỉ tiếng Việt ở MVP; mục chọn ngôn ngữ chỉ hiện khi có ngôn ngữ thứ hai                                       |
 | Trợ năng   | Mục 9.3                                                                                                        |
 | Gameplay   | Cinematic: Tất cả, Chỉ Kill Cam, Tắt; gợi ý hướng dẫn bật tắt                                                  |
 
@@ -611,11 +611,11 @@ Dữ liệu chỉ nằm trên máy người chơi, không gửi gì về server;
 
 ### 10.2 Ngôn ngữ
 
-#### MVP-L10N-01 Tiếng Việt và tiếng Anh (P0, đề xuất D-03)
+#### MVP-L10N-01 Giao diện tiếng Việt (P0, đã chốt D-03)
 
-- Mọi chữ trong UI nằm trong bảng chuỗi JSON theo ngôn ngữ, không có chữ cứng trong code. Không thêm thư viện i18n: dùng một hàm tra chuỗi tự viết để giữ đúng stack khoá.
-- Ngôn ngữ đầu tiên theo navigator.language (vi là Tiếng Việt, còn lại English), đổi được trong cài đặt không cần tải lại.
-- Chấp nhận: Vitest kiểm mọi khoá có ở cả hai ngôn ngữ; Playwright chụp màn hình chính ở hai ngôn ngữ không có chữ tràn khung.
+- MVP chỉ có tiếng Việt. Mọi chữ trong UI nằm trong một file bảng chuỗi JSON (vi.json), không có chữ cứng trong code, để sau này thêm tiếng Anh chỉ cần thêm một file. Không thêm thư viện i18n: dùng một hàm tra chuỗi tự viết để giữ đúng stack khoá.
+- Font có đủ dấu tiếng Việt, nhúng cùng game, không phụ thuộc font của máy; trang có lang="vi".
+- Chấp nhận: Vitest kiểm mọi khoá dùng trong code đều có trong vi.json và không có chuỗi hiển thị viết thẳng trong component; Playwright chụp các màn hình chính không có chữ tràn khung hay mất dấu.
 
 ### 10.3 Kỹ thuật, hiệu năng và phát hành
 
@@ -704,7 +704,7 @@ Playwright chỉ chạy Chromium trên CI; Firefox và Safari kiểm bằng chec
 | MVP-CTRL           | Vitest @hvf/input cho phím, gamepad, chạm giả lập; hash chéo | Tay cầm thật, điện thoại thật      |
 | MVP-A11Y           | Playwright độ tương phản; Vitest chỉ báo hướng               | Checklist trợ năng                 |
 | MVP-SAVE, MVP-DATA | Playwright lưu và tải lại; đếm request mạng                  | Chế độ ẩn danh                     |
-| MVP-L10N           | Vitest đủ khoá; Playwright chụp 2 ngôn ngữ                   | Đọc lại câu chữ                    |
+| MVP-L10N           | Vitest đủ khoá trong vi.json; Playwright chụp màn hình       | Đọc lại câu chữ                    |
 | MVP-TECH, MVP-PERF | Hash 10 phút x 20 lần; bundle check; frame time              | Đo máy thật                        |
 | MVP-REL            | Build tĩnh chạy không cần COOP, COEP                         | Chơi trong khung nhúng itch.io     |
 
@@ -717,17 +717,17 @@ Playwright chỉ chạy Chromium trên CI; Firefox và Safari kiểm bằng chec
 - [ ] AI người đi qua Ngủ, Mơ màng, Bật đèn, Ngồi dậy, Đứng dậy; thấy Rage cinematic và đồng hồ 45 giây; người thua đúng lúc hết 45 giây nếu ruồi còn sống.
 - [ ] Thấy và bỏ qua được Kill Cam, Near Miss, Epic Fail, Rage.
 - [ ] Tạm dừng, đổi tab, quay lại; đổi cài đặt trong lúc tạm dừng.
-- [ ] Đổi ngôn ngữ, cỡ chữ, giảm chuyển động; tải lại trang thấy cài đặt còn.
+- [ ] Đổi cỡ chữ, giảm chuyển động; tải lại trang thấy cài đặt còn.
 - [ ] Kết quả trận đúng lý do thắng thua; kỷ lục mới được lưu.
 - [ ] Tay cầm (máy tính): chơi trọn một trận và đi menu không cần chuột.
-- [ ] Không có ánh sáng nhấp nháy khó chịu; chữ không tràn khung ở cả hai ngôn ngữ.
+- [ ] Không có ánh sáng nhấp nháy khó chịu; chữ tiếng Việt không tràn khung, không mất dấu.
 - [ ] Ghi frame time và cảm nhận vào biên bản.
 
 ## 12. Ánh xạ spec vào lộ trình
 
 Chủ dự án đã chốt D-01 ngày 20/12/2026: MVP mất khoảng 38 tuần. Phase 0 và M1 đến M5 giữ nguyên, thêm M6 (tuần 30–35) cho lớp sản phẩm hoàn chỉnh, M7 là M6 cũ dời sang tuần 36–38.
 
-M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài đặt 2 tuần; độ khó và điểm 1 tuần; lưu và ngôn ngữ 1 tuần; hướng dẫn và trợ năng 0,5 tuần. Phần lớn việc này vốn nằm ở Alpha và Phase 4, nên Alpha ngắn lại khoảng 5 tuần và bản 1.0 khoảng tuần 71 (trước là 70). Các phase sau: Alpha tuần 39–49, Beta và demo tuần 50–61, phát hành 1.0 tuần 62–71, multiplayer tuần 72–87; tài liệu kế hoạch mục 4 đã cập nhật.
+M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài đặt 2 tuần; độ khó và điểm 1 tuần; lưu và bảng chuỗi tiếng Việt 0,5 tuần (nửa tuần bớt được nhờ chỉ làm tiếng Việt giữ làm dự phòng); hướng dẫn và trợ năng 0,5 tuần. Phần lớn việc này vốn nằm ở Alpha và Phase 4, nên Alpha ngắn lại khoảng 5 tuần và bản 1.0 khoảng tuần 71 (trước là 70). Các phase sau: Alpha tuần 39–49, Beta và demo tuần 50–61, phát hành 1.0 tuần 62–71, multiplayer tuần 72–87; tài liệu kế hoạch mục 4 đã cập nhật.
 
 | Mốc      | Tuần  | Spec ID                                                                                                                                        |
 | -------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -742,13 +742,13 @@ M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài �
 
 ## 13. Quyết định còn mở
 
-D-01 và D-02 đã chốt ngày 20/12/2026; còn 5 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
+D-01, D-02 và D-03 đã chốt ngày 20/12/2026; còn 4 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
 
 | Mã   | Câu hỏi                                                                                                     | Đề xuất                                                                                             |
 | ---- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | D-01 | MVP là bản hoàn chỉnh (menu, cài đặt, 3 độ khó, điểm, lưu, 4 cinematic, 2 ngôn ngữ), MVP từ 32 lên 38 tuần? | Đã chốt 20/12/2026: đồng ý 38 tuần, bản 1.0 khoảng tuần 71                                          |
 | D-02 | Người chơi vai người có thua sau 45 giây ở mức Cuồng nộ không?                                              | Đã chốt 20/12/2026: lên Cuồng nộ thì có 45 giây tăng sức, không hạ được ruồi là thua (MVP-MATCH-05) |
-| D-03 | Ngôn ngữ của MVP                                                                                            | Tiếng Việt và tiếng Anh                                                                             |
+| D-03 | Ngôn ngữ của MVP                                                                                            | Đã chốt 20/12/2026: chỉ tiếng Việt, chữ để sẵn trong bảng chuỗi                                     |
 | D-04 | Độ dài trận                                                                                                 | Mặc định 5 phút, chọn được 3 và 8 phút                                                              |
 | D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | itch.io trước, web riêng thêm sau                                                                   |
 | D-06 | Nhạc nền                                                                                                    | Không có ở MVP, chỉ âm nền ban đêm                                                                  |
