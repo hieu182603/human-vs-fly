@@ -82,7 +82,8 @@ export async function runScriptedMatch(seed: number, ticks: number): Promise<Scr
       );
     }
     for (const e of sim.step()) if (e.type === 'HitConfirmed') hits++;
-    all.u32(sim.hash());
+    // The replay recorder just hashed this exact tick, including Rapier.
+    all.u32(sim.history.at(sim.history.size - 1)?.stateHash ?? sim.hash());
   }
   return { ticks, hash: all.digest(), strikes, hits };
 }

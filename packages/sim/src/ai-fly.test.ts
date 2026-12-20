@@ -111,6 +111,17 @@ function feedSwing(brain: FlyBrain, tick: number, hand: 'left' | 'right', quiet 
 }
 
 describe('MVP-AIF-03 looming dodge', () => {
+  it('does not confuse its own approach to a stationary hand with a swing', () => {
+    const brain = newBrain();
+    const hand = swing(0, 'left')[0] as VisualContact[];
+    for (let i = 0; i < 12; i++) {
+      const tick = i * STEP;
+      const at = v3(AT.x, AT.y, AT.z + i * 0.06);
+      brain.think({ ...snap(tick, at, hand), self: self(at, { velocity: v3(0, 0, 1.2) }) });
+    }
+    expect(brain.log.dodges).toHaveLength(0);
+  });
+
   for (const d of DIFFICULTIES) {
     it(`reacts inside the ${d} range and logs the delay`, () => {
       const [lo, hi] = difficultyParams(d).flyReactionMs;

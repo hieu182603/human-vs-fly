@@ -100,9 +100,14 @@ Gió tay: lõi 6 cm, tầm 15 cm, tay chậm hơn 0,3 m/s không tạo gió; ru�
 
 Ghép vào trận: `packages/sim/src/ai.ts` (Perception, cảm xúc, hai AI) và `createMatch({ ..., ai })`. AI chỉ bật khi truyền `ai`, nên các test cũ dùng `controller: 'ai'` với Command tay không đổi. Worker (`apps/web/src/worker/sim.worker.ts`) truyền `ai` cho chế độ trận. Hash vàng đổi sang 4032785116 do map đổi (rèm dời, thêm nếp chăn). Hàm `datan2` thêm vào `@hvf/core` dmath. Trận bot: `ai-match.test.ts`, đặt `HVF_BOT_MATCHES=200` để chạy đủ 200 trận.
 
+### Cập nhật M3 sau khi cân bằng ở M7
+
+- Người chờ hết thời gian phản xạ rồi vỗ nếu thấy ruồi giữa không trung trong tầm hai tay. Gần mặt hoặc mặt cứng thì đập, trên mặt mềm thì chộp. `ai-human.test.ts` kiểm thời điểm vỗ và hai đích trong Command sau lượng tử hóa.
+- Ruồi kiếm ăn trước, phân biệt chuyển động của chính nó với tay lao tới, có thể bay qua trước mặt khi trêu và rời chỗ nấp sau 4 giây (Khó là 10 giây) để thử tiếp cận lại. `ai-fly.test.ts` kiểm độ trễ né. `ai-match.test.ts` kiểm chuỗi trạng thái, đủ 5 mức, ăn, nấp và sàn phản xạ trên trận thật. Bảng số ở M7.
+- Khi đo kết quả, cả hai bộ chạy bot xác nhận ngay đoạn phim Rage để đồng hồ bắt đầu như chế độ tắt phim. Không đổi ngưỡng 80, thời hạn 45 giây, luật thắng hay phán định trúng.
+
 ### Chưa làm trong M3 (nói thật)
 
-- Số đo 16 trận bot 150 giây (Thường): qua chuỗi ngủ tới đuổi 19% (đích 30%), mức Tức giận 19%, mức Cuồng nộ 0% (đích: đủ 5 mức ở 30% trận). Chưa đạt; cần chỉnh cân bằng ở M7 (ruồi khiêu khích bền hơn, Annoyance khi người đi tìm mà không thấy). Chưa chạy 200 trận.
 - Bỏ cuộc: AI tắt đèn trần nhưng chưa nằm xuống và trùm chăn (chưa có Command cho việc đó). Chưa có trở mình khi ngủ.
 - Ruồi chưa đậu lên tay người (tay chưa là bề mặt đậu được), chỉ đậu mặt.
 - Hướng nhìn của người do người chơi điều khiển suy ra từ hướng thân; chưa có hướng nhìn riêng.
@@ -201,9 +206,9 @@ Phần sim (backend) làm trước và có test xác định; phần giao diện
 - Chưa có file font nhúng (chưa có giấy phép và tài sản); đang dùng font hệ thống.
 - Chưa có file nhạc nào (`MUSIC_TRACKS` rỗng); luật chuyển bài và hạ nhạc đã có test nhưng chưa nghe được.
 - Cinematic Rage chưa có trình phát: `playCinematic` trong `main.ts` trả về ngay, nên thế giới chỉ đóng băng một khoảnh khắc trước khi chạy tiếp. Epic Fail ghép cặp được trong sim nhưng chưa có đoạn clip riêng.
-- `RageEntered` và `AnnoyanceChanged` phải do mô hình cảm xúc của M3 phát; hiện chỉ test bơm tay. Giảm thời gian vung và nhiễu ngắm x1,5 của AI mới là dữ liệu, chờ M3 và M5 đọc.
+- Giới hạn lấy đà khi Rage phía thiết bị vẫn cần đối chiếu với cấu hình. `RageEntered` và `AnnoyanceChanged` đã phát trong trận bot, AI dùng hệ số nhiễu x1,5.
 - Thanh đói của ruồi không có trong sim, HUD ruồi hiện số bữa ăn thay thế.
-- Đo cân bằng 200 trận mỗi độ khó (MATCH-04) cần AI M3 hoàn chỉnh và `tools/sim-bench`.
+
 - Âm lượng nhạc và môi trường chưa có tác dụng cho đến khi bộ âm thanh M4 đọc `settingsListeners`.
 - Playwright không chạy được trên máy này; các spec đã sửa theo luồng menu mới nhưng chỉ CI mới chứng minh.
 - `touch-ui.ts` (M5) còn chuỗi tiếng Việt viết cứng, vi phạm L10N.
@@ -230,12 +235,29 @@ M7 đầy đủ cần người chơi thử và máy thật nên chưa thể xong
 
 Checklist cho người: `docs/release-checklist.md`.
 
-### Kết quả đo ban đầu (máy làm việc, Node, AI hiện tại)
+### Kết quả đo cũ trước khi sửa bộ chạy
+
+`defaultFactory` cũ tạo nhân vật có nhãn AI nhưng thiếu tùy chọn `ai` của `createMatch`. Hai bên không phát Command nên hai dòng cân bằng cũ dưới đây không đo được khả năng của bot.
 
 - `balance --difficulty all --matches 10 --duration 60`: người thắng 0 trên 10 ở cả 3 độ khó (khoảng tin cậy 0% đến 27,8%). Chưa đạt dải 40% đến 60%; AI người chưa giết được ruồi trong 60 giây. Cần M3 hoàn chỉnh rồi chạy lại 200 trận mỗi độ khó, và chỉnh số.
 - `balance --matches 20` (180 giây, Thường): 0 thắng người trên 20, hết giờ cả 20.
 - `determinism` 3 lần: cùng hash. `stability` 10 trận 30 giây: 0 crash, 0 lỗi console, heap 18,3 đến 18,2 MB.
 - `perf` 3 trận 60 giây: trung bình 0,31 ms mỗi tick, p99 tệ nhất 1,99 ms, trong ngân sách 2,08 ms; tick đơn lẻ lớn nhất 136 ms (khởi động JIT hoặc GC, cần xem lại khi đo dài).
+
+### Đo lại Gate 1 sau chỉnh AI
+
+Cùng 180 giây và cùng seed trước và sau. `ai-match.test.ts` chạy 200 trận Thường, seed 1000–1199, không đếm ngược. `node tools/sim-bench/src/cli.ts balance --matches 200 --difficulty all` chạy seed 1–200 cho từng độ khó, có đếm ngược. Mốc trước dùng AI của `cc92969` với bộ chạy đã bật cả hai bot. Bộ chạy cân bằng bỏ bản sao replay và hash từng tick để tiết kiệm thời gian. `sim-bench.test.ts` so kết quả giữa chạy tuần tự, song song và tắt ghi. Kiểm deterministic vẫn ghi hash.
+
+| Chỉ số             | Trước          | Sau             |
+| ------------------ | -------------- | --------------- |
+| Ngủ tới đuổi       | 33/200 (16,5%) | 170/200 (85%)   |
+| Đủ 5 mức           | 1/200 (0,5%)   | 111/200 (55,5%) |
+| Hạ ruồi trong Rage | 0/1            | 18/128 (14,1%)  |
+| Người thắng Dễ     | 8/200 (4%)     | 94/200 (47%)    |
+| Người thắng Thường | 13/200 (6,5%)  | 94/200 (47%)    |
+| Người thắng Khó    | 5/200 (2,5%)   | 85/200 (42,5%)  |
+
+Khoảng tin cậy Wilson 95% của Thường là 40,2–53,9%. Dễ bằng Thường, cả hai cao hơn Khó. Cả hai lượt 600 trận đều không lỗi và không có trận dở dang. Tỉ lệ hạ ruồi khi vào Rage chưa đạt khoảng đề xuất 25–50%. Mức thắng của người thật còn cần playtest. Tham số thay đổi ghi ở mục 13 của `mvp-spec.md`.
 
 ### Chưa làm trong M7 (cần người hoặc máy thật)
 

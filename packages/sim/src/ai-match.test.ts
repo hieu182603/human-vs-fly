@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { transitionAllowed } from '@hvf/ai-human';
+import { EMOTION_LEVELS, transitionAllowed } from '@hvf/ai-human';
 import { BEDROOM_GRAYBOX } from '@hvf/maps';
 import { DEFAULT_DIFFICULTY, HUMAN_REACTION_FLOOR_MS, difficultyParams } from './difficulty.ts';
 import { runBotMatch, type BotMatchReport } from './bot-harness.ts';
@@ -14,6 +14,7 @@ import { DETERMINISM_GOLDEN } from './shared.ts';
  */
 const env =
   (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+const output = (globalThis as { console?: { info(...args: unknown[]): void } }).console;
 const COUNT = Number(env['HVF_BOT_MATCHES'] ?? 8);
 const SECONDS = Number(env['HVF_BOT_SECONDS'] ?? 150);
 const reports: BotMatchReport[] = [];
@@ -44,8 +45,10 @@ describe(`bot matches (${COUNT} x ${SECONDS} s)`, () => {
       (r) =>
         r.humanStates.has('drowsy') &&
         r.humanStates.has('switching-light-on') &&
+        r.humanStates.has('sitting-up') &&
         r.humanStates.has('chasing'),
     );
+    if (COUNT >= 50) output?.info('MVP-AIH-02 full chain', full.length, '/', COUNT);
     // Gate 1 is 30% over 200 matches. A small batch only has to show the chain happens at all.
     expect(share(full.length)).toBeGreaterThanOrEqual(COUNT >= 50 ? 0.3 : 0.1);
   });
@@ -69,7 +72,7 @@ describe(`bot matches (${COUNT} x ${SECONDS} s)`, () => {
       config: { ...plan.config, countdownSeconds: 0 },
       ai: true,
     });
-    for (let i = 0; i < 120 * 300; i++) sim.step();
+    for (let i = 0; i < 120 * 300; i++) sim.step(false);
     expect(sim.ai?.humanAi.brain(0)?.state).toBe('asleep');
     expect(sim.ai?.emotion.annoyance(0)).toBe(0);
   }, 120_000);
@@ -80,9 +83,24 @@ describe(`bot matches (${COUNT} x ${SECONDS} s)`, () => {
       for (const e of log) expect(e.params).toBeDefined();
       expect(r.levels.has('calm')).toBe(true);
     }
-    const reached = reports.filter((r) => r.levels.has('angry')).length;
-    // Informational: how often the Angry level shows up on this build.
-    expect(reached).toBeGreaterThanOrEqual(0);
+    const reached = reports.filter((r) =>
+      EMOTION_LEVELS.every((level) => r.levels.has(level)),
+    ).length;
+    if (COUNT >= 50) {
+      const rage = reports.filter((r) => r.sim.summary()?.rage.entered);
+      const kills = rage.filter((r) => r.sim.summary()?.rage.outcome === 'killed');
+      output?.info(
+        'MVP-AIH-03 all levels',
+        reached,
+        '/',
+        COUNT,
+        'rage kills',
+        kills.length,
+        '/',
+        rage.length,
+      );
+      expect(share(reached)).toBeGreaterThanOrEqual(0.3);
+    }
   });
 
   it('MVP-AIH-03 Gate 1: reaction times logged by the human never drop below the floor', () => {

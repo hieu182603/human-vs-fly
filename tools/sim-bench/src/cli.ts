@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import {
   DIFFICULTIES,
   balanceAllDifficulties,
@@ -12,6 +13,7 @@ import { formatBalance, formatPerf } from './report.ts';
 
 const USAGE = `Usage: node tools/sim-bench/src/cli.ts <command> [--matches N] [--seed S] [--duration SEC] [--difficulty easy|normal|hard|all]
   balance      N bot matches (both roles AI), win rates with 95% CI (MVP-MATCH-04)
+               --workers N sets parallel matches (default up to 8; use 1 to run serially)
   perf         tick cost of the sim over N matches (MVP-PERF-01, Node only)
   determinism  same seed N times must give one hash (MVP-TECH-01/03)
   stability    N consecutive matches: crashes, console errors, heap growth (MVP-TECH-03)
@@ -36,12 +38,11 @@ const progress = (_r: unknown, i: number): void => {
 };
 
 if (cmd === 'balance') {
+  const workers = Math.max(1, Math.min(availableParallelism(), flag('workers', 8)));
+  const options = { durationSeconds, workers, recordHistory: false };
   if (diffArg === 'all') {
-    const { rows, monotonic } = await balanceAllDifficulties(
-      matches,
-      seed,
-      { durationSeconds },
-      (_d, r, i) => progress(r, i),
+    const { rows, monotonic } = await balanceAllDifficulties(matches, seed, options, (_d, r, i) =>
+      progress(r, i),
     );
     for (const r of rows) console.log(formatBalance(r.difficulty, r.summary, r.verdict));
     console.log(
@@ -49,7 +50,7 @@ if (cmd === 'balance') {
     );
     process.exit(rows.some((r) => r.summary.errors > 0) ? 1 : 0);
   }
-  const results = await runBatch(matches, seed, { durationSeconds, difficulty }, progress);
+  const results = await runBatch(matches, seed, { ...options, difficulty }, progress);
   const s = summarize(results);
   console.log(formatBalance(difficulty, s, balanceVerdict(s)));
   if (s.firstError) console.error(s.firstError);

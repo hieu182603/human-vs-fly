@@ -63,6 +63,9 @@ export interface FlyAiParams {
   readonly reactionMs: readonly [number, number];
   /** How long it remembers which side the human strikes from, seconds; 0 never remembers. */
   readonly memorySeconds: number;
+  readonly passChance?: number;
+  readonly earOffset?: number;
+  readonly shelterSeconds?: number;
 }
 
 export const DEFAULT_FLY_AI_PARAMS: FlyAiParams = { reactionMs: [90, 180], memorySeconds: 60 };
@@ -143,7 +146,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
   let behaviour: FlyBehaviour = 'taunt';
   let behaviourSince = 0;
   let lastMeal = 0;
-  let hungerBase = 0.35;
+  let hungerBase = 0.7;
   let obs: (HumanObservation & { seenTick: number }) | null = null;
   let threatNow = 0;
   /** Threat from what the human looks like now, before recent swings are added (so they cannot feed back). */
@@ -158,6 +161,9 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
   let needsNow: FlyNeeds = { hunger: 0.35, safety: 1, stamina: 1 };
 
   // Plans of the behaviours.
+  let sortieUntil = 0;
+  let nextPass = 0;
+  let passUntil = 0;
   let tauntSide: 'left' | 'right' = 'right';
   let tauntPhase: 'ear' | 'face' = 'ear';
   let tauntUntil = 0;
@@ -187,6 +193,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     think,
     hashState(h) {
       h.u32(FLY_BEHAVIOURS.indexOf(behaviour)).u32(tick).u32(log.dodges.length).u32(strikes.length);
+      h.u32(sortieUntil).u32(nextPass).u32(passUntil);
       for (const v of rng.getState()) h.u32(v);
     },
   };
@@ -267,7 +274,11 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
       tracks.set(c.hand, { angular, distance: d, tick });
       if (!prev || tick - prev.tick > 2 * AI_TICK_DIVISOR) continue;
       const rate = (angular - prev.angular) / ((tick - prev.tick) / SIM_HZ);
-      const closing = prev.distance - d;
+      // Subtract our own approach so flying toward a still palm is not a swing.
+      const closing =
+        prev.distance -
+        d -
+        vDot(self.velocity, vNorm(vSub(c.position, self.position))) * AI_SECONDS;
       if (rate >= LOOMING_RATE && d <= LOOMING_RANGE && closing > 0.03) {
         strikes.push({ tick, side: c.hand });
         if (strikes.length > 64) strikes.shift();
@@ -521,7 +532,21 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     const head = headPoint();
     const right = obs ? obs.right : v3(1, 0, 0);
     const sign = tauntSide === 'right' ? 1 : -1;
-    const ear = vAdd(vAdd(head, vScale(right, 0.13 * sign)), v3(0, 0.02, 0));
+    const upright = obs && obs.posture !== 'lying' ? obs : null;
+    const ear = vAdd(
+      vAdd(head, vScale(right, 0.125 * sign)),
+      upright ? vScale(upright.gaze, params.earOffset ?? 0.112) : v3(0, 0.02, 0),
+    );
+    if (upright && self.mode !== 'landed') {
+      if (tick >= nextPass && vDist(self.position, ear) < 0.45) {
+        nextPass = tick + ticksOf(4);
+        if (rng.nextFloat() < (params.passChance ?? 0.4)) passUntil = tick + ticksOf(1.5);
+      }
+      if (tick < passUntil) {
+        const front = vAdd(head, vScale(upright.gaze, 0.34));
+        return flyTo(self, front, 0.03, [], self.buzzReady ? FlyFlag.Buzz : 0).command;
+      }
+    }
     const asleep = obs !== null && obs.posture === 'lying' && !obs.eyesOpen;
     if (tauntPhase === 'face') {
       const top = obs ? obs.faceTop : vAdd(head, v3(0, 0.1, 0));
@@ -633,9 +658,9 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     const watched = food ? humanLooksAt(food.position) : false;
     return {
       forage: food && self.eatReady ? hunger * 1.2 * (1 - threatNow) * (watched ? 0.15 : 1) : 0,
-      taunt: stamina > 0.2 ? Math.max(0, 0.5 * (1 - 1.4 * threatNow)) : 0,
+      taunt: stamina > 0.2 ? (tick < sortieUntil ? 1.2 : 0.5 * (1 - 0.6 * threatNow)) : 0,
       dodge: 0,
-      hide: threatNow >= 0.75 ? 0.6 + 0.4 * threatNow : threatNow * 0.4,
+      hide: threatNow >= 0.75 ? 0.6 + 0.4 * threatNow : threatNow * 0.2,
       rest: stamina < 0.35 && threatNow < 0.5 ? (1 - stamina) * 0.9 : 0.05,
     };
   }
@@ -710,6 +735,16 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
       s[wanted] > s[behaviour] + 0.05
     )
       enter(wanted);
+    // A standing human or a ceiling light can persist for the whole match.
+    // After a sheltered rest, risk a short trip out, still reacting to looming hands.
+    if (
+      behaviour === 'hide' &&
+      hideArrived &&
+      tick - hideSince > ticksOf(params.shelterSeconds ?? 4)
+    ) {
+      sortieUntil = tick + ticksOf(10);
+      enter('taunt');
+    }
     // Hiding ends when the danger has been gone for a while.
     let recentSwings = 0;
     for (const sw of strikes) if (tick - sw.tick <= 30 * SIM_HZ) recentSwings++;

@@ -2,12 +2,14 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SIM_HZ } from '../../../packages/core/src/index.ts';
 import { checkRelease } from './release.ts';
 import {
   balanceAllDifficulties,
   balanceVerdict,
   checkDeterminism,
   checkStability,
+  defaultFactory,
   runBatch,
   runBotMatch,
   summarize,
@@ -35,6 +37,32 @@ describe('stats', () => {
 });
 
 describe('bot match runner (MVP-MATCH-04 tooling)', () => {
+  it('drives both bots and acknowledges Rage on the next tick without a video host', async () => {
+    const sim = await defaultFactory(11, 1, 'hard');
+    while (sim.match?.state.phase === 'countdown') sim.step();
+    sim.world.events.push({ type: 'RageEntered', human: 0, tick: sim.world.tick });
+    const result = await runBotMatch(11, { durationSeconds: 1, factory: async () => sim });
+    expect(sim.ai?.humanAi.brain(0)).toBeDefined();
+    expect(sim.ai?.flyAi.brain(1)).toBeDefined();
+    expect(sim.summary()?.difficulty).toBe('hard');
+    expect(result.eventCounts['RageStarted']).toBe(1);
+    expect(result.ticks).toBe(SIM_HZ + 1);
+    expect(result.reason).toBe('timeout');
+  });
+
+  it('returns identical seeds, events, outcomes and hashes with parallel workers', async () => {
+    const options = { durationSeconds: 1 };
+    const serial = await runBatch(3, 0xffff_ffff, options);
+    const parallel = await runBatch(3, 0xffff_ffff, { ...options, workers: 2 });
+    expect(parallel).toEqual(serial);
+    const balance = await runBatch(3, 0xffff_ffff, {
+      ...options,
+      workers: 2,
+      recordHistory: false,
+    });
+    expect(balance).toEqual(serial.map((result) => ({ ...result, finalHash: null })));
+  });
+
   it('plays short AI-vs-AI matches to a result and counts them', async () => {
     const results = await runBatch(3, 11, { durationSeconds: 6 });
     for (const r of results) {
@@ -105,7 +133,6 @@ describe('MVP-TECH-01 determinism harness', () => {
 
   it('reports a mismatch when a factory is not deterministic', async () => {
     let n = 0;
-    const { defaultFactory } = await import('./runner.ts');
     const flaky: MatchFactory = (seed, d, diff) => defaultFactory(seed + n++, d, diff);
     const r = await checkDeterminism(7, 2, { durationSeconds: 8, factory: flaky });
     expect(r.identical).toBe(false);

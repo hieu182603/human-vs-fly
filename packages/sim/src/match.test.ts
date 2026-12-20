@@ -36,7 +36,7 @@ async function start(
 
 function run(sim: Simulation, ticks: number): SimEvent[] {
   const out: SimEvent[] = [];
-  for (let i = 0; i < ticks; i++) out.push(...sim.step());
+  for (let i = 0; i < ticks; i++) out.push(...sim.step(false));
   return out;
 }
 

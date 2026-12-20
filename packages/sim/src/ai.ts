@@ -212,7 +212,13 @@ export function createAi(inp: AiInputs): AiParts {
   const flyAi = createFlyAiSystem({
     knowledge,
     perception,
-    params: { reactionMs: dp.flyReactionMs, memorySeconds: dp.flyMemorySeconds },
+    params: {
+      reactionMs: dp.flyReactionMs,
+      memorySeconds: dp.flyMemorySeconds,
+      passChance: dp.flyPassChance,
+      earOffset: dp.flyEarOffset,
+      shelterSeconds: dp.flyShelterSeconds,
+    },
   });
   return {
     systems: [perception, emotion, humanAi, flyAi, spill],

@@ -65,13 +65,13 @@ export const ANNOYANCE_EVENTS = {
   earRadius: 0.15,
   flyOnFace: 8,
   flyOnGlass: 3,
-  missedStrike: 4,
-  selfSlap: 10,
+  missedStrike: 11,
+  selfSlap: 16,
   handPain: 6,
   propBroken: 8,
-  decayPerSecond: 2,
+  decayPerSecond: 0.5,
   /** Seconds without any event before the human calms down. */
-  quietSeconds: 3,
+  quietSeconds: 10,
 } as const;
 
 export interface EmotionLogEntry {

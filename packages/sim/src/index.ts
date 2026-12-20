@@ -159,8 +159,8 @@ export class Simulation {
     return this.match?.hud(this.world) ?? null;
   }
 
-  /** Advances exactly one 120 Hz tick and returns the events it raised. */
-  step(): SimEvent[] {
+  /** Advances one 120 Hz tick. Outcome-only benchmarks can omit the replay copy and hash. */
+  step(recordHistory = true): SimEvent[] {
     const w = this.world;
     // MVP-FLOW-04: during the countdown the world is frozen; only the commands phase runs.
     const frozen = this.match?.frozen() ?? false;
@@ -175,11 +175,12 @@ export class Simulation {
       }
     }
     w.tick++;
-    this.history.push({
-      tick: w.tick,
-      commands: w.agents.map((a) => a.command.slice()),
-      stateHash: this.hash(),
-    });
+    if (recordHistory)
+      this.history.push({
+        tick: w.tick,
+        commands: w.agents.map((a) => a.command.slice()),
+        stateHash: this.hash(),
+      });
     return w.events.drain();
   }
 

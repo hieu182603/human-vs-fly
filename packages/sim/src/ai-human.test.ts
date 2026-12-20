@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   AI_TICK_DIVISOR,
+  CommandKind,
+  HumanFlag,
   SIM_HZ,
   SeededRng,
   StateHasher,
@@ -202,17 +204,17 @@ describe('MVP-AIH-05 annoyance events', () => {
     },
   ];
 
-  it('the table matches the spec numbers', () => {
+  it('uses the M7 event and cooling values', () => {
     expect(ANNOYANCE_EVENTS.buzzNearEarPerSecond).toBe(2);
     expect(ANNOYANCE_EVENTS.earRadius).toBe(0.15);
     expect(ANNOYANCE_EVENTS.flyOnFace).toBe(8);
     expect(ANNOYANCE_EVENTS.flyOnGlass).toBe(3);
-    expect(ANNOYANCE_EVENTS.missedStrike).toBe(4);
-    expect(ANNOYANCE_EVENTS.selfSlap).toBe(10);
+    expect(ANNOYANCE_EVENTS.missedStrike).toBe(11);
+    expect(ANNOYANCE_EVENTS.selfSlap).toBe(16);
     expect(ANNOYANCE_EVENTS.handPain).toBe(6);
     expect(ANNOYANCE_EVENTS.propBroken).toBe(8);
-    expect(ANNOYANCE_EVENTS.decayPerSecond).toBe(2);
-    expect(ANNOYANCE_EVENTS.quietSeconds).toBe(3);
+    expect(ANNOYANCE_EVENTS.decayPerSecond).toBe(0.5);
+    expect(ANNOYANCE_EVENTS.quietSeconds).toBe(10);
   });
 
   for (const c of cases)
@@ -248,29 +250,29 @@ describe('MVP-AIH-05 annoyance events', () => {
     expect(silent.annoyance()).toBe(0);
   });
 
-  it('falls by 2 a second once 3 seconds pass with no event', () => {
+  it('falls by 0.5 a second once 10 seconds pass with no event', () => {
     const rig = emotionRig(FAR, 0);
     rig.step([{ type: 'SelfSlap', tick: 0, human: HUMAN, hand: 'left', speed: 3 }]);
-    for (let i = 0; i < SIM_HZ * 3 - 2; i++) rig.step();
-    expect(rig.annoyance()).toBeCloseTo(10, 6);
+    for (let i = 0; i < SIM_HZ * 10 - 2; i++) rig.step();
+    expect(rig.annoyance()).toBeCloseTo(16, 6);
     for (let i = 0; i < SIM_HZ * 2 + 2; i++) rig.step();
-    expect(rig.annoyance()).toBeCloseTo(6, 1);
-    for (let i = 0; i < SIM_HZ * 10; i++) rig.step();
+    expect(rig.annoyance()).toBeCloseTo(15, 1);
+    for (let i = 0; i < SIM_HZ * 31; i++) rig.step();
     expect(rig.annoyance()).toBe(0);
   });
 
   it('the difficulty gain multiplies the rises only, never the decay (MVP-MATCH-04)', () => {
     const hard = emotionRig(FAR, 0, 1.2);
     hard.step([{ type: 'StrikeMissed', tick: 0, human: HUMAN, hand: 'left' }]);
-    expect(hard.annoyance()).toBeCloseTo(4.8, 9);
+    expect(hard.annoyance()).toBeCloseTo(13.2, 9);
     const easy = emotionRig(FAR, 0, 0.8);
     easy.step([{ type: 'StrikeMissed', tick: 0, human: HUMAN, hand: 'left' }]);
-    expect(easy.annoyance()).toBeCloseTo(3.2, 9);
+    expect(easy.annoyance()).toBeCloseTo(8.8, 9);
     for (const r of [hard, easy]) {
       const before = r.annoyance();
-      for (let i = 0; i < SIM_HZ * 4; i++) r.step();
-      // 1 s of decay after the 3 s of quiet: exactly 2, at any gain.
-      expect(before - r.annoyance()).toBeCloseTo(2, 1);
+      for (let i = 0; i < SIM_HZ * 11; i++) r.step();
+      // One second of decay at either difficulty.
+      expect(before - r.annoyance()).toBeCloseTo(0.5, 1);
     }
   });
 
@@ -465,6 +467,27 @@ describe('human brain', () => {
       'chasing',
     ]);
     expect(tick).toBeGreaterThan(0);
+  });
+
+  it('waits out the reaction time before clapping at a visible airborne target', () => {
+    const brain = newBrain();
+    let tick = drive(brain, 0, 120, 45);
+    const start = tick;
+    const at = v3(0.75, 1.15, -1.62);
+    for (let beat = 0; beat < 12; beat++) {
+      tick += AI_TICK_DIVISOR;
+      const command = decodeCommand(
+        encodeCommand(brain.think(snapshot(tick, brain.state, [flyContact(tick, at)]), 45)),
+      );
+      if (command.kind === CommandKind.Human && command.flags & HumanFlag.Clap) {
+        expect(command.clapSeq).toBe(1);
+        expect(command.leftTarget).toEqual(command.rightTarget);
+        expect(tick - start - AI_TICK_DIVISOR).toBeGreaterThanOrEqual(0.25 * SIM_HZ);
+        expect(brain.log.strikes[0]?.kind).toBe('clap');
+        return;
+      }
+    }
+    throw new Error('No clap');
   });
 
   it('gives up when the match rules say so, from any state', () => {

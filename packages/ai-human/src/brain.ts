@@ -119,7 +119,7 @@ export interface SpotVisit {
 export interface StrikeLog {
   readonly tick: number;
   readonly hand: 'left' | 'right';
-  readonly kind: 'strike' | 'grab' | 'squeeze' | 'throw';
+  readonly kind: 'strike' | 'grab' | 'clap' | 'squeeze' | 'throw';
   readonly power: number;
   /** Aim noise radius used, metres. */
   readonly noise: number;
@@ -160,7 +160,7 @@ interface Target {
 
 interface Engagement {
   readonly hand: 'left' | 'right';
-  readonly kind: 'strike' | 'grab';
+  readonly kind: 'strike' | 'grab' | 'clap';
   readonly fireAt: number;
   readonly reactionMs: number;
   /** Ticks the target has been missing during the wait. */
@@ -185,6 +185,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
   let tick = 0;
   let seqLeft = 0;
   let seqRight = 0;
+  let clapSeq = 0;
   let lastSeen: { position: V3; velocity: V3; tick: number } | null = null;
   const heat = new Map<
     string,
@@ -240,7 +241,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
       forfeited = true;
     },
     hashState(h) {
-      h.u32(HUMAN_AI_STATES.indexOf(state)).u32(tick).u32(seqLeft).u32(seqRight);
+      h.u32(HUMAN_AI_STATES.indexOf(state)).u32(tick).u32(seqLeft).u32(seqRight).u32(clapSeq);
       for (const v of rng.getState()) h.u32(v);
       h.u32(engagement ? engagement.fireAt : 0).u32(heat.size);
     },
@@ -448,6 +449,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
       rightPower: powerRight,
       leftStrikeSeq: seqLeft,
       rightStrikeSeq: seqRight,
+      clapSeq,
       move,
       yaw: yawOut,
     };
@@ -465,7 +467,12 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
     const to = vAdd(aim, noisePoint(noiseR));
     if (eng.hand === 'left') aimLeft = to;
     else aimRight = to;
-    if (eng.kind === 'strike') {
+    if (eng.kind === 'clap') {
+      aimLeft = aimRight = to;
+      powerLeft = powerRight = params.power;
+      clapSeq = (clapSeq + 1) & 0x7fff;
+      flags |= HumanFlag.Clap;
+    } else if (eng.kind === 'strike') {
       if (eng.hand === 'left') {
         seqLeft = (seqLeft + 1) & 0x7fff;
         powerLeft = params.power;
@@ -500,7 +507,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
 
   /**
    * Strike or grab at a target within reach: wait the reaction time, then fire once with noise.
-   * `soft` targets are grabbed (a slap on a blanket only stuns); everything else is struck.
+   * Grab on soft surfaces, clap in open air, swat on hard surfaces and near the ears.
    */
   function combat(
     self: HumanSelf,
@@ -543,7 +550,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
     }
     holdSince = -1;
     if (tick < coolUntil) return false;
-    if (!target || self.moving) {
+    if (!target || (self.moving && self.posture !== 'standing')) {
       engagement = null;
       return false;
     }
@@ -555,24 +562,35 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
     }
     const speed = vLen(target.velocity);
     // Lead a moving fly by the time the swing takes.
-    const lead = vScale(target.velocity, 0.12);
+    const lead = vScale(target.velocity, 0.05);
     const aim = vAdd(target.position, vLen(lead) > 0.15 ? vScale(lead, 0.15 / vLen(lead)) : lead);
     if (!engagement) {
       if (!target.visible) return false;
       // A fly that is racing about is not worth a swing yet.
       if (speed > 0.6) return false;
-      const soft = k.hardnessAt(target.position) === 'soft' || speed > 0.2;
+      const surface = k.hardnessAt(target.position);
+      const clap =
+        !eyesClosed &&
+        !surface &&
+        vDist(self.head, target.position) > 0.2 &&
+        Math.max(
+          vDist(self.leftShoulder, target.position),
+          vDist(self.rightShoulder, target.position),
+        ) <
+          HAND_REACH - 0.06;
       const r = reactionTicks(params);
       engagement = {
         hand: pick.hand,
-        kind: soft ? 'grab' : 'strike',
+        kind: clap ? 'clap' : surface === 'soft' ? 'grab' : 'strike',
         fireAt: tick + r.ticks,
         reactionMs: r.ms,
         lost: 0,
       };
     }
     const e = engagement;
-    if (e.hand === 'left') aimLeft = aim;
+    // Wait with the hands apart. Moving straight to the fly before a clap would warn it.
+    if (e.kind === 'clap') aimRest(self);
+    else if (e.hand === 'left') aimLeft = aim;
     else aimRight = aim;
     flags |= NOW_FLAGS(e.hand === 'left' && e.kind === 'strike', HumanFlag.StrikeLeft);
     flags |= NOW_FLAGS(e.hand === 'right' && e.kind === 'strike', HumanFlag.StrikeRight);
@@ -798,12 +816,6 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
           sitPulse = tick + AI_TICK_DIVISOR;
         }
         // Sit on the bed edge and watch; strike what lands within reach, then wait out the patience.
-        if (target) lookAt(self, target.position);
-        else if (heard) lookAt(self, heard.position);
-        else {
-          const hot = hottest();
-          if (hot) lookAt(self, hot);
-        }
         combat(self, target, level, params, false);
         break;
       }
@@ -854,19 +866,6 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
       flags |= grabHand === 'left' ? HumanFlag.GrabLeft : HumanFlag.GrabRight;
     }
     return build(self);
-  }
-
-  function hottest(): V3 | null {
-    let best: V3 | null = null;
-    let bw = 0;
-    for (const h of heat.values()) {
-      const w = h.count * (1 - (tick - h.lastTick) / MEMORY_TICKS);
-      if (w > bw && w >= 1.5) {
-        bw = w;
-        best = v3(h.x, h.y, h.z);
-      }
-    }
-    return best;
   }
 
   function lightDone(p: PerceptionSnapshot): boolean {

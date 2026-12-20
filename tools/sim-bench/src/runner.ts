@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import { SIM_HZ } from '../../../packages/core/src/index.ts';
 import { BEDROOM_GRAYBOX } from '../../../packages/maps/src/index.ts';
 import {
@@ -23,7 +24,13 @@ export type MatchFactory = (
 /** Default factory: bedroom gray box, both agents AI, the real countdown and clock. */
 export const defaultFactory: MatchFactory = async (seed, durationSeconds, difficulty) => {
   const plan = planMatch(seed, BEDROOM_GRAYBOX, 'none', durationSeconds, difficulty);
-  return createMatch({ seed, map: BEDROOM_GRAYBOX, agents: plan.agents, config: plan.config });
+  return createMatch({
+    seed,
+    map: BEDROOM_GRAYBOX,
+    agents: plan.agents,
+    config: plan.config,
+    ai: { difficulty },
+  });
 };
 
 export interface BotMatchResult {
@@ -35,8 +42,8 @@ export interface BotMatchResult {
   readonly ticks: number;
   /** Seconds of the match clock used, 0 if it never started. */
   readonly secondsPlayed: number;
-  /** Hash over the state hash of every tick (same recipe as the scripted determinism golden). */
-  readonly finalHash: number;
+  /** Fold of every tick's state hash, or null for outcome-only balance runs. */
+  readonly finalHash: number | null;
   readonly eventCounts: Readonly<Record<string, number>>;
   /** Wall-clock cost of Simulation.step() in milliseconds. */
   readonly stepMs: { readonly mean: number; readonly p99: number; readonly max: number };
@@ -52,6 +59,10 @@ export interface RunOptions {
   readonly maxTicks?: number;
   /** Time every step. Costs a little; off by default for pure outcome runs. */
   readonly timing?: boolean;
+  /** Parallel batches only. Timing and custom factories always run on the calling thread. */
+  readonly workers?: number;
+  /** Skip replay recording and hashing for outcome-only balance runs. */
+  readonly recordHistory?: boolean;
 }
 
 /** Plays one match to its end with whatever AI the factory wires. Never throws: errors are results. */
@@ -60,18 +71,23 @@ export async function runBotMatch(seed: number, opts: RunOptions = {}): Promise<
   const maxTicks = opts.maxTicks ?? Math.round((duration + 10) * SIM_HZ);
   const counts: Record<string, number> = {};
   const costs: number[] = [];
-  let hash = 0x811c9dc5;
+  let hash: number | null = opts.recordHistory === false ? null : 0x811c9dc5;
   let ticks = 0;
   let sim: Simulation | undefined;
   try {
     sim = await (opts.factory ?? defaultFactory)(seed, duration, opts.difficulty ?? 'normal');
     while (ticks < maxTicks && sim.match?.state.phase !== 'ended') {
       const t0 = opts.timing ? performance.now() : 0;
-      const events = sim.step();
+      const events = sim.step(opts.recordHistory);
       if (opts.timing) costs.push(performance.now() - t0);
       ticks++;
-      // FNV-1a style fold of the per-tick state hash.
-      hash = Math.imul(hash ^ sim.hash(), 0x01000193) >>> 0;
+      // step() already recorded this hash, including the Rapier snapshot.
+      if (hash !== null) {
+        const tickHash = sim.history.at(sim.history.size - 1)?.stateHash ?? sim.hash();
+        hash = Math.imul(hash ^ tickHash, 0x01000193) >>> 0;
+      }
+      // No player to watch a cinematic in a headless match.
+      if (sim.match?.state.rage.phase === 'pending') sim.endCinematic();
       for (const e of events) counts[e.type] = (counts[e.type] ?? 0) + 1;
     }
   } catch (err) {
@@ -136,7 +152,7 @@ export function summarize(results: readonly BotMatchResult[]): BatchSummary {
   };
 }
 
-/** Plays `count` matches with seeds baseSeed, baseSeed+1, ... one after another. */
+/** Plays `count` matches, returning results in seed order even if workers finish out of order. */
 export async function runBatch(
   count: number,
   baseSeed: number,
@@ -144,6 +160,32 @@ export async function runBatch(
   onMatch?: (r: BotMatchResult, i: number) => void,
 ): Promise<BotMatchResult[]> {
   const out: BotMatchResult[] = [];
+  const workers = Math.min(count, Math.floor(opts.workers ?? 1));
+  if (workers > 1 && !opts.factory && !opts.timing) {
+    let completed = 0;
+    await Promise.all(
+      Array.from(
+        { length: workers },
+        (_, start) =>
+          new Promise<void>((resolve, reject) => {
+            const worker = new Worker(new URL('./balance-worker.ts', import.meta.url), {
+              workerData: { start, count, workers, baseSeed, opts },
+            });
+            worker.on('message', (result: BotMatchResult) => {
+              out[(result.seed - baseSeed) >>> 0] = result;
+              onMatch?.(result, completed);
+              completed++;
+            });
+            worker.on('error', reject);
+            worker.on('exit', (code) =>
+              code === 0 ? resolve() : reject(new Error(`Balance worker exited with code ${code}`)),
+            );
+          }),
+      ),
+    );
+    if (completed !== count) throw new Error(`Expected ${count} results, got ${completed}`);
+    return out;
+  }
   for (let i = 0; i < count; i++) {
     const r = await runBotMatch((baseSeed + i) >>> 0, opts);
     out.push(r);
@@ -212,7 +254,11 @@ export async function checkDeterminism(
   opts: RunOptions = {},
 ): Promise<DeterminismReport> {
   const hashes: number[] = [];
-  for (let i = 0; i < runs; i++) hashes.push((await runBotMatch(seed, opts)).finalHash);
+  for (let i = 0; i < runs; i++) {
+    const result = await runBotMatch(seed, { ...opts, recordHistory: true });
+    if (result.finalHash === null || result.error) throw new Error(result.error ?? 'Missing hash');
+    hashes.push(result.finalHash);
+  }
   return { seed, runs, hashes, identical: hashes.every((h) => h === hashes[0]) };
 }
 

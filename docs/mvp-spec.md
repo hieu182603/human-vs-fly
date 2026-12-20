@@ -763,4 +763,7 @@ D-01 đến D-07 đã chốt ngày 20/12/2026; không còn quyết định nào 
 | D-06 | Nhạc nền                                                                                                    | Đã chốt 20/12/2026: có nhạc cả trong trận, nhạc tự nhỏ khi ruồi gần (MVP-AUD-05)                    |
 | D-07 | Analytics và báo lỗi                                                                                        | Đã chốt 20/12/2026: không gửi gì về server; playtest dùng nhật ký xuất tay (MVP-DATA-01)            |
 
-Nhật ký thay đổi con số (điền khi chỉnh ở Gate 0 và M7): chưa có.
+Nhật ký thay đổi con số ở M7
+
+- Sau khi đo bot, đập hụt tăng 11 điểm, tự tát tăng 16 điểm. Sau 10 giây yên tĩnh, giảm 0,5 điểm mỗi giây. Giữ nguyên các mốc cảm xúc, phản xạ tối thiểu và luật thắng thua.
+- Ruồi bắt đầu với độ đói 0,7. Ở Dễ, Thường, Khó, xác suất thử bay trước mặt mỗi 4 giây khi ở gần người đã dậy lần lượt là 90%, 40%, 3%. Điểm trêu gần tai lệch theo hướng nhìn 12 cm, 11,2 cm, −11 cm. Khi còn nguy hiểm, thời gian nghỉ trong chỗ nấp trước lần thử tiếp cận mới lần lượt là 4, 4, 10 giây. Xem số đo trước và sau trong `phase-1.md` mục M7.

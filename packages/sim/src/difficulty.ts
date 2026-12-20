@@ -18,6 +18,12 @@ export interface DifficultyParams {
   readonly flyReactionMs: readonly [number, number];
   /** How long the fly AI remembers which side the human likes to strike, seconds (0: never). */
   readonly flyMemorySeconds: number;
+  /** Chance of a risky pass in front of an awake human on each approach. */
+  readonly flyPassChance: number;
+  /** Offset along the gaze when buzzing an ear. Negative approaches from behind. */
+  readonly flyEarOffset: number;
+  /** How long to stay sheltered when the human is still a threat. */
+  readonly flyShelterSeconds: number;
 }
 
 /** The proposed numbers of MVP-MATCH-04; tuned in M7. */
@@ -28,6 +34,9 @@ export const DIFFICULTY_PARAMS: Readonly<Record<Difficulty, DifficultyParams>> =
     annoyanceGain: 0.8,
     flyReactionMs: [150, 260],
     flyMemorySeconds: 0,
+    flyPassChance: 0.9,
+    flyEarOffset: 0.12,
+    flyShelterSeconds: 4,
   },
   normal: {
     humanReactionMs: 300,
@@ -35,6 +44,9 @@ export const DIFFICULTY_PARAMS: Readonly<Record<Difficulty, DifficultyParams>> =
     annoyanceGain: 1.0,
     flyReactionMs: [90, 180],
     flyMemorySeconds: 60,
+    flyPassChance: 0.4,
+    flyEarOffset: 0.112,
+    flyShelterSeconds: 4,
   },
   hard: {
     humanReactionMs: 220,
@@ -42,6 +54,9 @@ export const DIFFICULTY_PARAMS: Readonly<Record<Difficulty, DifficultyParams>> =
     annoyanceGain: 1.2,
     flyReactionMs: [60, 120],
     flyMemorySeconds: 120,
+    flyPassChance: 0.03,
+    flyEarOffset: -0.11,
+    flyShelterSeconds: 10,
   },
 };
 

@@ -70,7 +70,8 @@ export async function runBotMatch(
         hideMet++;
       }
     }
-    for (const e of sim.step()) {
+    for (const e of sim.step(false)) {
+      if (e.type === 'RageEntered') sim.endCinematic();
       if (e.type === 'FlyAte') meals++;
       if (e.type === 'AnnoyanceChanged') {
         levels.add(annoyanceToLevel(e.total));

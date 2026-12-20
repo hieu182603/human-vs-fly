@@ -72,6 +72,10 @@ describe('MVP-MATCH-04 difficulty', () => {
     expect(n.humanAimNoiseM).toBeGreaterThan(h.humanAimNoiseM);
     expect(e.annoyanceGain).toBeLessThan(n.annoyanceGain);
     expect(n.annoyanceGain).toBeLessThan(h.annoyanceGain);
+    expect(e.flyPassChance).toBeGreaterThan(n.flyPassChance);
+    expect(n.flyPassChance).toBeGreaterThan(h.flyPassChance);
+    expect(e.flyEarOffset).toBeGreaterThan(0);
+    expect(h.flyEarOffset).toBeLessThan(0);
     expect(e.flyReactionMs[1]).toBeGreaterThan(n.flyReactionMs[1]);
     expect(n.flyReactionMs[1]).toBeGreaterThan(h.flyReactionMs[1]);
   });

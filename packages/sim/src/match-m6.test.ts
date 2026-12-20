@@ -42,7 +42,7 @@ function run(sim: Simulation, ticks: number): SimEvent[] {
 function runUntil(sim: Simulation, type: SimEvent['type'], max: number): SimEvent[] {
   const out: SimEvent[] = [];
   for (let i = 0; i < max; i++) {
-    const ev = sim.step();
+    const ev = sim.step(false);
     out.push(...ev);
     if (ev.some((e) => e.type === type)) break;
   }
@@ -79,7 +79,7 @@ describe('MVP-MATCH-01 clock', () => {
         expect(sim.hash()).toBe(h);
         expect(sim.world.tick).toBe(t);
       }
-      const ev = sim.step();
+      const ev = sim.step(false);
       steps++;
       if (ev.some((e) => e.type === 'MatchEnded')) ended.push(sim.world.tick);
     }
