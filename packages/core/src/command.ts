@@ -30,6 +30,8 @@ export const FlyFlag = {
   TakeOff: 1 << 1,
   Boost: 1 << 2,
   Buzz: 1 << 3,
+  /** Flight assist (auto-hover when there is no input) is on unless this flag is set. */
+  AssistOff: 1 << 4,
 } as const;
 
 export type Vec3 = readonly [number, number, number];

@@ -1,3 +1,4 @@
+import type { StateHasher } from './hash.ts';
 import type { WorldState } from './world.ts';
 
 /**
@@ -34,4 +35,9 @@ export interface SimSystem {
   readonly tickDivisor: number;
   init?(world: WorldState): void;
   step(world: WorldState, ctx: StepContext): void;
+  /**
+   * Adds the system's own state (fly velocity, hand pose, ...) to the world hash, so the
+   * determinism tests cover it. Systems without state leave this out.
+   */
+  hashState?(h: StateHasher): void;
 }

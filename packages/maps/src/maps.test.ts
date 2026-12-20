@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { GRAYBOX_ROOM, validateMap, type MapDefinition } from './index.ts';
+import {
+  BEDROOM_GRAYBOX,
+  GRAYBOX_ROOM,
+  toStaticBoxes,
+  validateMap,
+  type MapDefinition,
+} from './index.ts';
 
 describe('validateMap', () => {
   it('accepts the gray-box room', () => {
@@ -19,5 +25,26 @@ describe('validateMap', () => {
     expect(errors).toContain('surfaces: at least one landable surface is required');
     expect(errors).toContain('duplicate id: floor');
     expect(errors).toContain('food far: outside bounds');
+  });
+});
+
+describe('bedroom gray box (Phase 0)', () => {
+  it('is a valid map in which every surface declares hardness', () => {
+    expect(validateMap(BEDROOM_GRAYBOX)).toEqual([]);
+    for (const s of BEDROOM_GRAYBOX.surfaces) expect(['hard', 'soft']).toContain(s.hardness);
+  });
+
+  it('marks blanket, pillow, mattress and curtain soft and the nightstands hard (MVP-MAP-03)', () => {
+    const hardness = Object.fromEntries(BEDROOM_GRAYBOX.surfaces.map((s) => [s.id, s.hardness]));
+    for (const id of ['blanket', 'pillow', 'mattress', 'curtain'])
+      expect(hardness[id]).toBe('soft');
+    for (const id of ['nightstand-left', 'nightstand-right', 'wall-north', 'ceiling'])
+      expect(hardness[id]).toBe('hard');
+  });
+
+  it('turns surfaces into collision boxes for the sim', () => {
+    const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
+    expect(boxes).toHaveLength(BEDROOM_GRAYBOX.surfaces.length);
+    expect(boxes.find((b) => b.id === 'pillow')?.hardness).toBe('soft');
   });
 });

@@ -7,6 +7,8 @@ export type SimEvent =
       readonly tick: number;
       readonly attacker: AgentId;
       readonly victim: AgentId;
+      /** Which rule decided it: a part of the hand touched the fly, or the fly sat in a finger gap too narrow to escape. */
+      readonly rule: 'pinned' | 'finger-gap';
     }
   | {
       readonly type: 'NearMiss';
@@ -27,7 +29,23 @@ export type SimEvent =
       readonly fly: AgentId;
       readonly surfaceId: string;
     }
-  | { readonly type: 'FlyTookOff'; readonly tick: number; readonly fly: AgentId };
+  | { readonly type: 'FlyTookOff'; readonly tick: number; readonly fly: AgentId }
+  | {
+      readonly type: 'FlyStunned';
+      readonly tick: number;
+      readonly fly: AgentId;
+      /** soft: hit on a soft surface; air: hit with nothing behind it (MVP-HIT-02). */
+      readonly cause: 'soft' | 'air';
+    }
+  | {
+      readonly type: 'HandImpact';
+      readonly tick: number;
+      readonly human: AgentId;
+      readonly hand: 'left' | 'right';
+      readonly surfaceId: string;
+      /** Hand speed into the surface along its normal, m/s. */
+      readonly speed: number;
+    };
 
 export type SimEventType = SimEvent['type'];
 

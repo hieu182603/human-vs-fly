@@ -18,7 +18,7 @@ import { createHumanAiSystem } from '@hvf/ai-human';
 import { createFlightSystem } from '@hvf/flight';
 import { createHandsSystem } from '@hvf/hands';
 import { createHitSystem } from '@hvf/hit';
-import type { MapDefinition } from '@hvf/maps';
+import { toStaticBoxes, type MapDefinition } from '@hvf/maps';
 import {
   createPropsSystem,
   createPropsWorld,
@@ -79,6 +79,7 @@ export class Simulation {
 
   hash(): number {
     const h = new StateHasher().u32(hashWorld(this.world));
+    for (const s of this.systems) s.hashState?.(h);
     if (this.props) h.u32(hashPropsWorld(this.props));
     return h.digest();
   }
@@ -101,7 +102,7 @@ export async function createMatch(setup: MatchSetup): Promise<Simulation> {
       createHumanAiSystem(),
       createFlyAiSystem(),
       createHandsSystem(),
-      createFlightSystem(),
+      createFlightSystem(toStaticBoxes(setup.map)),
       createHitSystem(),
       createPropsSystem(props),
     ],

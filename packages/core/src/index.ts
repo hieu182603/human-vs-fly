@@ -7,3 +7,4 @@ export * from './events.ts';
 export * from './world.ts';
 export * from './system.ts';
 export * from './snapshot.ts';
+export * from './geom.ts';
