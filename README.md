@@ -18,6 +18,7 @@ pnpm test:e2e      # Playwright, cần: pnpm --filter @hvf/web exec playwright i
 ## Tài liệu
 
 - Kế hoạch: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn)
+- [Spec MVP: bản hoàn chỉnh với phòng ngủ](docs/mvp-spec.md) (bản web: [Claude Doc](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp))
 - [Kiến trúc hệ thống](docs/architecture.md)
 - [Tech stack đã khoá](docs/TECH_STACK.md) và [luật thêm mới](docs/adr/0005-locked-stack.md)
 - [Luật cho AI coding agent](AGENTS.md)
