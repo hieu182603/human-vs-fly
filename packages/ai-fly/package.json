@@ -1,0 +1,17 @@
+{
+  "name": "@hvf/ai-fly",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fly AI: utility selection, looming-based dodge, hiding.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hvf/core": "workspace:*",
+    "@hvf/perception": "workspace:*"
+  }
+}

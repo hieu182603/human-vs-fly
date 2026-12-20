@@ -1,0 +1,17 @@
+{
+  "name": "@hvf/flight",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fly flight model: thrust, drag, inertia, take-off, landing, wall and ceiling grip.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hvf/core": "workspace:*",
+    "@hvf/maps": "workspace:*"
+  }
+}

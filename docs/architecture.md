@@ -1,0 +1,166 @@
+# Kiến trúc hệ thống: Human vs Fly Simulator
+
+Tài liệu nguồn: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn) (mục 3 TDD). File này là bản kỹ thuật đi kèm code; khi hai bên lệch nhau, sửa cả hai trong cùng một PR.
+
+## 1. Nguyên tắc gốc
+
+1. **Một simulation core, chạy mọi nơi.** `@hvf/sim` là TypeScript thuần, không DOM, không three.js, không đọc đồng hồ. Cùng một code chạy trong Web Worker của trình duyệt, trong test Node trên CI và trên server multiplayer sau này.
+2. **Fixed tick.** Sim chạy 120 Hz; tay, ruồi và phán định trúng chạy 4 substep mỗi tick (480 Hz); AI nghĩ 20 Hz (mỗi 6 tick). Render nội suy giữa hai snapshot nên màn hình 60 Hz hay 144 Hz đều mượt mà sim không đổi.
+3. **Command là cửa duy nhất.** Bàn phím, chuột, gamepad, cảm ứng, AI, replay và mạng đều tạo cùng một Command 32 byte đã lượng tử hoá. Nhân vật không biết ai điều khiển nó.
+4. **AI không gian lận bằng kiến trúc.** Package AI chỉ được import `@hvf/core` và `@hvf/perception`. ESLint và stack guard chặn mọi import khác.
+5. **Deterministic.** Không `Math.random`, không `Date.now`, không `Math.sin/cos/...` trong sim (dùng `dsin/dcos` của core). Rapier dùng bản build deterministic. State hash so được giữa Node, Chrome, Firefox và server.
+6. **Stack bị khoá.** Mọi thư viện, công cụ, GitHub Action nằm trong `tech-stack.json`; CI fail nếu có thứ ngoài danh sách (ADR 0005).
+
+## 2. Sơ đồ package
+
+```mermaid
+flowchart LR
+  subgraph main["Main thread (trình duyệt)"]
+    web["apps/web"]
+    input["@hvf/input"]
+    render["@hvf/render (three.js)"]
+    audio["@hvf/audio (Web Audio)"]
+    cine["@hvf/cinematic"]
+  end
+  subgraph worker["Web Worker / Node / Server"]
+    sim["@hvf/sim (composition root)"]
+    aih["@hvf/ai-human"]
+    aif["@hvf/ai-fly"]
+    perc["@hvf/perception"]
+    hands["@hvf/hands"]
+    flight["@hvf/flight"]
+    hit["@hvf/hit"]
+    props["@hvf/props (Rapier WASM)"]
+    replay["@hvf/replay"]
+    maps["@hvf/maps"]
+    core["@hvf/core"]
+    net["@hvf/net (Phase 5)"]
+  end
+  web --> input & render & audio & cine
+  web -. "postMessage" .-> sim
+  sim --> aih & aif & hands & flight & hit & props & perc & replay & maps
+  aih --> perc
+  aif --> perc
+  hit --> hands & flight
+  perc --> maps
+  props --> maps
+  flight --> maps
+  net --> sim
+  cine --> render
+  input --> core
+  render --> core
+  sim --> core
+```
+
+Cạnh được phép giữa các package nằm ở `tech-stack.json` → `layers`. `pnpm stack:check` fail nếu `package.json` có cạnh khác; ESLint fail nếu file import sai.
+
+| Package           | Trách nhiệm                                                                                               | Chạy ở               | Trạng thái hiện tại                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------- |
+| `@hvf/core`       | Fixed tick, World State, Command, Event Bus, RNG có seed, state hash, toán deterministic, layout snapshot | Worker, Node         | Có code và test                                         |
+| `@hvf/maps`       | Schema map (bề mặt đậu, thức ăn, vùng tối, đồ vỡ, đường đi), map gray box                                 | Mọi nơi              | Có schema, validator, gray box                          |
+| `@hvf/flight`     | Mô hình bay của ruồi                                                                                      | Worker, Node         | Tham số + system rỗng (Phase 0, M1)                     |
+| `@hvf/hands`      | Skeleton tay rút gọn, swing procedural, xoè ngón, Hand Pain                                               | Worker, Node         | Skeleton 15 capsule + system rỗng (M2)                  |
+| `@hvf/hit`        | Swept capsule vs sphere, kẹp bề mặt, vỗ, chộp, khe ngón, luồng khí                                        | Worker, Node         | Tham số GDD 2.3 + system rỗng (Phase 0, M2)             |
+| `@hvf/props`      | Rapier cho đồ vật và collision tĩnh                                                                       | Worker, Node         | Chạy thật: load WASM, dựng collision từ map, step, hash |
+| `@hvf/perception` | Thị giác vật nhỏ, thính giác, chạm                                                                        | Worker, Node         | Kiểu dữ liệu (M3)                                       |
+| `@hvf/ai-human`   | State machine, Emotion Model, trí nhớ, dự đoán                                                            | Worker, Node         | Thang 5 mức cảm xúc + system rỗng (M3)                  |
+| `@hvf/ai-fly`     | Utility AI, né theo looming, nấp                                                                          | Worker, Node         | Hàm chọn hành vi + system rỗng (M3)                     |
+| `@hvf/replay`     | Ring buffer Command + snapshot, so hash                                                                   | Worker, Node         | Ring buffer 15 giây                                     |
+| `@hvf/sim`        | Ráp các system theo thứ tự cố định, giao thức worker                                                      | Worker, Node, Server | Chạy thật, test deterministic 1.200 tick                |
+| `@hvf/net`        | Transport multiplayer                                                                                     | Node, trình duyệt    | Interface + loopback (Phase 5)                          |
+| `@hvf/input`      | Adapter thiết bị → Command                                                                                | Main                 | Bảng phím GDD 2.2 (M1)                                  |
+| `@hvf/render`     | three.js WebGPURenderer, nội suy snapshot                                                                 | Main                 | Khởi tạo renderer, vẽ gray box, nội suy                 |
+| `@hvf/audio`      | Web Audio HRTF, bus âm lượng                                                                              | Main                 | Engine mở khoá khi người chơi bấm (M4)                  |
+| `@hvf/cinematic`  | Camera director dựng Kill Cam, Near Miss, Epic Fail, Rage                                                 | Main                 | Luật giới hạn tần suất GDD 2.6 (M4)                     |
+| `apps/web`        | App Vite, khởi động renderer và worker                                                                    | Trình duyệt          | Chạy được, smoke test Playwright                        |
+| `tools/*`         | stack guard, bundle budget, asset pipeline                                                                | Node                 | Chạy thật, có test                                      |
+
+"System rỗng" nghĩa là system đã đăng ký đúng phase và đúng tần số nhưng chưa thay đổi state. Không có tính năng gameplay giả.
+
+## 3. Luồng dữ liệu main thread ↔ worker
+
+```mermaid
+sequenceDiagram
+  participant D as Thiết bị (chuột, phím, gamepad, cảm ứng)
+  participant M as Main thread (apps/web)
+  participant W as Sim Worker (@hvf/sim)
+  M->>W: start {seed, mapId, agents}
+  W-->>M: ready {simHz: 120}
+  loop mỗi animation frame
+    D->>M: sự kiện thô
+    M->>M: @hvf/input tạo Command 32 byte
+    M->>W: command {agent, Int16Array} (transfer)
+  end
+  loop timer 4 ms trong worker
+    W->>W: FixedStepper → n tick 120 Hz (tối đa 8)
+    W->>W: commands → ai (20 Hz) → hands/flight/hit ×4 → props → perception → emotion → replay
+    W-->>M: snapshot {tick, stateHash, Float32Array} (transfer)
+    W-->>M: events [HitConfirmed, NearMiss, ...]
+  end
+  M->>M: @hvf/render nội suy 2 snapshot, vẽ; @hvf/audio, @hvf/cinematic phản ứng theo event
+```
+
+- Giao tiếp bằng `postMessage` với buffer transferable. Không cần `SharedArrayBuffer`, nên không cần header COOP/COEP và nhúng được vào iframe của itch.io (TDD 1.2).
+- Kiểu message nằm ở `packages/sim/src/protocol.ts`.
+- Layout snapshot: header `[tick, agentCount]`, mỗi agent `[id, role, px, py, pz, qx, qy, qz, qw]`. Pose tay và ruồi thêm vào khi có (M1, M2).
+- Có thể chạy sim ngay trên main thread cho máy yếu (TDD 3.2): `Simulation` không phụ thuộc worker.
+
+## 4. Thứ tự trong một tick
+
+| Bước | Phase        | Tần số             | Ghi chú                                        |
+| ---- | ------------ | ------------------ | ---------------------------------------------- |
+| 1    | `commands`   | 120 Hz             | Command giữ nguyên tới khi có cái mới          |
+| 2    | `ai`         | 20 Hz              | AI chỉ đọc PerceptionSnapshot, chỉ ghi Command |
+| 3    | `hands`      | 480 Hz (4 substep) | Pose tay                                       |
+| 4    | `flight`     | 480 Hz             | Bay của ruồi                                   |
+| 5    | `hit`        | 480 Hz             | Swept test, quyết định trúng/trượt             |
+| 6    | `props`      | 120 Hz             | Rapier step, đồ vật đổ                         |
+| 7    | `perception` | 120 Hz             | Cảm biến của AI                                |
+| 8    | `emotion`    | 120 Hz             | Annoyance                                      |
+| 9    | `replay`     | 120 Hz             | Ghi Command + state hash vào ring buffer       |
+
+Thứ tự là một phần của tính deterministic: đổi thứ tự cần ADR mới.
+
+## 5. Ngân sách hiệu năng
+
+Lấy từ TDD 3.10. Cột điện thoại là đề xuất ban đầu, chốt lại cuối Phase 0 sau khi đo máy thật.
+
+| Hạng mục                            | Laptop mục tiêu (60 fps) | Điện thoại mục tiêu (30 fps) | Chromebook 4 GB (30 fps, Low) |
+| ----------------------------------- | ------------------------ | ---------------------------- | ----------------------------- |
+| Tổng frame                          | 16,6 ms, p99 < 20 ms     | 33,3 ms, p99 < 40 ms         | 33,3 ms                       |
+| Main thread JS                      | 5 ms                     | 10 ms                        | 10 ms                         |
+| Worker (core, Rapier, AI) mỗi frame | 4 ms (≈ 2 ms mỗi tick)   | 8 ms                         | 8 ms                          |
+| GPU                                 | 12 ms                    | 25 ms                        | 25 ms                         |
+| Draw call                           | < 250                    | < 120                        | < 150                         |
+| Tam giác trong khung                | < 1 triệu                | < 300 nghìn                  | < 400 nghìn                   |
+| Bộ nhớ texture GPU                  | < 400 MB                 | < 150 MB                     | < 200 MB                      |
+| JS heap                             | < 300 MB                 | < 200 MB                     | < 250 MB                      |
+| Tải ban đầu (engine + bếp)          | < 20 MB                  | < 20 MB                      | < 20 MB                       |
+| Mỗi bản đồ thêm                     | < 30 MB                  | < 30 MB                      | < 30 MB                       |
+| Mở trang → điều khiển được          | < 20 s ở 20 Mbps         | < 20 s                       | < 20 s                        |
+
+Đo hiện tại (build skeleton, 19/12/2026): tải ban đầu 4,95 MB (1,78 MB gzip), trong đó file worker (gồm Rapier WASM nhúng base64) chiếm 4,17 MB. CI chặn khi vượt 20 MB (`pnpm bundle:check`).
+
+## 6. Cinematic và replay
+
+- `@hvf/replay` giữ 15 giây Command mỗi tick và snapshot đầy đủ mỗi 0,5 giây.
+- Cinematic chạy lại từ snapshot trong một `Simulation` riêng, không đụng trận đang chơi. Vì sim deterministic nên cảnh quay lại đúng từng mm với trận gốc (Gate 1: lệch dưới 1 mm).
+- `@hvf/cinematic` chọn template shot theo event và giới hạn tần suất (mỗi loại 1 lần/60 giây, trừ Kill Cam).
+
+## 7. Multiplayer sau này (Phase 5)
+
+Server Node chạy chính `@hvf/sim` (package `@hvf/server` sẽ tạo ở Phase 5, đã có sẵn luật layer). Client gửi Command, server gửi snapshot, client dự đoán nhân vật của mình và reconcile. Phán định trúng trên server dùng `@hvf/replay` để tua về thời điểm ra đòn. Colyseus đã nằm trong danh sách khoá với trạng thái planned.
+
+## 8. Asset pipeline
+
+Blender (nguồn `.blend` trong Git LFS) → export `.glb` → `tools/asset-pipeline` (dedup, prune, weld, Meshopt) → texture KTX2 bằng `toktx` (KTX-Software) → `apps/web/public/maps/<map>/`. Mỗi asset ghi nguồn và license vào `assets/LICENSES.md`.
+
+## 9. Quyết định đã ghi (ADR)
+
+- [0001 Web stack: TypeScript, Vite, three.js](adr/0001-web-stack.md)
+- [0002 Sim trong Web Worker, fixed tick 120/480/20 Hz](adr/0002-sim-in-worker-fixed-tick.md)
+- [0003 Command là cửa vào duy nhất](adr/0003-command-input-abstraction.md)
+- [0004 Deterministic: toán riêng, Rapier bản deterministic](adr/0004-determinism.md)
+- [0005 Khoá tech stack và luật thêm mới](adr/0005-locked-stack.md)
+- [0006 TypeScript 6.0 thay vì 7.x](adr/0006-typescript-6.md)
+- [0007 Ranh giới module được kiểm bằng máy](adr/0007-module-boundaries.md)

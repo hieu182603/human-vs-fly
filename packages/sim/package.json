@@ -1,0 +1,25 @@
+{
+  "name": "@hvf/sim",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Composition root: wires sim systems in a fixed order. Runs in the Web Worker, in Node tests and on the server.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hvf/ai-fly": "workspace:*",
+    "@hvf/ai-human": "workspace:*",
+    "@hvf/core": "workspace:*",
+    "@hvf/flight": "workspace:*",
+    "@hvf/hands": "workspace:*",
+    "@hvf/hit": "workspace:*",
+    "@hvf/maps": "workspace:*",
+    "@hvf/perception": "workspace:*",
+    "@hvf/props": "workspace:*",
+    "@hvf/replay": "workspace:*"
+  }
+}

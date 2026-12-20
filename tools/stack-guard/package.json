@@ -1,0 +1,10 @@
+{
+  "name": "@hvf/stack-guard",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fails CI when a dependency, version, GitHub Action or internal import edge is not in tech-stack.json.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

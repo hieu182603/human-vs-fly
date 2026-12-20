@@ -1,0 +1,32 @@
+{
+  "name": "human-vs-fly",
+  "private": true,
+  "description": "Human vs Fly Simulator: 3D browser game, bare-hand human vs fly.",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": "26.15.1"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @hvf/web dev",
+    "build": "pnpm --filter @hvf/web build",
+    "typecheck": "pnpm -r --no-bail typecheck",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:e2e": "pnpm --filter @hvf/web test:e2e",
+    "stack:check": "node tools/stack-guard/src/cli.ts",
+    "bundle:check": "node tools/bundle-budget/src/cli.ts apps/web/dist",
+    "verify": "pnpm stack:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

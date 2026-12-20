@@ -1,0 +1,16 @@
+{
+  "name": "@hvf/cinematic",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Camera director that builds Kill Cam, Near Miss, Epic Fail and Rage shots from replay data.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hvf/core": "workspace:*"
+  }
+}

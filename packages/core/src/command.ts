@@ -1,0 +1,137 @@
+/**
+ * Command: the single entry point for every controller. Keyboard, gamepad, touch, AI, replay and
+ * network all produce the same fixed-size Command, so an agent cannot tell who drives it and the
+ * AI can never do what a player cannot. See docs/adr/0003-command-input-abstraction.md.
+ *
+ * Layout: 16 x Int16 = 32 bytes. Values are quantized so replay and network see exactly the same
+ * numbers as the live game.
+ */
+export const COMMAND_SLOTS = 16;
+export const COMMAND_BYTES = COMMAND_SLOTS * 2;
+
+export const CommandKind = { None: 0, Human: 1, Fly: 2 } as const;
+export type CommandKind = (typeof CommandKind)[keyof typeof CommandKind];
+
+/** Bit flags for human commands. */
+export const HumanFlag = {
+  StrikeLeft: 1 << 0,
+  StrikeRight: 1 << 1,
+  Clap: 1 << 2,
+  GrabLeft: 1 << 3,
+  GrabRight: 1 << 4,
+  Wave: 1 << 5,
+  Crouch: 1 << 6,
+  Stand: 1 << 7,
+} as const;
+
+/** Bit flags for fly commands. */
+export const FlyFlag = {
+  Land: 1 << 0,
+  TakeOff: 1 << 1,
+  Boost: 1 << 2,
+  Buzz: 1 << 3,
+} as const;
+
+export type Vec3 = readonly [number, number, number];
+
+export interface HumanCommand {
+  readonly kind: typeof CommandKind.Human;
+  readonly flags: number;
+  /** Hand targets in metres, in the human's body frame, range +-32.767 m, 1 mm precision. */
+  readonly leftTarget: Vec3;
+  readonly rightTarget: Vec3;
+  /** Swing power 0..1. */
+  readonly leftPower: number;
+  readonly rightPower: number;
+}
+
+export interface FlyCommand {
+  readonly kind: typeof CommandKind.Fly;
+  readonly flags: number;
+  /** Desired thrust direction and size, each axis -1..1. */
+  readonly thrust: Vec3;
+  /** Desired facing direction, each axis -1..1 (normalised by the flight system). */
+  readonly look: Vec3;
+  /** Boost strength 0..1. */
+  readonly boost: number;
+}
+
+export interface NoneCommand {
+  readonly kind: typeof CommandKind.None;
+}
+
+export type Command = HumanCommand | FlyCommand | NoneCommand;
+
+export const NONE_COMMAND: NoneCommand = { kind: CommandKind.None };
+
+const I16_MAX = 32767;
+const MM = 1000;
+
+function qUnit(v: number): number {
+  const c = v < -1 ? -1 : v > 1 ? 1 : v;
+  return Math.round(c * I16_MAX);
+}
+function dqUnit(q: number): number {
+  return q / I16_MAX;
+}
+function qMetres(v: number): number {
+  const q = Math.round(v * MM);
+  return q < -I16_MAX ? -I16_MAX : q > I16_MAX ? I16_MAX : q;
+}
+function dqMetres(q: number): number {
+  return q / MM;
+}
+
+export function encodeCommand(
+  cmd: Command,
+  out: Int16Array = new Int16Array(COMMAND_SLOTS),
+): Int16Array {
+  out.fill(0);
+  out[0] = cmd.kind;
+  if (cmd.kind === CommandKind.Human) {
+    out[1] = cmd.flags & 0x7fff;
+    out[2] = qMetres(cmd.leftTarget[0]);
+    out[3] = qMetres(cmd.leftTarget[1]);
+    out[4] = qMetres(cmd.leftTarget[2]);
+    out[5] = qMetres(cmd.rightTarget[0]);
+    out[6] = qMetres(cmd.rightTarget[1]);
+    out[7] = qMetres(cmd.rightTarget[2]);
+    out[8] = qUnit(cmd.leftPower);
+    out[9] = qUnit(cmd.rightPower);
+  } else if (cmd.kind === CommandKind.Fly) {
+    out[1] = cmd.flags & 0x7fff;
+    out[2] = qUnit(cmd.thrust[0]);
+    out[3] = qUnit(cmd.thrust[1]);
+    out[4] = qUnit(cmd.thrust[2]);
+    out[5] = qUnit(cmd.look[0]);
+    out[6] = qUnit(cmd.look[1]);
+    out[7] = qUnit(cmd.look[2]);
+    out[8] = qUnit(cmd.boost);
+  }
+  return out;
+}
+
+export function decodeCommand(buf: Int16Array): Command {
+  const at = (i: number): number => buf[i] ?? 0;
+  const kind = at(0);
+  if (kind === CommandKind.Human) {
+    return {
+      kind: CommandKind.Human,
+      flags: at(1),
+      leftTarget: [dqMetres(at(2)), dqMetres(at(3)), dqMetres(at(4))],
+      rightTarget: [dqMetres(at(5)), dqMetres(at(6)), dqMetres(at(7))],
+      leftPower: dqUnit(at(8)),
+      rightPower: dqUnit(at(9)),
+    };
+  }
+  if (kind === CommandKind.Fly) {
+    return {
+      kind: CommandKind.Fly,
+      flags: at(1),
+      thrust: [dqUnit(at(2)), dqUnit(at(3)), dqUnit(at(4))],
+      look: [dqUnit(at(5)), dqUnit(at(6)), dqUnit(at(7))],
+      boost: dqUnit(at(8)),
+    };
+  }
+  return NONE_COMMAND;
+}

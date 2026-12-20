@@ -1,0 +1,226 @@
+{
+  "$comment": "Locked tech stack. Source of truth for tools/stack-guard. Human-readable version: docs/TECH_STACK.md. Any change needs the owner's yes first (docs/adr/0005-locked-stack.md). Versions verified on 2026-12-19 from the npm registry, nodejs.org and the GitHub repos of each action.",
+  "verifiedOn": "2026-12-19",
+  "runtime": {
+    "node": "26.15.1",
+    "pnpm": "12.30.1"
+  },
+  "npm": {
+    "typescript": {
+      "version": "6.0.3",
+      "status": "installed",
+      "allowedIn": ["human-vs-fly"],
+      "use": "Language, strict mode. 6.0.x, not 7.x, because typescript-eslint 8.76 supports TypeScript below 6.1 (ADR 0006)."
+    },
+    "vite": {
+      "version": "8.4.4",
+      "status": "installed",
+      "allowedIn": ["@hvf/web"],
+      "use": "Dev server and production build, Web Worker bundling."
+    },
+    "three": {
+      "version": "0.187.0",
+      "status": "installed",
+      "allowedIn": ["@hvf/render", "@hvf/web"],
+      "use": "3D rendering with WebGPURenderer and WebGL 2 fallback. Includes the glTF, KTX2 and Meshopt loaders."
+    },
+    "@types/three": {
+      "version": "0.187.0",
+      "status": "installed",
+      "allowedIn": ["@hvf/render", "@hvf/web"],
+      "use": "Types for three.js, same version as three."
+    },
+    "@dimforge/rapier3d-deterministic-compat": {
+      "version": "0.21.0",
+      "status": "installed",
+      "allowedIn": ["@hvf/props"],
+      "use": "Rapier physics for props and static map collision. Cross-platform deterministic build, WASM inlined (ADR 0004)."
+    },
+    "@gltf-transform/core": {
+      "version": "4.5.1",
+      "status": "installed",
+      "allowedIn": ["@hvf/asset-pipeline"],
+      "use": "glTF read and write in the asset pipeline."
+    },
+    "@gltf-transform/functions": {
+      "version": "4.5.1",
+      "status": "installed",
+      "allowedIn": ["@hvf/asset-pipeline"],
+      "use": "dedup, prune, weld, meshopt steps."
+    },
+    "@gltf-transform/extensions": {
+      "version": "4.5.1",
+      "status": "installed",
+      "allowedIn": ["@hvf/asset-pipeline"],
+      "use": "glTF extensions (EXT_meshopt_compression, KHR_texture_basisu)."
+    },
+    "meshoptimizer": {
+      "version": "1.3.0",
+      "status": "installed",
+      "allowedIn": ["@hvf/asset-pipeline"],
+      "use": "Meshopt encoder used by gltf-transform."
+    },
+    "vitest": {
+      "version": "5.1.2",
+      "status": "installed",
+      "allowedIn": ["human-vs-fly"],
+      "use": "Unit tests and headless sim tests in Node."
+    },
+    "@playwright/test": {
+      "version": "1.66.1",
+      "status": "installed",
+      "allowedIn": ["@hvf/web"],
+      "use": "Smoke tests and frame-time measurement in real Chromium."
+    },
+    "eslint": {
+      "version": "10.17.0",
+      "status": "installed",
+      "allowedIn": ["human-vs-fly"],
+      "use": "Lint, including module boundary rules (ADR 0007)."
+    },
+    "@eslint/js": {
+      "version": "10.0.1",
+      "status": "installed",
+      "allowedIn": ["human-vs-fly"],
+      "use": "ESLint recommended rules."
+    },
+    "typescript-eslint": {
+      "version": "8.76.0",
+      "status": "installed",
+      "allowedIn": ["human-vs-fly"],
+      "use": "TypeScript rules for ESLint."
+    },
+    "prettier": {
+      "version": "3.10.3",
+      "status": "installed",
+      "allowedIn": ["human-vs-fly"],
+      "use": "Formatting."
+    },
+    "@types/node": {
+      "version": "26.6.12",
+      "status": "installed",
+      "allowedIn": ["human-vs-fly"],
+      "use": "Types for Node tools, tests and configs."
+    },
+    "react": {
+      "version": "19.3.1",
+      "status": "planned",
+      "allowedIn": ["@hvf/web"],
+      "use": "Menu and HUD on a DOM layer (TDD 3.1). Installed when the first menu is built (M1)."
+    },
+    "react-dom": {
+      "version": "19.3.1",
+      "status": "planned",
+      "allowedIn": ["@hvf/web"],
+      "use": "React DOM renderer for menu and HUD."
+    },
+    "@types/react": {
+      "version": "19.3.4",
+      "status": "planned",
+      "allowedIn": ["@hvf/web"],
+      "use": "Types for React."
+    },
+    "@types/react-dom": {
+      "version": "19.3.0",
+      "status": "planned",
+      "allowedIn": ["@hvf/web"],
+      "use": "Types for React DOM."
+    },
+    "@vitejs/plugin-react": {
+      "version": "6.3.1",
+      "status": "planned",
+      "allowedIn": ["@hvf/web"],
+      "use": "Vite plugin for React JSX."
+    },
+    "colyseus": {
+      "version": "0.18.12",
+      "status": "planned",
+      "allowedIn": ["@hvf/server"],
+      "use": "Multiplayer server on Node (Phase 5). Version re-verified before Phase 5 starts."
+    },
+    "@colyseus/sdk": {
+      "version": "0.18.10",
+      "status": "planned",
+      "allowedIn": ["@hvf/net"],
+      "use": "Multiplayer client (Phase 5)."
+    }
+  },
+  "githubActions": {
+    "actions/checkout": { "tag": "v7.0.1", "sha": "3d3c42e5aac5ba805825da76410c181273ba90b1" },
+    "actions/setup-node": { "tag": "v7.2.0", "sha": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce" },
+    "pnpm/action-setup": { "tag": "v6.1.1", "sha": "73e46992e05b19abd31f2f3c20e0e7370d762115" },
+    "actions/upload-artifact": {
+      "tag": "v7.0.2",
+      "sha": "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+    }
+  },
+  "layers": {
+    "@hvf/core": [],
+    "@hvf/maps": ["@hvf/core"],
+    "@hvf/flight": ["@hvf/core", "@hvf/maps"],
+    "@hvf/hands": ["@hvf/core"],
+    "@hvf/hit": ["@hvf/core", "@hvf/hands", "@hvf/flight"],
+    "@hvf/props": ["@hvf/core", "@hvf/maps"],
+    "@hvf/perception": ["@hvf/core", "@hvf/maps"],
+    "@hvf/ai-human": ["@hvf/core", "@hvf/perception"],
+    "@hvf/ai-fly": ["@hvf/core", "@hvf/perception"],
+    "@hvf/replay": ["@hvf/core"],
+    "@hvf/sim": [
+      "@hvf/core",
+      "@hvf/maps",
+      "@hvf/flight",
+      "@hvf/hands",
+      "@hvf/hit",
+      "@hvf/props",
+      "@hvf/perception",
+      "@hvf/ai-human",
+      "@hvf/ai-fly",
+      "@hvf/replay"
+    ],
+    "@hvf/net": ["@hvf/core", "@hvf/sim", "@hvf/replay"],
+    "@hvf/server": ["@hvf/core", "@hvf/sim", "@hvf/replay", "@hvf/net", "@hvf/maps"],
+    "@hvf/input": ["@hvf/core"],
+    "@hvf/render": ["@hvf/core", "@hvf/maps"],
+    "@hvf/audio": ["@hvf/core"],
+    "@hvf/cinematic": ["@hvf/core", "@hvf/render", "@hvf/replay"],
+    "@hvf/web": [
+      "@hvf/core",
+      "@hvf/maps",
+      "@hvf/sim",
+      "@hvf/input",
+      "@hvf/render",
+      "@hvf/audio",
+      "@hvf/cinematic",
+      "@hvf/net"
+    ],
+    "@hvf/stack-guard": [],
+    "@hvf/bundle-budget": [],
+    "@hvf/asset-pipeline": []
+  },
+  "externalTools": {
+    "Git LFS": { "version": "3.8.1", "use": "Blender sources and raw art (.gitattributes)." },
+    "KTX-Software (toktx)": {
+      "version": "4.4.2",
+      "use": "KTX2 (Basis) texture encoding in the asset pipeline."
+    },
+    "Blender": {
+      "version": "5.3.1",
+      "use": "Fly, hand detail, face expressions, breakables; glTF export."
+    },
+    "Chromium (Playwright build)": {
+      "version": "bundled with @playwright/test 1.66.1",
+      "use": "E2E smoke test."
+    }
+  },
+  "platformApis": [
+    "WebGPU and WebGL 2 (through three.js)",
+    "Web Workers + postMessage with transferables",
+    "Web Audio (PannerNode HRTF)",
+    "Pointer Lock, Pointer Events, Gamepad API",
+    "IndexedDB (save data, Alpha)"
+  ],
+  "notChosenYet": [
+    "Preview deploy per PR and production hosting (Cloudflare Pages or Vercel, TDD 3.11): needs an account, owner decides.",
+    "Error and crash telemetry for the public demo (Gate 4 needs a crash rate): owner decides in Phase 3."
+  ]
+}

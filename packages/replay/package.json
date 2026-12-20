@@ -1,0 +1,16 @@
+{
+  "name": "@hvf/replay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Command + snapshot ring buffer, playback, state hash comparison.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hvf/core": "workspace:*"
+  }
+}

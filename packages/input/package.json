@@ -1,0 +1,16 @@
+{
+  "name": "@hvf/input",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Device adapters (Pointer Lock mouse, keyboard, Gamepad, touch) that turn raw input into Commands.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hvf/core": "workspace:*"
+  }
+}

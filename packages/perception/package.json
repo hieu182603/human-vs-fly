@@ -1,0 +1,17 @@
+{
+  "name": "@hvf/perception",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Small-object vision, buzz hearing, touch. The only way AI learns about the opponent.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hvf/core": "workspace:*",
+    "@hvf/maps": "workspace:*"
+  }
+}

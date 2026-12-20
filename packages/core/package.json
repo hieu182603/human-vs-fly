@@ -1,0 +1,13 @@
+{
+  "name": "@hvf/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fixed tick, World State, Command, Event Bus, seeded RNG, state hash, deterministic math.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

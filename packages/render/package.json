@@ -1,0 +1,19 @@
+{
+  "name": "@hvf/render",
+  "version": "0.0.0",
+  "private": true,
+  "description": "three.js renderer: scene, skinning, hand IK, face morph targets, VFX, snapshot interpolation.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hvf/core": "workspace:*",
+    "@hvf/maps": "workspace:*",
+    "@types/three": "0.187.0",
+    "three": "0.187.0"
+  }
+}

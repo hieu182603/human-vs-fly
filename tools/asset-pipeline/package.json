@@ -1,0 +1,16 @@
+{
+  "name": "@hvf/asset-pipeline",
+  "version": "0.0.0",
+  "private": true,
+  "description": "glTF optimisation: dedup, prune, weld, Meshopt compression. KTX2 texture step needs the toktx CLI.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "1.3.0"
+  }
+}
