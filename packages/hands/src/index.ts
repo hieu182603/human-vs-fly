@@ -736,6 +736,9 @@ export function createHandsSystem(
           transitionTotal: 1,
           yaw: 0,
           standHeld: false,
+          bed: [a.position[0] ?? 0, a.position[1] ?? 0, a.position[2] ?? 0],
+          roll: 0,
+          covered: false,
         });
         const head = headByHuman.get(a.id);
         const body = bodies[bodies.length - 1];
@@ -792,12 +795,28 @@ export function createHandsSystem(
         if (head) placeHead(world, b, head, bodyParams);
       }
       startClaps(world);
-      for (const h of hands) step(world, h, ctx);
+      for (const h of hands) {
+        const body = bodies.find((b) => b.human === h.human);
+        if (body?.covered) {
+          h.phase = 'idle';
+          h.palm = vMad(shoulderOf(world, h), v3(0, 0, 1), 0.14);
+          h.vel = v3(0, 0, 0);
+          h.impact = null;
+          h.facing = v3(0, -1, 0);
+          h.fingers = v3(0, 0, -1);
+          writeHandCapsules(h.palm, h.facing, h.fingers, h.side, h.spread, h.caps, 0);
+          h.prevCaps.set(h.caps);
+        } else step(world, h, ctx);
+      }
     },
     hashState(hs: StateHasher) {
       for (const b of bodies) {
         hs.u32(b.human).string(b.posture).string(b.from).u32(b.transition).u32(b.transitionTotal);
         hs.f64(b.yaw).u32(b.standHeld ? 1 : 0);
+        if (b.roll || b.covered)
+          hs.string('sleep')
+            .f64(b.roll)
+            .u32(b.covered ? 1 : 0);
       }
       for (const h of hands) {
         hs.u32(h.human).string(h.side).u32(HAND_PHASES.indexOf(h.phase)).u32(h.strikeId);

@@ -1,6 +1,6 @@
 import type { AgentId, SimSystem, StateHasher, WorldState } from '@hvf/core';
 import { SIM_HZ, TICK_SECONDS, vLen, vSub } from '@hvf/core';
-import type { MapKnowledge, PerceptionSources } from '@hvf/perception';
+import { onSkin, type MapKnowledge, type PerceptionSources } from '@hvf/perception';
 
 /**
  * Emotion Model (MVP-AIH-03, MVP-AIH-05). Annoyance is 0..100 and belongs to the human character
@@ -184,7 +184,7 @@ export function createEmotionSystem(opts: EmotionOptions): EmotionSystem {
           let rise = 0;
           switch (e.type) {
             case 'FlyLanded':
-              if (e.surfaceId === h.faceBox) rise = ANNOYANCE_EVENTS.flyOnFace;
+              if (onSkin(h, e.surfaceId)) rise = ANNOYANCE_EVENTS.flyOnFace;
               else if (opts.knowledge.glassSurfaces.has(e.surfaceId))
                 rise = ANNOYANCE_EVENTS.flyOnGlass;
               break;

@@ -105,6 +105,11 @@ export function createRoomSystem(
           });
       }
       for (const body of hands.bodies()) {
+        if (body.covered) {
+          if (lights.ceiling) set(world, 'ceiling', false, body.human, ctx.tick);
+          if (lights.nightlight) set(world, 'nightlight', false, body.human, ctx.tick);
+          continue;
+        }
         const a = world.agents[body.human];
         const cmd = a ? decodeCommand(a.command) : null;
         const press = cmd?.kind === CommandKind.Human && (cmd.flags & HumanFlag.Interact) !== 0;

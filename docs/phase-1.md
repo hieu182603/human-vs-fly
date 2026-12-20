@@ -106,11 +106,11 @@ Ghép vào trận: `packages/sim/src/ai.ts` (Perception, cảm xúc, hai AI) và
 - Ruồi kiếm ăn trước, phân biệt chuyển động của chính nó với tay lao tới, có thể bay qua trước mặt khi trêu và rời chỗ nấp sau 4 giây (Khó là 10 giây) để thử tiếp cận lại. `ai-fly.test.ts` kiểm độ trễ né. `ai-match.test.ts` kiểm chuỗi trạng thái, đủ 5 mức, ăn, nấp và sàn phản xạ trên trận thật. Bảng số ở M7.
 - Khi đo kết quả, cả hai bộ chạy bot xác nhận ngay đoạn phim Rage để đồng hồ bắt đầu như chế độ tắt phim. Không đổi ngưỡng 80, thời hạn 45 giây, luật thắng hay phán định trúng.
 
-### Chưa làm trong M3 (nói thật)
+### Bổ sung hành vi M3
 
-- Bỏ cuộc: AI tắt đèn trần nhưng chưa nằm xuống và trùm chăn (chưa có Command cho việc đó). Chưa có trở mình khi ngủ.
-- Ruồi chưa đậu lên tay người (tay chưa là bề mặt đậu được), chỉ đậu mặt.
-- Hướng nhìn của người do người chơi điều khiển suy ra từ hướng thân; chưa có hướng nhìn riêng.
+- `sleep.test.ts` kiểm người ngủ trở mình qua Command, vai đổi vị trí rồi trở lại. Đúng tick bỏ cuộc, người chơi và AI nhận Command nằm lại trên giường, tắt cả hai đèn và kéo chăn. Chuyển cảnh thẳng về giường khi kết thúc, chưa có hoạt ảnh bước về giường. `lighting.test.ts` kiểm chăn phủ và trả về chỗ cũ.
+- `hand-landing.test.ts` kiểm hạ cánh trên lòng bàn tay, đi theo tay và rời tay. `perception.test.ts` kiểm tiếp xúc da.
+- Hướng mắt theo yaw và pitch của camera, độc lập với đích bàn tay và hỗ trợ ngắm. `player-gaze.test.ts`, `core.test.ts` và `touch.test.ts` kiểm cảm nhận, Command 32 byte và tương thích bản ghi cũ.
 - Bộ 50 clip Near Miss của M4 giờ đã có thể thu từ trận bot, chưa làm.
 
 ### Con số khởi đầu mới (chỉnh ở M7)

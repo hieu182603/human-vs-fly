@@ -126,6 +126,8 @@ interface HandTrack {
   angular: number;
   distance: number;
   tick: number;
+  at: V3;
+  still: boolean;
 }
 
 interface Dodge {
@@ -165,7 +167,9 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
   let nextPass = 0;
   let passUntil = 0;
   let tauntSide: 'left' | 'right' = 'right';
-  let tauntPhase: 'ear' | 'face' = 'ear';
+  let tauntPhase: 'ear' | 'skin' = 'ear';
+  let visitedFace = false;
+  let palm: { side: 'left' | 'right'; at: V3; seen: number; until: number } | null = null;
   let tauntUntil = 0;
   let faceUntil = 0;
   let sideChosenAt = -1e9;
@@ -194,6 +198,14 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     hashState(h) {
       h.u32(FLY_BEHAVIOURS.indexOf(behaviour)).u32(tick).u32(log.dodges.length).u32(strikes.length);
       h.u32(sortieUntil).u32(nextPass).u32(passUntil);
+      h.u32(visitedFace ? 1 : 0);
+      if (palm)
+        h.string(palm.side)
+          .u32(palm.seen)
+          .u32(palm.until)
+          .f64(palm.at.x)
+          .f64(palm.at.y)
+          .f64(palm.at.z);
       for (const v of rng.getState()) h.u32(v);
     },
   };
@@ -220,6 +232,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
   }
 
   function absorb(e: SimEvent): void {
+    if (e.type === 'FlyLanded' && e.surfaceId.startsWith('face:')) visitedFace = true;
     if (e.type === 'FlyAte') {
       lastMeal = tick;
       hungerBase = 0;
@@ -271,7 +284,11 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
       if (d < 1e-3) continue;
       const angular = c.size / d;
       const prev = tracks.get(c.hand);
-      tracks.set(c.hand, { angular, distance: d, tick });
+      const still =
+        prev !== undefined &&
+        tick - prev.tick === AI_TICK_DIVISOR &&
+        vDist(prev.at, c.position) < 0.015;
+      tracks.set(c.hand, { angular, distance: d, tick, at: c.position, still });
       if (!prev || tick - prev.tick > 2 * AI_TICK_DIVISOR) continue;
       const rate = (angular - prev.angular) / ((tick - prev.tick) / SIM_HZ);
       // Subtract our own approach so flying toward a still palm is not a swing.
@@ -524,7 +541,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     return obs ? obs.head : k.humanFace;
   }
 
-  function taunt(self: FlySelf): FlyCommand {
+  function taunt(self: FlySelf, seen: readonly VisualContact[]): FlyCommand {
     if (tick - sideChosenAt > 8 * SIM_HZ) {
       tauntSide = chooseApproachSide();
       sideChosenAt = tick;
@@ -548,10 +565,11 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
       }
     }
     const asleep = obs !== null && obs.posture === 'lying' && !obs.eyesOpen;
-    if (tauntPhase === 'face') {
+    if (tauntPhase === 'skin') {
       const top = obs ? obs.faceTop : vAdd(head, v3(0, 0.1, 0));
       if (self.mode === 'landed') {
-        // Stay a moment, then lift off again: a landing on the face is worth +8 and a risk.
+        palm = null;
+        // Stay a moment, then lift off again: a landing on skin is worth +8 and a risk.
         if (faceUntil === 0) faceUntil = tick + ticksOf(0.7 + rng.nextFloat() * 0.6);
         if (tick >= faceUntil) {
           faceUntil = 0;
@@ -562,8 +580,20 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
         return hover(self);
       }
       if (!asleep || threatNow > 0.25) {
+        palm = null;
         tauntPhase = 'ear';
         return hover(self);
+      }
+      if (palm) {
+        // Follow only observed positions. A lost or unreachable hand ends this attempt.
+        const sight = seen.find((c) => c.part === 'hand' && c.hand === palm?.side);
+        if (sight) {
+          palm.at = sight.position;
+          palm.seen = tick;
+        }
+        if (tick < palm.until && tick - palm.seen < ticksOf(0.4))
+          return flyTo(self, palm.at, 0, [], FlyFlag.Land).command;
+        palm = null;
       }
       const approach = vAdd(top, v3(0, 0.1, 0));
       if (vDist(self.position, approach) > 0.06 && vDist(self.position, top) > 0.14)
@@ -575,7 +605,19 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     const flags = self.buzzReady && vDist(self.position, ear) < 0.5 ? FlyFlag.Buzz : 0;
     const r = flyTo(self, ear, 0.04, [], flags);
     if (r.arrived && asleep && tick >= tauntUntil && threatNow < 0.2) {
-      tauntPhase = 'face';
+      tauntPhase = 'skin';
+      // Two successive sightings of a nearby, still hand before risking a landing.
+      const hand = seen.find(
+        (c) =>
+          c.part === 'hand' &&
+          c.hand &&
+          tracks.get(c.hand)?.still &&
+          vDist(c.position, self.position) < 0.5,
+      );
+      if (visitedFace && hand?.hand) {
+        visitedFace = false;
+        palm = { side: hand.hand, at: hand.position, seen: tick, until: tick + ticksOf(3) };
+      }
     }
     if (tauntUntil === 0) tauntUntil = tick + ticksOf(6 + rng.nextFloat() * 4);
     return r.command;
@@ -675,6 +717,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     hideSpot = '';
     hideArrived = false;
     restTarget = null;
+    palm = null;
     tauntPhase = 'ear';
     tauntUntil = 0;
   }
@@ -760,7 +803,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
       case 'forage':
         return forage(self);
       case 'taunt':
-        return taunt(self);
+        return taunt(self, p.seen);
       case 'hide':
         return hide(self);
       case 'rest':

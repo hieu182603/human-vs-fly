@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { BEDROOM_GRAYBOX } from '@hvf/maps';
 import {
+  addMapDebugBoxes,
+  createBlanketView,
   LIGHT_LEVELS,
   LIGHT_STATE_ORDER,
   LightFlickerGuard,
@@ -11,6 +13,20 @@ import {
 } from './index.ts';
 
 describe('MVP-MAP-02 three light states', () => {
+  it('extends the bedding over the sleeper and restores the original mesh on replay', () => {
+    const room = addMapDebugBoxes(new THREE.Scene(), BEDROOM_GRAYBOX);
+    const cover = createBlanketView(room);
+    const blanket = room.getObjectByName('blanket');
+    if (!blanket) throw new Error('missing blanket');
+    const initial = blanket.position.clone();
+    cover(true);
+    const bounds = new THREE.Box3().setFromObject(blanket);
+    expect(bounds.min.z).toBeLessThan(-1.8);
+    expect(bounds.max.y).toBeGreaterThan(0.78);
+    cover(false);
+    expect(blanket.position).toEqual(initial);
+    expect(blanket.scale.toArray()).toEqual([1, 1, 1]);
+  });
   it('gets brighter from dark to nightlight to ceiling light', () => {
     const totals = LIGHT_STATE_ORDER.map((s) => lightLevelTotal(LIGHT_LEVELS[s]));
     expect(totals[0]).toBeLessThan(totals[1] as number);

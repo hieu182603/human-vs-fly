@@ -32,6 +32,7 @@ import {
   humanCommandFromPad,
   humanKeysDown,
   lookVector,
+  withHumanGaze,
   type PadState,
 } from '@hvf/input';
 import { BEDROOM_GRAYBOX, toStaticBoxes } from '@hvf/maps';
@@ -39,6 +40,7 @@ import {
   FLY_RIG,
   HUMAN_RIG,
   addMapDebugBoxes,
+  createBlanketView,
   backendFromQuery,
   createActorViews,
   createPropViews,
@@ -206,6 +208,7 @@ async function boot(): Promise<void> {
   );
   loadStep(0.55, 'load.step.sim');
   const debugBoxes = addMapDebugBoxes(view.scene, MAP);
+  const showBlanket = createBlanketView(debugBoxes);
   const propViews = createPropViews(view.scene, MAP, debugBoxes);
   const actors = createActorViews(view.scene);
   // Audio (MVP-AUD-01..04): the engine starts on the first click, key or touch.
@@ -807,6 +810,7 @@ async function boot(): Promise<void> {
       poseNow.length > 0 ? poseCounts(poseNow) : { hands: 0, flies: 0, bodies: 0, props: 0 };
     const fly = counts.flies > 0 ? readPoseFly(poseNow, 0) : null;
     const body = counts.bodies > 0 ? readPoseBody(poseNow, 0) : null;
+    showBlanket(body?.covered ?? false);
     const match: PoseMatch | null = poseNow.length > 0 ? readPoseMatch(poseNow) : null;
 
     // Gamepad (MVP-CTRL-02): whichever device was used last drives the player.
@@ -829,6 +833,7 @@ async function boot(): Promise<void> {
     // Touch (MVP-CTRL-03): its camera drag is added to the shared yaw and pitch.
     input.yaw += touch.human.yaw - touchYaw + (touch.fly.yaw - flyTouchYaw);
     input.pitch += touch.human.pitch - touchPitch + (touch.fly.pitch - flyTouchPitch);
+    if (role === 'human') input.pitch = Math.max(-1.55, Math.min(1.55, input.pitch));
     touchYaw = touch.human.yaw;
     touchPitch = touch.human.pitch;
     flyTouchYaw = touch.fly.yaw;
@@ -970,7 +975,7 @@ async function boot(): Promise<void> {
       ];
       let cmdObj: HumanCommand;
       if (device === 'touch') {
-        cmdObj = humanCommandFromTouch(touch.human, aimRel, input.yaw);
+        cmdObj = humanCommandFromTouch(touch.human, aimRel);
       } else if (device === 'pad' && p) {
         cmdObj = humanCommandFromPad(p, pad, aimRel);
         charge = Math.max(pad.strike(0).charge ?? 0, pad.strike(1).charge ?? 0);
@@ -992,11 +997,9 @@ async function boot(): Promise<void> {
           crouch: keys.crouch,
           interact: keys.interact,
           move: keys.move,
-          // Standing, the body turns to where the camera looks.
-          yaw: input.yaw,
         });
       }
-      const cmd = encodeCommand(cmdObj);
+      const cmd = encodeCommand(withHumanGaze(cmdObj, input));
       if (playing) send({ type: 'command', agent: 0, command: cmd }, [cmd.buffer]);
     } else {
       // Menu: slow orbit around the room.

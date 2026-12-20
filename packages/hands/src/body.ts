@@ -116,6 +116,10 @@ export interface HumanBody {
   yaw: number;
   /** The stand key was held last substep (a move starts on a new press). */
   standHeld: boolean;
+  /** Initial bed anchor for the forfeit shot. */
+  readonly bed: readonly [number, number, number];
+  roll: number;
+  covered: boolean;
 }
 
 export interface BodyPose {
@@ -124,6 +128,7 @@ export interface BodyPose {
   /** 0 at the start of a move, 1 when still. */
   readonly progress: number;
   readonly yaw: number;
+  readonly roll?: number;
 }
 
 export function bodyPose(b: HumanBody): BodyPose {
@@ -132,6 +137,7 @@ export function bodyPose(b: HumanBody): BodyPose {
     to: b.posture,
     progress: b.transition > 0 ? 1 - b.transition / b.transitionTotal : 1,
     yaw: b.yaw,
+    roll: b.roll,
   };
 }
 
@@ -165,6 +171,16 @@ export type BodyPoint = keyof PostureShape;
  * The main thread uses the same function for the camera, so the view matches the sim.
  */
 export function bodyPointOffset(params: BodyParams, pose: BodyPose, point: BodyPoint): V3 {
+  if (pose.to === 'lying' && pose.roll) {
+    const [x, y, z] = params.shapes.lying[point];
+    const pivot = params.shapes.lying.hips;
+    const dx = x - pivot[0];
+    const dy = y - pivot[1];
+    const c = dcos(pose.roll);
+    const s = dsin(pose.roll);
+    // Roll about the spine and raise the near shoulder clear of the mattress.
+    return v3(pivot[0] + dx * c - dy * s + 0.08 * s, pivot[1] + dx * s + dy * c + 0.17 * s, z);
+  }
   const a = rotateYaw(params.shapes[pose.from][point], pose.yaw);
   const target = rotateYaw(params.shapes[pose.to][point], pose.yaw);
   const shift = postureShift(params, pose.from, pose.to);
@@ -226,6 +242,20 @@ export function stepBody(
   const cmd = decodeCommand(agent.command);
   const human = cmd.kind === CommandKind.Human ? cmd : null;
   const flags = human ? human.flags : 0;
+  if (b.covered) return;
+  if (
+    (flags & HumanFlag.Cover) !== 0 &&
+    world.events.peek().some((e) => e.type === 'MatchEnded' && e.reason === 'forfeit')
+  ) {
+    // The clock and score are already final. Cut back to the bed for the closing pose.
+    agent.position.set(b.bed);
+    b.posture = b.from = 'lying';
+    b.yaw = b.roll = b.transition = 0;
+    b.standHeld = false;
+    b.covered = true;
+    world.events.push({ type: 'HumanPosture', tick: ctx.tick, human: b.human, posture: 'lying' });
+    return;
+  }
   const stand = (flags & HumanFlag.Stand) !== 0;
   const crouch = (flags & HumanFlag.Crouch) !== 0;
   const pressed = stand && !b.standHeld;
@@ -257,7 +287,12 @@ export function stepBody(
   }
 
   if (b.posture === 'lying') {
-    if (pressed) start('sitting', params.sitUpSeconds);
+    const turn = (flags & HumanFlag.TurnOver) !== 0;
+    b.roll = Math.max(0, Math.min(0.85, b.roll + (turn ? ctx.dt : -ctx.dt)));
+    if (pressed) {
+      b.roll = 0;
+      start('sitting', params.sitUpSeconds);
+    }
     return;
   }
   if (b.posture === 'sitting') {

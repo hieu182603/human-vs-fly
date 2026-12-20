@@ -138,6 +138,24 @@ export function createPropViews(
   };
 }
 
+/** Pull the existing gray-box bedding up in the forfeit shot. No collision changes during play. */
+export function createBlanketView(room: THREE.Group): (covered: boolean) => void {
+  const blanket = room.getObjectByName('blanket');
+  const fold = room.getObjectByName('blanket-fold');
+  if (!blanket) return () => {};
+  const rest = blanket.position.clone();
+  return (covered) => {
+    if (fold) fold.visible = !covered;
+    blanket.position.copy(rest);
+    blanket.scale.set(1, 1, 1);
+    if (covered) {
+      blanket.position.y += 0.26;
+      blanket.position.z -= 0.34;
+      blanket.scale.set(1, 3, 1.55);
+    }
+  };
+}
+
 /** Debug view of map collision boxes (gray box). Real art replaces it from M4. */
 export function addMapDebugBoxes(scene: THREE.Scene, map: MapDefinition): THREE.Group {
   const group = new THREE.Group();

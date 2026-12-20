@@ -83,6 +83,36 @@ describe('deterministic math', () => {
 });
 
 describe('Command encoding', () => {
+  it('preserves legacy bytes, full strike precision and 32 bytes with a camera pitch', () => {
+    const human = {
+      kind: CommandKind.Human,
+      flags: 0x7fff,
+      leftTarget: [-0.5, 0.1, -0.7],
+      rightTarget: [0.5, 0.1, -0.7],
+      leftPower: 0.45678,
+      rightPower: 0.99997,
+      leftStrikeSeq: 32767,
+      rightStrikeSeq: 17777,
+      clapSeq: 22222,
+      move: [1, -1],
+      yaw: -1.4,
+    } as const;
+    const legacy = encodeCommand(human);
+    expect(legacy[0]).toBe(CommandKind.Human);
+    const old = decodeCommand(legacy);
+    expect(old).not.toHaveProperty('pitch');
+    expect(encodeCommand(old)).toEqual(legacy);
+    for (const pitch of [-Math.PI / 2, -0.4528, 0, 0.6357, Math.PI / 2]) {
+      const encoded = encodeCommand({ ...human, pitch });
+      expect(encoded.byteLength).toBe(32);
+      expect(encoded.slice(1)).toEqual(legacy.slice(1));
+      const back = decodeCommand(encoded);
+      if (back.kind !== CommandKind.Human) throw new Error('wrong kind');
+      expect(back.pitch).toBeCloseTo(pitch, 3);
+      expect(encodeCommand(back)).toEqual(encoded);
+    }
+  });
+
   it('round-trips a human command with 1 mm and 1/32767 precision', () => {
     const buf = encodeCommand({
       kind: CommandKind.Human,

@@ -93,6 +93,14 @@ export function humanCommandFrom(input: HumanInput): HumanCommand {
   };
 }
 
+/** Use the shared camera angles after device sensitivity, independent of hand aim assist. */
+export function withHumanGaze(
+  command: HumanCommand,
+  camera: { readonly yaw: number; readonly pitch: number },
+): HumanCommand {
+  return { ...command, yaw: camera.yaw, pitch: camera.pitch };
+}
+
 export interface FlyInput {
   /** Pressed KeyboardEvent.code values. */
   readonly keys: ReadonlySet<string>;

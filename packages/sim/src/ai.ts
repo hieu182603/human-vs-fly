@@ -1,6 +1,8 @@
 import {
   CommandKind,
+  dcos,
   decodeCommand,
+  dsin,
   v3,
   vAdd,
   vScale,
@@ -118,7 +120,12 @@ export function createAi(inp: AiInputs): AiParts {
       moving,
       yaw: body.yaw,
       eye: off('eye'),
-      gaze: lying ? FACE_UP : forward,
+      gaze:
+        cmd.kind === CommandKind.Human && cmd.pitch !== undefined
+          ? rotateYaw([0, dsin(cmd.pitch), -dcos(cmd.pitch)], cmd.yaw ?? 0)
+          : lying
+            ? FACE_UP
+            : forward,
       eyesOpen,
       head,
       ears: [vAdd(head, vScale(right, -ear)), vAdd(head, vScale(right, ear))],

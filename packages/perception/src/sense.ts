@@ -71,6 +71,13 @@ export interface HumanView {
   readonly faceBox: string;
 }
 
+/** Only the owner of the touched body part can feel a landing. */
+export function onSkin(h: HumanView, surfaceId: string): boolean {
+  return (
+    surfaceId === h.faceBox || h.hands.some((hand) => surfaceId === `hand:${h.agent}:${hand.side}`)
+  );
+}
+
 export interface FlyView {
   readonly agent: AgentId;
   readonly position: V3;
@@ -324,8 +331,8 @@ export function createPerceptionSystem(opts: PerceptionOptions): PerceptionSyste
           tick,
         });
       }
-      // Skin: a fly standing on the face is felt wherever the eyes look.
-      if (f.mode === 'landed' && f.surfaceId === h.faceBox) {
+      // Skin works even with closed eyes.
+      if (f.mode === 'landed' && onSkin(h, f.surfaceId)) {
         touched.push({ target: f.agent, position: f.position, tick });
       }
     }

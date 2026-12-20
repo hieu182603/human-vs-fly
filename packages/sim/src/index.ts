@@ -1,4 +1,8 @@
 import {
+  CommandKind,
+  HumanFlag,
+  decodeCommand,
+  encodeCommand,
   END_REASON_CODES,
   HUMAN_POSTURES,
   LIGHT_STATES,
@@ -235,7 +239,9 @@ export class Simulation {
       buf[o++] = HUMAN_POSTURES.indexOf(pose.from);
       buf[o++] = HUMAN_POSTURES.indexOf(pose.to);
       buf[o++] = pose.progress;
-      buf[o] = pose.yaw;
+      buf[o++] = pose.yaw;
+      buf[o++] = b.roll;
+      buf[o] = b.covered ? 1 : 0;
     });
     props.forEach((p, i) => {
       let o = posePropOffset(buf, i);
@@ -260,6 +266,38 @@ export class Simulation {
     if (this.props) h.u32(hashPropsWorld(this.props));
     return h.digest();
   }
+}
+
+function forfeitCommandSystem(match: MatchSystem, ai?: AiParts): SimSystem {
+  return {
+    id: 'forfeit-command',
+    phase: 'ai',
+    tickDivisor: 1,
+    step(world) {
+      const result = match.state.result;
+      if (result?.reason !== 'forfeit' || world.tick !== result.tick) return;
+      for (const a of world.agents) {
+        if (a.role !== 'human') continue;
+        ai?.humanAi.brain(a.id)?.forfeit();
+        const previous = decodeCommand(a.command);
+        const held = previous.kind === CommandKind.Human ? previous : null;
+        encodeCommand(
+          {
+            kind: CommandKind.Human,
+            flags: HumanFlag.Cover,
+            leftTarget: [-0.2, 0.23, 0],
+            rightTarget: [-0.6, 0.23, 0],
+            leftPower: 0,
+            rightPower: 0,
+            leftStrikeSeq: held?.leftStrikeSeq ?? 0,
+            rightStrikeSeq: held?.rightStrikeSeq ?? 0,
+            clapSeq: held?.clapSeq ?? 0,
+          },
+          a.command,
+        );
+      }
+    },
+  };
 }
 
 export interface MatchSetup {
@@ -327,6 +365,9 @@ export async function createMatch(setup: MatchSetup): Promise<Simulation> {
       propsSystem,
       room,
       ...(ai ? ai.systems : []),
+      // The last tick can fall between two AI beats. Both roles receive the same
+      // terminal Command before hands run, even when the player held a walk key.
+      ...(match ? [forfeitCommandSystem(match, ai)] : []),
     ],
     {
       props,

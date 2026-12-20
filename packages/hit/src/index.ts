@@ -1,4 +1,7 @@
 import {
+  CommandKind,
+  FlyFlag,
+  decodeCommand,
   dcos,
   vAdd,
   pointBoxDistance,
@@ -339,6 +342,8 @@ export function createHitSystem(
     if (!wasStunned) world.events.push({ type: 'FlyStunned', tick, fly: fly.agent, cause });
   }
 
+  const palmId = (h: HandState): string => `hand:${h.human}:${h.side}`;
+
   function sweepHand(world: WorldState, h: HandState, fly: FlyState, ctx: StepContext): boolean {
     const c0 = fly.prev;
     const c1 = vFromArray(world.agents[fly.agent]?.position ?? [0, 0, 0]);
@@ -381,6 +386,31 @@ export function createHitSystem(
     const rel = vSub(handVel, flyVel);
     const n = vNorm(vSub(at, q), vNorm(rel));
     const push = vLen(rel) > 1e-6 ? vNorm(rel) : n;
+
+    // MVP-FLY-03: only a deliberate slow approach to a resting palm can land.
+    // Fingers, swings and the other hand still follow the ordinary hit rules.
+    if (
+      fly.mode === 'flying' &&
+      h.phase === 'idle' &&
+      best.c < 4 &&
+      vLen(rel) <= flight.params.maxLandingSpeed &&
+      vDot(rel, n) > 0 &&
+      Math.abs(vDot(n, h.facing)) > 0.4
+    ) {
+      const agent = world.agents[fly.agent];
+      const cmd = agent && decodeCommand(agent.command);
+      if (cmd?.kind === CommandKind.Fly && (cmd.flags & FlyFlag.Land) !== 0) {
+        flight.landOnPalm(
+          world,
+          fly,
+          { id: palmId(h), hand: h, half: PALM_HALF_EXTENTS },
+          at,
+          R_FLY + 2 * params.contactEpsilon,
+          ctx.tick,
+        );
+        return false;
+      }
+    }
 
     const pin = pinSurface(at, push);
     if (pin && pin.box.hardness === 'hard') {
@@ -639,6 +669,8 @@ export function createHitSystem(
       for (const fly of flight.all()) {
         for (let hi = 0; hi < allHands.length; hi++) {
           const h = allHands[hi] as HandState;
+          if ((fly.mode === 'landed' || fly.mode === 'takeoff') && fly.surfaceId === palmId(h))
+            continue;
           let touched = false;
           // Only strikes sweep: a clap, grab, wave or held fly is decided by its own rule above.
           const sweeps = !h.clapping && h.holding < 0 && h.phase !== 'grab' && h.phase !== 'wave';

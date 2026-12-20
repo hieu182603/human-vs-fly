@@ -19,10 +19,10 @@ export const POSE_HAND_STRIDE = POSE_HAND_HEADER + POSE_HAND_CAPSULES * 6;
 /** Per fly: [agent, mode (FLY_MODES index), stamina, exhausted, loudness, taunting, meals]. */
 export const POSE_FLY_STRIDE = 7;
 /**
- * Per human body: [human, from, to (HUMAN_POSTURES indices), progress 0..1 of the move, yaw].
+ * Per human body: [human, from, to (HUMAN_POSTURES indices), progress 0..1 of the move, yaw, roll, covered].
  * When still, from equals to and progress is 1.
  */
-export const POSE_BODY_STRIDE = 5;
+export const POSE_BODY_STRIDE = 7;
 /**
  * Per prop (MVP-MAP-06): [index in the map's props, broken, x, y, z, qx, qy, qz, qw]: where the
  * prop's body sits now (its rest pose is the middle of its boxes with no rotation).
@@ -111,6 +111,8 @@ export interface PoseBody {
   readonly to: HumanPosture;
   readonly progress: number;
   readonly yaw: number;
+  readonly roll: number;
+  readonly covered: boolean;
 }
 
 export interface PoseMatch {
@@ -145,6 +147,8 @@ export function readPoseBody(buf: Float32Array, index: number): PoseBody {
     to: HUMAN_POSTURES[at(buf, o + 2)] ?? 'sitting',
     progress: at(buf, o + 3),
     yaw: at(buf, o + 4),
+    roll: at(buf, o + 5),
+    covered: at(buf, o + 6) !== 0,
   };
 }
 

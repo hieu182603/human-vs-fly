@@ -185,7 +185,7 @@ export interface FlyState {
   /** Normal of the surface the fly sits on (landed, take-off). */
   normal: V3;
   surfaceId: string;
-  /** Min corner of the surface box when last seen; a moving surface (a face) carries the fly. */
+  /** Last box corner, or local (across, normal, fingers) coordinates on a moving palm. */
   surfaceAt: V3;
   /** Substeps left in take-off charge or stun. */
   timer: number;
@@ -224,12 +224,48 @@ export interface FoodPoint {
   readonly position: readonly [number, number, number];
 }
 
+/** The hit system supplies this live frame only after a real palm contact. */
+export interface PalmSurface {
+  readonly id: string;
+  readonly hand: {
+    readonly palm: V3;
+    readonly facing: V3;
+    readonly fingers: V3;
+    readonly phase: string;
+    readonly vel: V3;
+  };
+  readonly half: readonly [number, number, number];
+}
+
+/** Clamp the two tangential coordinates. The signed height distinguishes front and back. */
+function onPalm(surface: PalmSurface, p: V3, height: number): V3 {
+  const { hand, half } = surface;
+  const delta = vSub(p, hand.palm);
+  const across = vCross(hand.facing, hand.fingers);
+  const clamp = (v: number, limit: number): number => Math.max(-limit, Math.min(limit, v));
+  return v3(clamp(vDot(delta, across), half[0]), height, clamp(vDot(delta, hand.fingers), half[2]));
+}
+
+function palmPoint({ hand }: PalmSurface, local: V3): V3 {
+  const across = vCross(hand.facing, hand.fingers);
+  return vMad(vMad(vMad(hand.palm, across, local.x), hand.facing, local.y), hand.fingers, local.z);
+}
+
 export interface FlightSystem extends SimSystem {
   readonly params: FlyParams;
   /** Flight state of a fly agent, or undefined for other agents. */
   get(agent: AgentId): FlyState | undefined;
   /** All fly states in agent order. */
   all(): readonly FlyState[];
+  /** Attach after a slow landing on one of the palm capsules (MVP-FLY-03). */
+  landOnPalm(
+    world: WorldState,
+    fly: FlyState,
+    surface: PalmSurface,
+    at: V3,
+    clearance: number,
+    tick: number,
+  ): void;
   /** Called by @hvf/hit when a strike kills the fly. */
   kill(world: WorldState, agent: AgentId, at: V3): void;
   /** Called by @hvf/hit (and grab and wave in M2) to stun the fly (MVP-FLY-06). */
@@ -285,6 +321,8 @@ export function createFlightSystem(
 ): FlightSystem {
   const states: FlyState[] = [];
   const byAgent = new Map<AgentId, FlyState>();
+  // Palm transforms are owned and hashed by hands. Flight hashes the surface ID and local offset.
+  const palms = new Map<string, PalmSurface>();
   const turnPerSubstep = (dt: number): number => params.maxTurnRate * dt;
 
   function land(
@@ -295,16 +333,28 @@ export function createFlightSystem(
     box: StaticBox,
     tick: number,
   ): void {
+    landAt(world, s, p, normal, box.id, vFromArray(box.min), tick);
+  }
+
+  function landAt(
+    world: WorldState,
+    s: FlyState,
+    p: V3,
+    normal: V3,
+    surfaceId: string,
+    surfaceAt: V3,
+    tick: number,
+  ): void {
     s.mode = 'landed';
     s.vel = v3(0, 0, 0);
     s.normal = normal;
-    s.surfaceId = box.id;
-    s.surfaceAt = v3(box.min[0], box.min[1], box.min[2]);
+    s.surfaceId = surfaceId;
+    s.surfaceAt = surfaceAt;
     s.up = normal;
     const f = onPlane(s.forward, normal);
     s.forward = vNorm(f, vNorm(onPlane(v3(0, 0, -1), normal), v3(1, 0, 0)));
     writePose(world, s, p);
-    world.events.push({ type: 'FlyLanded', tick, fly: s.agent, surfaceId: box.id });
+    world.events.push({ type: 'FlyLanded', tick, fly: s.agent, surfaceId });
   }
 
   /** Moves a free (flying, stunned or dead) fly by v*dt with collision. */
@@ -415,8 +465,25 @@ export function createFlightSystem(
     writePose(world, s, vAdd(readPos(world, s.agent), v3(dx, dy, dz)));
   }
 
+  function ridePalm(world: WorldState, s: FlyState, surface: PalmSurface): void {
+    const { hand } = surface;
+    s.normal = vScale(hand.facing, s.surfaceAt.y < 0 ? -1 : 1);
+    s.up = s.normal;
+    s.forward = vNorm(onPlane(s.forward, s.normal), hand.fingers);
+    writePose(world, s, palmPoint(surface, s.surfaceAt));
+  }
+
   function stepLanded(world: WorldState, s: FlyState, ctx: StepContext): void {
-    if (s.surfaceId !== '' && !boxes.some((b) => b.id === s.surfaceId)) {
+    const palm = palms.get(s.surfaceId);
+    if (palm && palm.hand.phase !== 'idle') {
+      // A swinging, waving or closing hand is no longer a place to sit.
+      s.mode = 'flying';
+      s.surfaceId = '';
+      s.vel = vScale(s.normal, params.launchSpeed);
+      return;
+    }
+    if (palm) ridePalm(world, s, palm);
+    if (!palm && s.surfaceId !== '' && !boxes.some((b) => b.id === s.surfaceId)) {
       // The surface is gone (a prop broke, MVP-MAP-06): the fly is in the air.
       s.mode = 'flying';
       s.surfaceId = '';
@@ -461,6 +528,11 @@ export function createFlightSystem(
     // Crawling stops at any other surface in the way (a wall in a corner, a lamp on a table).
     const block = sweepSphere(boxes, p, step, params.radius, (b) => b.id !== s.surfaceId);
     let next = block ? vMad(p, step, Math.max(0, block.t - 1e-3)) : vAdd(p, step);
+    if (palm) {
+      s.surfaceAt = onPalm(palm, next, s.surfaceAt.y);
+      writePose(world, s, palmPoint(palm, s.surfaceAt));
+      return;
+    }
     const box = boxes.find((b) => b.id === s.surfaceId);
     if (box) {
       // Crawling never leaves the face: clamp the tangential coordinates to the face.
@@ -479,10 +551,14 @@ export function createFlightSystem(
   }
 
   function stepTakeOff(world: WorldState, s: FlyState, ctx: StepContext): void {
+    const palm = palms.get(s.surfaceId);
+    if (palm?.hand.phase === 'idle') ridePalm(world, s, palm);
+    else if (palm) s.timer = 1;
     s.timer--;
     if (s.timer > 0) return;
     s.mode = 'flying';
     s.vel = vScale(s.normal, params.launchSpeed);
+    if (palm?.hand.phase === 'idle') s.vel = vAdd(s.vel, palm.hand.vel);
     s.surfaceId = '';
     world.events.push({ type: 'FlyTookOff', tick: ctx.tick, fly: s.agent });
   }
@@ -667,6 +743,23 @@ export function createFlightSystem(
     },
     get: (agent) => byAgent.get(agent),
     all: () => states,
+    landOnPalm(world, s, surface, at, clearance, tick) {
+      const { hand } = surface;
+      const sign = vDot(vSub(at, hand.palm), hand.facing) < 0 ? -1 : 1;
+      const local = onPalm(surface, at, sign * (surface.half[1] + clearance));
+      palms.set(surface.id, surface);
+      landAt(
+        world,
+        s,
+        palmPoint(surface, local),
+        vScale(hand.facing, sign),
+        surface.id,
+        local,
+        tick,
+      );
+      // Contact happens after the flight phase, so silence the wings before perception runs.
+      s.loudness = 0;
+    },
     kill(world, agent, at) {
       const s = byAgent.get(agent);
       if (!s || s.mode === 'dead') return;

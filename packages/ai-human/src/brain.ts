@@ -178,6 +178,8 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
   const k = opts.knowledge;
   const base = opts.params ?? DEFAULT_HUMAN_AI_PARAMS;
   const rng = new SeededRng((opts.seed ^ 0x48756d) >>> 0);
+  // Independent of the combat random stream. The same sleeper always turns at the same ticks.
+  const turnInterval = new SeededRng(opts.seed ^ 0x736c6565).nextInt(25, 45) * SIM_HZ;
   const log: BrainLog = { transitions: [], visits: [], strikes: [] };
 
   let state: HumanAiState = 'asleep';
@@ -239,6 +241,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
     },
     forfeit() {
       forfeited = true;
+      go('giving-up');
     },
     hashState(h) {
       h.u32(HUMAN_AI_STATES.indexOf(state)).u32(tick).u32(seqLeft).u32(seqRight).u32(clapSeq);
@@ -776,6 +779,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
     const target = tick < ignoreUntil ? null : currentTarget();
     switch (state) {
       case 'asleep':
+        if (tick >= turnInterval && tick % turnInterval < 3 * SIM_HZ) flags |= HumanFlag.TurnOver;
         break;
       case 'drowsy': {
         // Swat at a touch on the face; wave a hand at a buzz close by.
@@ -843,21 +847,8 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
         break;
       }
       case 'giving-up': {
-        // MVP-MATCH-02: put the lights out and stop fighting. (Lying down under the blanket needs a posture command the sim does not have yet.)
-        const lit = p.lights?.ceiling === true;
-        const sw = k.switches.find((s) => s.light === 'ceiling');
-        if (lit && sw && (self.posture === 'standing' || self.posture === 'crouching')) {
-          const w = walkTo(self, v3(sw.position.x, self.position.y, sw.position.z - 0.5), 0.1);
-          move = w.move;
-          yawOut = w.yaw;
-          const near = Math.min(
-            vDist(self.leftShoulder, sw.position),
-            vDist(self.rightShoulder, sw.position),
-          );
-          if (near <= SWITCH_REACH - 0.05 && tick >= interactUntil + 2 * AI_TICK_DIVISOR)
-            interactUntil = tick + AI_TICK_DIVISOR;
-        }
-        break;
+        flags = HumanFlag.Cover;
+        return build(self);
       }
     }
     if (tick < standUntil && tick < sitPulse) flags |= HumanFlag.Stand;

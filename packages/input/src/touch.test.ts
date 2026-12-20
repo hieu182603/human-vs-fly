@@ -13,6 +13,7 @@ import {
   flyCommandFrom,
   humanCommandFrom,
   humanCommandFromTouch,
+  withHumanGaze,
 } from './index.ts';
 
 const W = 800;
@@ -240,6 +241,16 @@ describe('MVP-CTRL-03 aim assist', () => {
     const c = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v));
     return Math.acos(Math.min(1, c));
   };
+
+  it('carries the shared camera angles even when touch assist bends the hand target', () => {
+    const target = assistAim(origin, [0, 1, -1], [{ pos: [0.2, 1, -1], speed: 0.5 }]);
+    const command = humanCommandFromTouch(hands(), target, -0.6);
+    const gaze = { yaw: 0, pitch: 0 };
+    const back = decodeCommand(encodeCommand(withHumanGaze(command, gaze)));
+    if (back.kind !== CommandKind.Human) throw new Error('wrong kind');
+    expect(back).toMatchObject(gaze);
+    expect(back.leftTarget[0]).toBeGreaterThan(0);
+  });
 
   it('turns the aim toward the nearest moving thing but never onto it', () => {
     const aimAt: Vec3Like = [0, 1, -1];

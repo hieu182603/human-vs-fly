@@ -27,6 +27,10 @@ export const HumanFlag = {
   Stand: 1 << 7,
   /** Held: use a light switch within reach (E). */
   Interact: 1 << 8,
+  /** Roll onto one side while lying down. */
+  TurnOver: 1 << 9,
+  /** End-of-match return to bed. Accepted only on an exhausted forfeit. */
+  Cover: 1 << 10,
 } as const;
 
 /** Bit flags for fly commands. */
@@ -62,6 +66,8 @@ export interface HumanCommand {
   readonly move?: readonly [number, number];
   /** Facing the body turns to while standing, radians (0 = -Z, positive toward +X). */
   readonly yaw?: number;
+  /** Player camera pitch, in radians above horizontal. Absent for AI and legacy recordings. */
+  readonly pitch?: number;
 }
 
 export interface FlyCommand {
@@ -85,6 +91,13 @@ export const NONE_COMMAND: NoneCommand = { kind: CommandKind.None };
 
 const I16_MAX = 32767;
 const MM = 1000;
+
+// Slot 0 uses two low bits for the kind. A human command can carry pitch in the
+// remaining 14 bits: 0 = absent, 1..16383 = -pi/2..pi/2, 8192 = horizontal.
+// This leaves the strike counters, powers, flags and all old recordings intact.
+const KIND_BITS = 2;
+const PITCH_ZERO = 8192;
+const PITCH_SCALE = (PITCH_ZERO - 1) / (Math.PI / 2);
 
 function qUnit(v: number): number {
   const c = v < -1 ? -1 : v > 1 ? 1 : v;
@@ -120,6 +133,11 @@ export function encodeCommand(
   out.fill(0);
   out[0] = cmd.kind;
   if (cmd.kind === CommandKind.Human) {
+    if (cmd.pitch !== undefined) {
+      const pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, cmd.pitch));
+      const code = PITCH_ZERO + Math.round(pitch * PITCH_SCALE);
+      out[0] = cmd.kind | (code << KIND_BITS);
+    }
     out[1] = cmd.flags & 0x7fff;
     out[2] = qMetres(cmd.leftTarget[0]);
     out[3] = qMetres(cmd.leftTarget[1]);
@@ -150,10 +168,13 @@ export function encodeCommand(
 
 export function decodeCommand(buf: Int16Array): Command {
   const at = (i: number): number => buf[i] ?? 0;
-  const kind = at(0);
+  const header = at(0) & 0xffff;
+  const kind = header & ((1 << KIND_BITS) - 1);
   if (kind === CommandKind.Human) {
+    const pitch = header >>> KIND_BITS;
     return {
       kind: CommandKind.Human,
+      ...(pitch === 0 ? {} : { pitch: (pitch - PITCH_ZERO) / PITCH_SCALE }),
       flags: at(1),
       leftTarget: [dqMetres(at(2)), dqMetres(at(3)), dqMetres(at(4))],
       rightTarget: [dqMetres(at(5)), dqMetres(at(6)), dqMetres(at(7))],

@@ -260,6 +260,14 @@ describe('MVP-AIF-03 the fly sees hands only in its field of view', () => {
   const hands = [
     { side: 'right' as const, palm, vel: v3(0, 0, 0), phase: 'idle', holding: false, pain: false },
   ];
+  it('MVP-AIH-01: a sleeper feels only their own hand being touched', () => {
+    const sleeper = human({ hands, eyesOpen: false });
+    const feel = (surfaceId: string) =>
+      rig([sleeper], [fly(palm, { mode: 'landed', surfaceId })], OFF).run(0, 6)[0]?.touched;
+    expect(feel('hand:0:right')).toEqual([{ target: 1, position: palm, tick: 5 }]);
+    expect(feel('hand:1:right')).toEqual([]);
+  });
+
   it('sees a hand in front, not one behind it', () => {
     const front = rig(
       [human({ hands })],
