@@ -1,6 +1,6 @@
 # Spec MVP: Human vs Fly Simulator, bản hoàn chỉnh với phòng ngủ
 
-Bản 0.5, ngày 20/12/2026 (D-01 đến D-04 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
+Bản 0.6, ngày 20/12/2026 (D-01 đến D-05 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
 
 MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, giao diện tiếng Việt, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (đã chốt ngày 20/12/2026, D-01).
 
@@ -651,8 +651,8 @@ Dữ liệu chỉ nằm trên máy người chơi, không gửi gì về server;
 
 #### MVP-REL-01 Bản phát hành (P0)
 
-- Build tĩnh một thư mục, chạy được trên hosting tĩnh và trong khung nhúng của itch.io, không cần header COOP, COEP. Trang có tiêu đề, mô tả, ảnh chia sẻ. Nơi đặt bản MVP chọn ở D-05.
-- Chấp nhận: checklist chơi đủ một trận trong khung nhúng itch.io trên Chrome và trên điện thoại.
+- Build tĩnh một thư mục, chạy được trên hosting tĩnh và trong khung nhúng của itch.io, không cần header COOP, COEP. Trang có tiêu đề, mô tả, ảnh chia sẻ. Phát hành cùng lúc trên web riêng và itch.io (đã chốt D-05): một bản build duy nhất đưa lên cả hai nơi, cùng số phiên bản hiện trong màn Giới thiệu. Dịch vụ hosting và tên miền cho web riêng chưa chọn; theo luật stack khoá, cần chủ dự án đồng ý trước khi thêm.
+- Chấp nhận: checklist chơi đủ một trận ở cả web riêng và khung nhúng itch.io, trên Chrome và trên điện thoại; hai nơi hiện cùng số phiên bản và cùng state hash cho cùng chuỗi Command.
 
 ## 11. Definition of Done và kế hoạch kiểm thử
 
@@ -742,7 +742,7 @@ M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài �
 
 ## 13. Quyết định còn mở
 
-D-01 đến D-04 đã chốt ngày 20/12/2026; còn 3 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
+D-01 đến D-05 đã chốt ngày 20/12/2026; còn 2 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
 
 | Mã   | Câu hỏi                                                                                                     | Đề xuất                                                                                             |
 | ---- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -750,7 +750,7 @@ D-01 đến D-04 đã chốt ngày 20/12/2026; còn 3 lựa chọn chủ dự á
 | D-02 | Người chơi vai người có thua sau 45 giây ở mức Cuồng nộ không?                                              | Đã chốt 20/12/2026: lên Cuồng nộ thì có 45 giây tăng sức, không hạ được ruồi là thua (MVP-MATCH-05) |
 | D-03 | Ngôn ngữ của MVP                                                                                            | Đã chốt 20/12/2026: chỉ tiếng Việt, chữ để sẵn trong bảng chuỗi                                     |
 | D-04 | Độ dài trận                                                                                                 | Đã chốt 20/12/2026: mặc định 5 phút, chọn được 3 và 8 phút                                          |
-| D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | itch.io trước, web riêng thêm sau                                                                   |
+| D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | Đã chốt 20/12/2026: cả web riêng và itch.io cùng lúc                                                |
 | D-06 | Nhạc nền                                                                                                    | Không có ở MVP, chỉ âm nền ban đêm                                                                  |
 | D-07 | Analytics và báo lỗi                                                                                        | Không gửi gì về server; playtest dùng nhật ký xuất tay                                              |
 
