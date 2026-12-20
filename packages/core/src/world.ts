@@ -7,7 +7,7 @@ export type Role = 'human' | 'fly';
 /** Who produces this agent's Commands. The agent itself never sees this. */
 export type ControllerKind = 'local-player' | 'ai' | 'replay' | 'remote';
 /** Body posture of a human (lying in bed at match start, MVP-FLOW-04; standing and walking in M2). */
-export const HUMAN_POSTURES = ['lying', 'sitting'] as const;
+export const HUMAN_POSTURES = ['lying', 'sitting', 'standing', 'crouching'] as const;
 export type HumanPosture = (typeof HUMAN_POSTURES)[number];
 
 export interface AgentSpec {

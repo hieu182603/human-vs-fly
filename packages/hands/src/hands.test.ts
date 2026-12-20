@@ -24,8 +24,8 @@ import {
   DEFAULT_HAND_PARAMS,
   HAND_CAPSULES,
   createHandsSystem,
-  eyeOffset,
-  shoulderOffset,
+  DEFAULT_BODY_PARAMS,
+  bodyPointOffset,
   type HandParams,
   type HandsSystem,
 } from './index.ts';
@@ -97,7 +97,7 @@ describe('MVP-HAND-01 aiming', () => {
     const { world, hands } = setup([]);
     const h = hands.get(0, 'right');
     if (!h) throw new Error('no hand');
-    const shoulder = v3(...DEFAULT_HAND_PARAMS.rightShoulder);
+    const shoulder = v3(...DEFAULT_BODY_PARAMS.shapes.sitting.rightShoulder);
     command(world, v3(3, 0.5, -4), 0, 0);
     let maxReach = 0;
     for (let t = 0; t < 240; t++)
@@ -220,8 +220,10 @@ describe('M1 body posture', () => {
     hands.init?.(world);
     const body = hands.body(0);
     expect(body).toMatchObject({ posture: 'lying', transition: 0 });
+    const lying = { from: 'lying', to: 'lying', progress: 1, yaw: 0 } as const;
     for (const h of hands.all()) {
-      const shoulder = shoulderOffset(DEFAULT_HAND_PARAMS, h.side, 0);
+      const point = h.side === 'left' ? 'leftShoulder' : 'rightShoulder';
+      const shoulder = bodyPointOffset(DEFAULT_BODY_PARAMS, lying, point);
       expect(vDist(h.palm, shoulder)).toBeLessThanOrEqual(DEFAULT_HAND_PARAMS.reach + 1e-9);
     }
     world.agents[0]?.command.set(
@@ -236,12 +238,15 @@ describe('M1 body posture', () => {
         rightStrikeSeq: 0,
       }),
     );
-    const substeps = Math.ceil(DEFAULT_HAND_PARAMS.sitUpSeconds / SUBSTEP_SECONDS);
+    const substeps = Math.ceil(DEFAULT_BODY_PARAMS.sitUpSeconds / SUBSTEP_SECONDS);
     // One substep reads the Stand flag, then the move takes sitUpSeconds.
     for (let i = 0; i <= substeps; i++)
       hands.step(world, { dt: SUBSTEP_SECONDS, tick: 0, substep: i % SUBSTEPS_PER_TICK });
     expect(body).toMatchObject({ posture: 'sitting', transition: 0 });
     expect(world.events.drain().filter((e) => e.type === 'HumanPosture')).toHaveLength(1);
-    expect(eyeOffset(DEFAULT_HAND_PARAMS, 1)).toEqual(v3(...DEFAULT_HAND_PARAMS.sittingEye));
+    const sitting = { from: 'sitting', to: 'sitting', progress: 1, yaw: 0 } as const;
+    expect(bodyPointOffset(DEFAULT_BODY_PARAMS, sitting, 'eye')).toEqual(
+      v3(...DEFAULT_BODY_PARAMS.shapes.sitting.eye),
+    );
   });
 });

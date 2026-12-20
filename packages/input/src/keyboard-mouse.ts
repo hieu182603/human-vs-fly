@@ -1,5 +1,5 @@
 import type { StrikeButton } from './commands.ts';
-import { chargePower } from './commands.ts';
+import { HandButtons } from './gestures.ts';
 
 /**
  * Pointer Lock mouse and keyboard tracker for the browser. It only records device state; the
@@ -15,9 +15,8 @@ export class KeyboardMouse {
   private wheel = 0;
   /** performance.now() of the last keyboard or mouse use; the app picks the device used last. */
   lastActivity = 0;
-  private readonly down = [0, 0];
-  private readonly seq = [0, 0];
-  private readonly lastPower = [0, 0];
+  /** Mouse buttons as strikes, claps and grabs (gestures.ts). */
+  readonly hands = new HandButtons();
   private readonly listeners: [EventTarget, string, EventListener][] = [];
   private readonly target: HTMLElement;
 
@@ -36,20 +35,18 @@ export class KeyboardMouse {
     on<KeyboardEvent>(window, 'keyup', (e) => this.keys.delete(e.code));
     on(window, 'blur', () => {
       this.keys.clear();
-      this.down[0] = 0;
-      this.down[1] = 0;
+      this.hands.clear();
     });
     on<MouseEvent>(target, 'mousedown', (e) => {
       if (!this.locked) return;
       const i = e.button === 0 ? 0 : e.button === 2 ? 1 : -1;
-      if (i >= 0 && this.down[i] === 0) this.down[i] = performance.now();
+      if (i < 0) return;
+      const grab = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      this.hands.press(i as 0 | 1, performance.now(), grab);
     });
     on<MouseEvent>(window, 'mouseup', (e) => {
       const i = e.button === 0 ? 0 : e.button === 2 ? 1 : -1;
-      if (i < 0 || this.down[i] === 0) return;
-      this.lastPower[i] = chargePower(performance.now() - (this.down[i] as number));
-      this.seq[i] = (this.seq[i] as number) + 1;
-      this.down[i] = 0;
+      if (i >= 0) this.hands.release(i as 0 | 1, performance.now());
     });
     on<MouseEvent>(document, 'mousemove', (e) => {
       if (!this.locked) return;
@@ -77,12 +74,7 @@ export class KeyboardMouse {
 
   /** Strike button state: 0 = left mouse (left hand), 1 = right mouse (right hand). */
   button(i: 0 | 1): StrikeButton {
-    const d = this.down[i] as number;
-    return {
-      heldMs: d === 0 ? 0 : Math.max(1, performance.now() - d),
-      seq: this.seq[i] as number,
-      lastPower: this.lastPower[i] as number,
-    };
+    return this.hands.button(i, performance.now());
   }
 
   /** Wheel movement since the last call, pixels. */

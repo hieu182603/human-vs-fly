@@ -1,3 +1,4 @@
+import { CLAP_WINDOW_MS } from './gestures.ts';
 import { CommandKind, FlyFlag, type FlyCommand, type HumanCommand, type Vec3 } from '@hvf/core';
 import { humanCommandFrom, lookVector, type StrikeButton } from './commands.ts';
 
@@ -6,9 +7,10 @@ import { humanCommandFrom, lookVector, type StrikeButton } from './commands.ts';
  * numbers, so Node tests drive it with fake pads; the browser passes navigator.getGamepads().
  *
  * Layout from GDD 2.2. Human: right stick aims, LB/RB pull the aim near/far, LT/RT strike with
- * the trigger pressure as power, A sits up. Fly: left stick thrust, right stick look, RT up,
- * LT down, A boost, X land and take off, Y buzz. Both: right stick click switches the camera,
- * Start pauses. Clap (LT+RT), grab (X), wave (Y), walk and crouch for the human arrive in M2.
+ * the trigger pressure as power, both triggers together clap, X grabs with the right hand and
+ * D-pad left with the left one, Y waves, left stick walks, A sits up and stands up, B crouches,
+ * D-pad up uses a light switch. Fly: left stick thrust, right stick look, RT up, LT down, A boost,
+ * X land and take off, Y buzz. Both: right stick click switches the camera, Start pauses.
  */
 export const PAD = {
   A: 0,
@@ -68,6 +70,10 @@ interface TriggerState {
   peak: number;
   seq: number;
   lastPower: number;
+  /** Seconds since this trigger went down. */
+  heldFor: number;
+  /** Part of a clap: its release is not a strike. */
+  clap: boolean;
 }
 
 export class GamepadTracker {
@@ -77,9 +83,11 @@ export class GamepadTracker {
   private prevPressed: boolean[] = [];
   private pressedNow: boolean[] = [];
   private readonly triggers: [TriggerState, TriggerState] = [
-    { held: false, peak: 0, seq: 0, lastPower: 0 },
-    { held: false, peak: 0, seq: 0, lastPower: 0 },
+    { held: false, peak: 0, seq: 0, lastPower: 0, heldFor: 0, clap: false },
+    { held: false, peak: 0, seq: 0, lastPower: 0, heldFor: 0, clap: false },
   ];
+  /** Counts claps (both triggers pulled together, MVP-HAND-03). */
+  clapSeq = 0;
 
   /** Reads one frame of the pad. Call once per animation frame before the command functions. */
   update(pad: PadState, dtSeconds: number): void {
@@ -100,18 +108,31 @@ export class GamepadTracker {
           ? AIM_RANGE_MAX
           : this.aimRange;
     // Triggers: the strike fires on release with the deepest pressure reached as its power.
+    // Both triggers pulled within the clap window make a clap instead of two strikes.
     [PAD.LT, PAD.RT].forEach((index, i) => {
       const t = this.triggers[i as 0 | 1];
+      const o = this.triggers[(1 - i) as 0 | 1];
       const v = button(pad, index).value;
       if (!t.held && v > TRIGGER_PRESS) {
         t.held = true;
         t.peak = v;
+        t.heldFor = 0;
+        t.clap = false;
+        if (o.held && !o.clap && o.heldFor * 1000 <= CLAP_WINDOW_MS) {
+          t.clap = true;
+          o.clap = true;
+          this.clapSeq = (this.clapSeq + 1) & 0x7fff;
+        }
       } else if (t.held) {
+        t.heldFor += dtSeconds;
         if (v > t.peak) t.peak = v;
         if (v < TRIGGER_RELEASE) {
           t.held = false;
-          t.lastPower = Math.min(1, t.peak);
-          t.seq = (t.seq + 1) & 0x7fff;
+          if (!t.clap) {
+            t.lastPower = Math.min(1, t.peak);
+            t.seq = (t.seq + 1) & 0x7fff;
+          }
+          t.clap = false;
           t.peak = 0;
         }
       }
@@ -126,11 +147,12 @@ export class GamepadTracker {
   /** Left (0, LT) or right (1, RT) trigger as a strike button. */
   strike(i: 0 | 1): StrikeButton {
     const t = this.triggers[i];
+    const charging = t.held && !t.clap;
     return {
-      heldMs: t.held ? 1 : 0,
+      heldMs: charging ? 1 : 0,
       seq: t.seq,
       lastPower: t.lastPower,
-      charge: t.held ? Math.min(1, t.peak) : 0,
+      charge: charging ? Math.min(1, t.peak) : 0,
     };
   }
 
@@ -170,10 +192,20 @@ export function humanCommandFromPad(
   tracker: GamepadTracker,
   aim: Vec3,
 ): HumanCommand {
+  const [lx, ly] = stick(axis(pad, 0), axis(pad, 1));
   return humanCommandFrom({
     aim,
     left: tracker.strike(0),
     right: tracker.strike(1),
     sitUp: button(pad, PAD.A).pressed,
+    clapSeq: tracker.clapSeq,
+    grabRight: button(pad, PAD.X).pressed,
+    grabLeft: button(pad, PAD.Left).pressed,
+    wave: button(pad, PAD.Y).pressed,
+    crouch: button(pad, PAD.B).pressed,
+    interact: button(pad, PAD.Up).pressed,
+    // Stick up is a negative axis value in the standard mapping.
+    move: [lx, -ly],
+    yaw: tracker.yaw,
   });
 }

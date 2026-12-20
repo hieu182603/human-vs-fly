@@ -41,6 +41,7 @@ import {
   addMapDebugBoxes,
   backendFromQuery,
   createActorViews,
+  createPropViews,
   createGameRenderer,
   followCamera,
   interpolateSnapshots,
@@ -52,15 +53,17 @@ import {
   DETERMINISM_GOLDEN,
   MATCH_DURATIONS,
   PHASE0_HUMAN_SPAWN,
-  humanEye,
+  humanPoint,
   type MatchDuration,
 } from '@hvf/sim/shared';
 
 /**
- * Playable build, Phase 1 M1: a real match start (seed, random fly spawn, human lying in bed,
- * 3 s countdown, match clock, result), the full fly (stamina, boost, buzz, eating, stun), first
- * and third person cameras, Pointer Lock, gamepad and pause. The room, the fly, the human and the
- * effects are placeholder blocks (Blender models come later). The other role has no AI yet (M3).
+ * Playable build, Phase 1 M2: a real match start (seed, random fly spawn, human lying in bed,
+ * 3 s countdown, match clock, result), the full fly, and the full human: strike, clap, grab
+ * (squeeze or throw), wave, Hand Pain, self-slap, sitting up, standing, walking, crouching, light
+ * switches, and props that fall and break. First and third person cameras, Pointer Lock, gamepad
+ * and pause. The room, the fly, the human and the effects are placeholder blocks (Blender models
+ * come later). The other role has no AI yet (M3).
  */
 
 type Role = 'fly' | 'human';
@@ -75,7 +78,16 @@ const FLY_PRESETS: Readonly<Record<string, readonly [number, number, number]>> =
   air: [1.1, 0.8, -1.65],
 };
 /** FLY_MODES order in @hvf/flight. */
-const FLY_MODE_NAMES = ['đang bay', 'đang đậu', 'cất cánh', 'choáng', 'chết'] as const;
+const FLY_MODE_NAMES = ['đang bay', 'đang đậu', 'cất cánh', 'choáng', 'chết', 'bị bắt'] as const;
+const SWITCH_NAMES: Readonly<Record<string, string>> = {
+  ceiling: 'đèn trần',
+  nightlight: 'đèn ngủ',
+};
+const PROP_NAMES: Readonly<Record<string, string>> = {
+  lamp: 'Đèn ngủ vỡ',
+  glass: 'Cốc vỡ',
+  mobile: 'Điện thoại rơi',
+};
 const FLY_LANDED = 1;
 
 function el<T extends HTMLElement>(id: string): T {
@@ -129,8 +141,10 @@ async function boot(): Promise<void> {
   const resultInfo = el<HTMLParagraphElement>('result-info');
 
   const view = await createGameRenderer(canvas, backendFromQuery(location.search));
-  addMapDebugBoxes(view.scene, MAP);
+  const debugBoxes = addMapDebugBoxes(view.scene, MAP);
+  const propViews = createPropViews(view.scene, MAP, debugBoxes);
   const actors = createActorViews(view.scene);
+  let lightsShown = '';
   const fit = (): void =>
     view.resize(canvas.clientWidth, canvas.clientHeight, Math.min(devicePixelRatio, 2));
   addEventListener('resize', fit);
@@ -259,13 +273,37 @@ async function boot(): Promise<void> {
       case 'HitConfirmed':
         return e.rule === 'finger-gap'
           ? 'Trúng! Khe ngón quá hẹp, ruồi chết'
-          : 'Trúng! Ruồi bị kẹp chết';
+          : e.rule === 'clap'
+            ? 'Vỗ trúng! Ruồi bẹp giữa hai tay'
+            : e.rule === 'squeeze'
+              ? 'Bóp chết ruồi trong tay'
+              : 'Trúng! Ruồi bị kẹp chết';
       case 'FlyStunned':
         return e.cause === 'soft'
           ? 'Ruồi bị choáng (đập trên chỗ mềm)'
           : e.cause === 'air'
             ? 'Ruồi bị hất văng, choáng'
-            : 'Đập nhẹ quá, ruồi chỉ choáng';
+            : e.cause === 'air-push'
+              ? 'Luồng khí hất văng ruồi'
+              : e.cause === 'thrown'
+                ? 'Ruồi bị ném đi, choáng 4 giây'
+                : 'Đập nhẹ quá, ruồi chỉ choáng';
+      case 'FlyCaught':
+        return role === 'human'
+          ? 'Bắt được ruồi! Chuột trái: bóp, chuột phải: ném'
+          : 'Bị bắt trong tay!';
+      case 'FlyEscaped':
+        return 'Ruồi thoát qua kẽ tay';
+      case 'Clap':
+        return null;
+      case 'HandPain':
+        return role === 'human' ? 'Đau tay! Tay chậm và lệch trong 3 giây' : null;
+      case 'SelfSlap':
+        return 'Tự tát vào mặt mình!';
+      case 'PropBroken':
+        return PROP_NAMES[e.prop] ?? 'Đồ bị vỡ';
+      case 'LightChanged':
+        return `${e.on ? 'Bật' : 'Tắt'} ${SWITCH_NAMES[e.light] ?? 'đèn'}`;
       case 'NearMiss':
         return `Suýt trúng: cách ${(e.distanceM * 1000).toFixed(1)} mm`;
       case 'FlyLanded':
@@ -277,7 +315,13 @@ async function boot(): Promise<void> {
       case 'HandImpact':
         return role === 'human' ? `Tay đập ${e.surfaceId}: ${e.speed.toFixed(1)} m/s` : null;
       case 'HumanPosture':
-        return role === 'human' ? 'Đã ngồi dậy' : null;
+        return role === 'human'
+          ? e.posture === 'sitting'
+            ? 'Đã ngồi dậy'
+            : e.posture === 'standing'
+              ? 'Đã đứng dậy'
+              : null
+          : null;
       case 'MatchStarted':
         return 'Bắt đầu!';
       default:
@@ -404,8 +448,10 @@ async function boot(): Promise<void> {
             : nextPose;
       }
       actors.update(agentsNow, poseNow);
+      propViews.update(poseNow);
     }
-    const counts = poseNow.length > 0 ? poseCounts(poseNow) : { hands: 0, flies: 0, bodies: 0 };
+    const counts =
+      poseNow.length > 0 ? poseCounts(poseNow) : { hands: 0, flies: 0, bodies: 0, props: 0 };
     const fly = counts.flies > 0 ? readPoseFly(poseNow, 0) : null;
     const body = counts.bodies > 0 ? readPoseBody(poseNow, 0) : null;
     const match: PoseMatch | null = poseNow.length > 0 ? readPoseMatch(poseNow) : null;
@@ -470,9 +516,23 @@ async function boot(): Promise<void> {
     const cam = view.camera;
     let charge = 0;
     const human = agentPos(0);
-    const eyeArr = humanEye([human.x, human.y, human.z], body?.blend ?? 1);
+    const bodyPose = body ?? { from: 'lying', to: 'lying', progress: 1, yaw: 0 };
+    const at: [number, number, number] = [human.x, human.y, human.z];
+    const eyeArr = humanPoint(at, bodyPose, 'eye');
     const eye = v3(eyeArr[0], eyeArr[1], eyeArr[2]);
-    actors.setHumanHead(0, eyeArr);
+    const ls = humanPoint(at, bodyPose, 'leftShoulder');
+    const rs = humanPoint(at, bodyPose, 'rightShoulder');
+    actors.setHumanBody(
+      0,
+      humanPoint(at, bodyPose, 'head'),
+      [(ls[0] + rs[0]) / 2, (ls[1] + rs[1]) / 2, (ls[2] + rs[2]) / 2],
+      humanPoint(at, bodyPose, 'hips'),
+    );
+    if (match && match.lights !== lightsShown) {
+      lightsShown = match.lights;
+      view.setLights(match.lights);
+      document.body.dataset['lights'] = match.lights;
+    }
 
     if (inGame && role === 'fly' && next) {
       const flyPos = agentPos(1);
@@ -510,11 +570,21 @@ async function boot(): Promise<void> {
         const right = input.button(1);
         const held = Math.max(left.heldMs, right.heldMs);
         charge = held > 0 ? Math.min(1, held / 600) : 0;
+        const keys = humanKeysDown(input.keys);
         cmdObj = humanCommandFrom({
           aim: aimRel,
           left,
           right,
-          sitUp: humanKeysDown(input.keys).sitUp,
+          sitUp: keys.sitUp,
+          clapSeq: input.hands.clapSeq,
+          grabLeft: input.hands.grabbing(0),
+          grabRight: input.hands.grabbing(1),
+          wave: keys.wave,
+          crouch: keys.crouch,
+          interact: keys.interact,
+          move: keys.move,
+          // Standing, the body turns to where the camera looks.
+          yaw: input.yaw,
         });
       }
       const cmd = encodeCommand(cmdObj);
@@ -544,8 +614,13 @@ async function boot(): Promise<void> {
     show(hudClock, mode === 'match' && match !== null && match.phase !== 'none');
     if (match) hudClock.textContent = clock(match.ticksLeft);
     let hint = '';
-    if (inGame && role === 'human' && body && body.posture === 0)
+    const sw = match && match.switchHint >= 0 ? MAP.switches[match.switchHint] : undefined;
+    if (inGame && role === 'human' && body && body.to === 'lying')
       hint = device === 'pad' ? 'Bấm A để ngồi dậy' : 'Bấm Space để ngồi dậy';
+    else if (inGame && role === 'human' && body && body.to === 'sitting' && body.progress >= 1)
+      hint = device === 'pad' ? 'Bấm A để đứng dậy' : 'Bấm Space để đứng dậy, WASD để đi';
+    else if (inGame && role === 'human' && sw)
+      hint = `${device === 'pad' ? 'D-pad lên' : 'E'}: bật tắt ${SWITCH_NAMES[sw.light] ?? 'đèn'}`;
     else if (inGame && role === 'fly' && fly?.exhausted) hint = 'Hết thể lực, chưa tăng tốc được';
     hudHint.textContent = hint;
     show(hudHint, hint !== '');

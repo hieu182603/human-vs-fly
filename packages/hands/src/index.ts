@@ -18,8 +18,9 @@ import {
   vNorm,
   vScale,
   vSub,
+  vLerp,
   type AgentId,
-  type HumanPosture,
+  type HumanCommand,
   type StateHasher,
   type StaticBox,
   type SimSystem,
@@ -27,6 +28,21 @@ import {
   type V3,
   type WorldState,
 } from '@hvf/core';
+import {
+  DEFAULT_BODY_PARAMS,
+  bodyPointOffset,
+  bodyPose,
+  headBoxId,
+  placeHead,
+  rotateYaw,
+  stepBody,
+  type BodyParams,
+  type BodyPose,
+  type HeadBox,
+  type HumanBody,
+} from './body.ts';
+
+export * from './body.ts';
 
 /**
  * Reduced hand skeleton kept by the sim (TDD 3.6): palm plus 5 fingers x 3 phalanges. Each
@@ -85,6 +101,10 @@ const KNUCKLE_W: Readonly<Record<Exclude<Finger, 'thumb'>, number>> = {
 };
 const THUMB_BASE = { u: -0.01, w: 0.045, angle: 0.75 } as const;
 
+/** Bend of each phalanx (from the hand plane, cumulative) when the hand is fully closed, radians. */
+const FINGER_CURL = [0.9, 2.0, 2.8] as const;
+const THUMB_CURL = [0.4, 0.9, 1.3] as const;
+
 /** Every capsule of one hand: 4 palm capsules then the 15 finger capsules in HAND_CAPSULES order. */
 export const CAPSULE_COUNT = PALM_ROWS.length + HAND_CAPSULES.length;
 export const CAPSULE_RADII: readonly number[] = [
@@ -119,20 +139,23 @@ export interface HandParams {
   readonly hoverFraction: number;
   /** Where the hand waits when the aim point is on a surface: this far off the surface, palm facing it. */
   readonly hoverHeight: number;
-  /** Shoulder offsets from the human agent's position while sitting on the bed edge. */
-  readonly leftShoulder: readonly [number, number, number];
-  readonly rightShoulder: readonly [number, number, number];
-  /**
-   * Shoulder offsets while lying on the back in bed, head on the pillow (MVP-FLOW-04). Values fit
-   * the bedroom bed, relative to the seat point on the bed edge where the human sits up.
-   */
-  readonly lyingLeftShoulder: readonly [number, number, number];
-  readonly lyingRightShoulder: readonly [number, number, number];
-  /** Eye offsets from the agent position while sitting and while lying (camera, MVP-FLOW-04). */
-  readonly sittingEye: readonly [number, number, number];
-  readonly lyingEye: readonly [number, number, number];
-  /** Time to sit up from lying, seconds. */
-  readonly sitUpSeconds: number;
+  /** A miss on a hard surface faster than this along its normal hurts the hand, m/s (MVP-HAND-06). */
+  readonly handPainSpeed: number;
+  /** While the hand hurts, its top speeds are scaled by this and its aim error is multiplied. */
+  readonly handPainSpeedFactor: number;
+  readonly handPainDeviationFactor: number;
+  /** Sideways error of a strike's path at full power, metres (MVP-HAND-02: stronger is wilder). */
+  readonly deviationAtFullPower: number;
+  /** A hand hitting its own face faster than this is a self-slap, m/s (MVP-HAND-07). */
+  readonly selfSlapSpeed: number;
+  /** Clap: the palms stop this far apart (centre to centre), metres (MVP-HAND-03). */
+  readonly clapStopDistance: number;
+  /** Grab: lunge speed to the aim, then the time the hand takes to close (MVP-HAND-04). */
+  readonly grabSpeed: number;
+  readonly grabCloseSeconds: number;
+  /** Wave: sideways sweep half-width and peak speed (MVP-HAND-05). */
+  readonly waveAmplitude: number;
+  readonly waveSpeed: number;
 }
 
 export const DEFAULT_HAND_PARAMS: HandParams = {
@@ -149,17 +172,19 @@ export const DEFAULT_HAND_PARAMS: HandParams = {
   reach: 0.8,
   hoverFraction: 0.6,
   hoverHeight: 0.18,
-  leftShoulder: [-0.19, 0.55, 0],
-  rightShoulder: [0.19, 0.55, 0],
-  // Lying on the back, head toward the headboard (-Z): the person's left is +X (bed edge).
-  lyingLeftShoulder: [-0.21, 0.16, -0.15],
-  lyingRightShoulder: [-0.59, 0.16, -0.15],
-  sittingEye: [0, 0.72, 0.02],
-  lyingEye: [-0.4, 0.22, -0.38],
-  sitUpSeconds: 1.2,
+  handPainSpeed: 6,
+  handPainSpeedFactor: 0.6,
+  handPainDeviationFactor: 2,
+  deviationAtFullPower: 0.012,
+  selfSlapSpeed: 2.5,
+  clapStopDistance: 2 * PALM_CAPSULE_RADIUS + 0.001,
+  grabSpeed: 4,
+  grabCloseSeconds: 0.3,
+  waveAmplitude: 0.25,
+  waveSpeed: 3,
 };
 
-export const HAND_PHASES = ['idle', 'strike', 'hold'] as const;
+export const HAND_PHASES = ['idle', 'strike', 'hold', 'clap', 'grab', 'holding', 'wave'] as const;
 export type HandPhase = (typeof HAND_PHASES)[number];
 export type HandSide = 'left' | 'right';
 
@@ -203,55 +228,43 @@ export interface HandState {
   readonly caps: Float64Array;
   /** Surface hit by this hand in the current substep, if any. */
   impact: HandImpact | null;
-}
-
-/** Posture of one human body (MVP-FLOW-04: starts lying; sitting up in M1, standing in M2). */
-export interface HumanBody {
-  readonly human: AgentId;
-  posture: HumanPosture;
-  /** Substeps left in the sit-up move; 0 when still. */
-  transition: number;
-}
-
-/** 0 = lying, 1 = sitting; in between while sitting up. */
-export function postureBlend(body: HumanBody, params: HandParams, dt: number): number {
-  if (body.posture === 'lying') return 0;
-  const total = Math.ceil(params.sitUpSeconds / dt - 1e-9);
-  return body.transition > 0 ? 1 - body.transition / total : 1;
-}
-
-function lerp3(
-  a: readonly [number, number, number],
-  b: readonly [number, number, number],
-  t: number,
-): V3 {
-  // a * (1 - t) + b * t is exact at both ends (t = 0 and t = 1).
-  const u = 1 - t;
-  return v3(a[0] * u + b[0] * t, a[1] * u + b[1] * t, a[2] * u + b[2] * t);
-}
-
-/** Shoulder offset from the agent position for a posture blend (0 lying, 1 sitting). */
-export function shoulderOffset(params: HandParams, side: HandSide, blend: number): V3 {
-  return side === 'left'
-    ? lerp3(params.lyingLeftShoulder, params.leftShoulder, blend)
-    : lerp3(params.lyingRightShoulder, params.rightShoulder, blend);
-}
-
-/** Eye offset from the agent position for a posture blend; the main thread places the camera here. */
-export function eyeOffset(params: HandParams, blend: number): V3 {
-  return lerp3(params.lyingEye, params.sittingEye, blend);
+  /** Substeps left of Hand Pain (MVP-HAND-06). */
+  painTimer: number;
+  /** 0 open .. 1 closed (grab, MVP-HAND-04). */
+  curl: number;
+  /** Where the palm stops in a clap; the clap's counter last seen. */
+  clapStop: V3;
+  lastClapSeq: number;
+  /** Grab: the aim it lunges to, and substeps spent closing. */
+  grabTarget: V3;
+  grabTimer: number;
+  /** The grab flag was held last substep (a grab starts on a new press). */
+  grabHeld: boolean;
+  /** Agent held in this hand (set by @hvf/hit), or -1. */
+  holding: AgentId;
+  /** Wave: substeps since the wave started. */
+  waveTimer: number;
+  /** This hand's strike button was released this substep (squeeze or throw while holding). */
+  clicked: boolean;
+  /** Part of a two-hand clap, from its start until the hand is idle again (MVP-HAND-03). */
+  clapping: boolean;
 }
 
 export interface HandsSystem extends SimSystem {
   readonly params: HandParams;
+  readonly bodyParams: BodyParams;
   all(): readonly HandState[];
   bodies(): readonly HumanBody[];
   body(human: AgentId): HumanBody | undefined;
+  /** Hand Pain (MVP-HAND-06), started by @hvf/hit when a hard miss did not touch a fly. */
+  hurt(world: WorldState, hand: HandState, tick: number): void;
+  /** Centre of the space inside a closing hand, where a caught fly is held (MVP-HIT-04). */
+  graspPoint(hand: HandState): V3;
   get(human: AgentId, side: HandSide): HandState | undefined;
 }
 
 const WORLD_UP = v3(0, 1, 0);
-/** Body forward of the human in Phase 0 (no turning yet): -Z, like three.js. */
+/** Body forward at yaw 0: -Z, like three.js. */
 const BODY_FORWARD = v3(0, 0, -1);
 const SKIN = 1e-6;
 
@@ -291,8 +304,10 @@ export function writeHandCapsules(
   side: HandSide,
   spread: number,
   out: Float64Array,
+  curl = 0,
 ): void {
   const F = fingers;
+  const N = facing;
   const T = thumbSide({ side, facing, fingers });
   const at = (u: number, w: number): V3 => vAdd(vAdd(palm, vScale(F, u)), vScale(T, w));
   let o = 0;
@@ -317,10 +332,19 @@ export function writeHandCapsules(
       base = at(axis.u, axis.w);
       dir = vAdd(vScale(F, axis.du), vScale(T, axis.dw));
     }
+    const bends = finger === 'thumb' ? THUMB_CURL : FINGER_CURL;
+    let j = 0;
     for (const len of LENGTHS[finger]) {
-      const tip = vMad(base, dir, len);
+      // MVP-HAND-04: a closing hand bends each phalanx toward the palm side.
+      let d = dir;
+      if (curl > 0) {
+        const a = curl * (bends[j] as number);
+        d = vAdd(vScale(dir, dcos(a)), vScale(N, dsin(a)));
+      }
+      const tip = vMad(base, d, len);
       put(base, tip);
       base = tip;
+      j++;
     }
   }
 }
@@ -332,42 +356,49 @@ export function writeHandCapsules(
  * hits, and it stops on the first surface it meets (swept spheres on every capsule end, so a fast
  * hand never passes through a table). Clap, grab, wave, Hand Pain and self-slap come in M2.
  */
+/** Centre of the space a closed hand holds: in front of the palm, under the curled fingers. */
+export function graspPoint(h: Pick<HandState, 'palm' | 'facing' | 'fingers'>): V3 {
+  return vMad(vMad(h.palm, h.facing, 0.03), h.fingers, 0.035);
+}
+
+/**
+ * Sideways offset of a strike's end point: a random direction perpendicular to the strike, of
+ * size up to err. Drawn from the world's seeded RNG, so it replays exactly.
+ */
+function deviation(world: WorldState, dir: V3, err: number): V3 {
+  const a = world.rng.nextFloat() * 2 * Math.PI;
+  const r = err * world.rng.nextFloat();
+  let side = vCross(dir, WORLD_UP);
+  if (vLen(side) < 1e-6) side = vCross(dir, v3(1, 0, 0));
+  side = vNorm(side);
+  const up = vNorm(vCross(side, dir));
+  return vAdd(vScale(side, dcos(a) * r), vScale(up, dsin(a) * r));
+}
+
 export function createHandsSystem(
   boxes: readonly StaticBox[] = [],
   params: HandParams = DEFAULT_HAND_PARAMS,
+  heads: readonly HeadBox[] = [],
+  bodyParams: BodyParams = DEFAULT_BODY_PARAMS,
 ): HandsSystem {
   const hands: HandState[] = [];
   const bodies: HumanBody[] = [];
-  function blendOf(human: AgentId): number {
+  const headByHuman = new Map<AgentId, HeadBox>(heads.map((b) => [Number(b.id.slice(5)), b]));
+
+  function poseOf(human: AgentId): BodyPose {
     const b = bodies.find((x) => x.human === human);
-    return b ? postureBlend(b, params, SUBSTEP_SECONDS) : 1;
+    return b ? bodyPose(b) : { from: 'sitting', to: 'sitting', progress: 1, yaw: 0 };
   }
 
   function shoulderOf(world: WorldState, h: HandState): V3 {
     const body = vFromArray(world.agents[h.human]?.position ?? [0, 0, 0]);
-    return vAdd(body, shoulderOffset(params, h.side, blendOf(h.human)));
+    const point = h.side === 'left' ? 'leftShoulder' : 'rightShoulder';
+    return vAdd(body, bodyPointOffset(bodyParams, poseOf(h.human), point));
   }
 
-  /** Sitting up from lying (Stand flag), MVP-FLOW-04 and CTRL-01 Space. */
-  function stepBody(world: WorldState, b: HumanBody, ctx: StepContext): void {
-    if (b.transition > 0) {
-      b.transition--;
-      if (b.transition === 0)
-        world.events.push({
-          type: 'HumanPosture',
-          tick: ctx.tick,
-          human: b.human,
-          posture: 'sitting',
-        });
-      return;
-    }
-    if (b.posture !== 'lying') return;
-    const a = world.agents[b.human];
-    const cmd = a ? decodeCommand(a.command) : null;
-    if (cmd && cmd.kind === CommandKind.Human && (cmd.flags & HumanFlag.Stand) !== 0) {
-      b.posture = 'sitting';
-      b.transition = Math.ceil(params.sitUpSeconds / ctx.dt - 1e-9);
-    }
+  function forwardOf(human: AgentId): V3 {
+    const yaw = poseOf(human).yaw;
+    return yaw === 0 ? BODY_FORWARD : rotateYaw([0, 0, -1], yaw);
   }
 
   function aimOf(
@@ -379,7 +410,7 @@ export function createHandsSystem(
     const shoulder = shoulderOf(world, h);
     if (!a || !cmd || cmd.kind !== CommandKind.Human) {
       return {
-        aim: vMad(shoulder, BODY_FORWARD, params.reach),
+        aim: vMad(shoulder, forwardOf(h.human), params.reach),
         held: false,
         seq: h.lastSeq,
         power: 0,
@@ -409,8 +440,8 @@ export function createHandsSystem(
     return hit.normal;
   }
 
-  function fingersFor(facing: V3): V3 {
-    const f = vMad(BODY_FORWARD, facing, -vDot(BODY_FORWARD, facing));
+  function fingersFor(facing: V3, forward: V3 = BODY_FORWARD): V3 {
+    const f = vMad(forward, facing, -vDot(forward, facing));
     if (vLen(f) > 0.2) return vNorm(f);
     return vNorm(vMad(WORLD_UP, facing, -vDot(WORLD_UP, facing)), v3(1, 0, 0));
   }
@@ -445,34 +476,141 @@ export function createHandsSystem(
     return best;
   }
 
+  function readCommand(world: WorldState, human: AgentId): HumanCommand | null {
+    const a = world.agents[human];
+    const cmd = a ? decodeCommand(a.command) : null;
+    return cmd && cmd.kind === CommandKind.Human ? cmd : null;
+  }
+
+  /** MVP-HAND-03: a new clap counter sends both hands at each other, meeting between the aims. */
+  function startClaps(world: WorldState): void {
+    const humans = new Set(hands.map((h) => h.human));
+    for (const human of humans) {
+      const left = hands.find((h) => h.human === human && h.side === 'left');
+      const right = hands.find((h) => h.human === human && h.side === 'right');
+      const cmd = readCommand(world, human);
+      if (!left || !right || !cmd) continue;
+      const seq = cmd.clapSeq ?? 0;
+      if (seq === left.lastClapSeq) continue;
+      left.lastClapSeq = seq;
+      right.lastClapSeq = seq;
+      if (left.holding >= 0 || right.holding >= 0) continue;
+      const l = aimOf(world, left).aim;
+      const r = aimOf(world, right).aim;
+      const centre = vLerp(l, r, 0.5);
+      // The palms face each other along the line between them.
+      const axis = vNorm(vSub(right.palm, left.palm), thumbAxis(world, human));
+      const power = cmd.leftPower > cmd.rightPower ? cmd.leftPower : cmd.rightPower;
+      const peak = Math.min(
+        params.maxHandSpeed,
+        params.strikeSpeedMin + (params.strikeSpeedMax - params.strikeSpeedMin) * power,
+      );
+      for (const [h, sign] of [
+        [left, 1],
+        [right, -1],
+      ] as const) {
+        h.phase = 'clap';
+        h.clapping = true;
+        h.strikeId++;
+        h.strikePower = power;
+        h.strikePeak = peak * (h.painTimer > 0 ? params.handPainSpeedFactor : 1);
+        h.strikeSpeed = 0;
+        h.facing = vScale(axis, sign);
+        h.fingers = fingersFor(h.facing, forwardOf(human));
+        h.clapStop = vMad(centre, axis, (-sign * params.clapStopDistance) / 2);
+        h.curl = 0;
+      }
+    }
+  }
+
+  /** Side axis of a body (for a clap whose hands start on top of each other). */
+  function thumbAxis(world: WorldState, human: AgentId): V3 {
+    void world;
+    return vNorm(vCross(forwardOf(human), WORLD_UP), v3(1, 0, 0));
+  }
+
+  /** Hover point the hand waits at for an aim (off the aimed surface, or part way in open air). */
+  function hoverFor(h: HandState, shoulder: V3, aim: V3): { hover: V3; surface: V3 | null } {
+    const surface = aimSurface(shoulder, aim);
+    const raw = surface
+      ? vMad(aim, surface, params.hoverHeight * (1 + 0.5 * h.charge))
+      : vMad(shoulder, vSub(aim, shoulder), params.hoverFraction - 0.15 * h.charge);
+    return { hover: vAdd(shoulder, vClampLen(vSub(raw, shoulder), params.reach)), surface };
+  }
+
   function step(world: WorldState, h: HandState, ctx: StepContext): void {
     h.prevCaps.set(h.caps);
     h.impact = null;
+    if (h.painTimer > 0) h.painTimer--;
+    if (h.phase !== 'clap' && h.phase !== 'hold') h.clapping = false;
+    const cmd = readCommand(world, h.human);
     const { aim, held, seq, power } = aimOf(world, h);
     const shoulder = shoulderOf(world, h);
+    const forward = forwardOf(h.human);
     h.charge = held ? power : 0;
+    const flags = cmd ? cmd.flags : 0;
+    const grabFlag = h.side === 'left' ? HumanFlag.GrabLeft : HumanFlag.GrabRight;
+    const grab = (flags & grabFlag) !== 0;
+    const grabPressed = grab && !h.grabHeld;
+    h.grabHeld = grab;
+    const other = hands.find((x) => x.human === h.human && x !== h);
+    const busy = (x: HandState | undefined): boolean => x !== undefined && x.holding >= 0;
+    // MVP-HAND-05: the wave uses the right hand, or the left one while the right holds a fly.
+    const waver = h.side === 'right' ? !busy(h) : busy(other);
+    const wave = (flags & HumanFlag.Wave) !== 0 && waver && h.holding < 0;
+    const newStrike = seq !== h.lastSeq;
+    h.lastSeq = seq;
+    h.clicked = newStrike;
 
-    if (seq !== h.lastSeq) {
-      h.lastSeq = seq;
-      if (h.phase !== 'strike') {
-        h.phase = 'strike';
-        h.strikeId++;
-        h.strikePower = power;
-        h.strikePeak = Math.min(
+    if (h.holding >= 0) {
+      // Holding a fly: the hand stays closed; clicks squeeze or throw (decided in @hvf/hit).
+      h.phase = 'holding';
+      h.curl = 1;
+    } else if (h.phase === 'holding') {
+      h.phase = 'idle';
+    }
+    const free = h.phase === 'idle' || h.phase === 'wave';
+    if (free && h.holding < 0 && grabPressed && !busy(other)) {
+      h.phase = 'grab';
+      h.grabTimer = 0;
+      h.curl = 0;
+      h.facing = vNorm(vSub(aim, h.palm), h.facing);
+      h.fingers = fingersFor(h.facing, forward);
+      // The palm stops where the space inside the closing hand sits on the aim.
+      h.grabTarget = vSub(aim, vSub(graspPoint(h), h.palm));
+    } else if (free && wave) {
+      if (h.phase !== 'wave') {
+        h.phase = 'wave';
+        h.waveTimer = 0;
+      }
+    } else if (h.phase === 'wave' && !wave) {
+      h.phase = 'idle';
+    } else if (newStrike && h.phase === 'idle' && !busy(h) && !busy(other)) {
+      h.phase = 'strike';
+      h.strikeId++;
+      h.strikePower = power;
+      const hurt = h.painTimer > 0;
+      h.strikePeak =
+        Math.min(
           params.maxHandSpeed,
           params.strikeSpeedMin + (params.strikeSpeedMax - params.strikeSpeedMin) * power,
-        );
-        const toAim = vSub(aim, h.palm);
-        h.strikeDir = vNorm(toAim, h.facing);
-        h.strikeLength = vLen(toAim) + params.strikeOvershoot;
-        h.strikeSpeed = 0;
-        h.strikeTravelled = 0;
-        // A slap lands palm-flat on the surface it aims at; in open air the palm faces the motion.
-        const surface = aimSurface(shoulder, aim);
-        h.facing = surface ? vScale(surface, -1) : h.strikeDir;
-        h.fingers = fingersFor(h.facing);
-        h.spread = params.spreadAtRest + (params.spreadAtFullPower - params.spreadAtRest) * power;
-      }
+        ) * (hurt ? params.handPainSpeedFactor : 1);
+      // MVP-HAND-02: a stronger strike strays further from the aim; Hand Pain doubles it.
+      const err = params.deviationAtFullPower * power * (hurt ? params.handPainDeviationFactor : 1);
+      const strayed =
+        err > 0 ? vAdd(aim, deviation(world, vNorm(vSub(aim, h.palm), h.facing), err)) : aim;
+      // The arm still cannot reach past its reach sphere.
+      const target = vAdd(shoulder, vClampLen(vSub(strayed, shoulder), params.reach));
+      const toAim = vSub(target, h.palm);
+      h.strikeDir = vNorm(toAim, h.facing);
+      h.strikeLength = vLen(toAim) + params.strikeOvershoot;
+      h.strikeSpeed = 0;
+      h.strikeTravelled = 0;
+      // A slap lands palm-flat on the surface it aims at; in open air the palm faces the motion.
+      const surface = aimSurface(shoulder, aim);
+      h.facing = surface ? vScale(surface, -1) : h.strikeDir;
+      h.fingers = fingersFor(h.facing, forward);
+      h.spread = params.spreadAtRest + (params.spreadAtFullPower - params.spreadAtRest) * power;
     }
 
     let vel = v3(0, 0, 0);
@@ -482,29 +620,68 @@ export function createHandsSystem(
       const left = h.strikeLength - h.strikeTravelled;
       const step = h.strikeSpeed * ctx.dt;
       vel = vScale(h.strikeDir, (step < left ? step : left) / ctx.dt);
+    } else if (h.phase === 'clap') {
+      h.strikeSpeed = Math.min(h.strikePeak, h.strikeSpeed + params.strikeAcceleration * ctx.dt);
+      const off = vSub(h.clapStop, h.palm);
+      const left = vLen(off);
+      const step = h.strikeSpeed * ctx.dt;
+      vel = left < 1e-9 ? v3(0, 0, 0) : vScale(off, (step < left ? step : left) / left / ctx.dt);
+      if (left <= step) {
+        // Arrives this substep: hold the clap briefly.
+        h.phase = 'hold';
+        h.holdTimer = Math.ceil(params.strikeHoldSeconds / ctx.dt - 1e-9);
+        if (h.side === 'left')
+          world.events.push({ type: 'Clap', tick: ctx.tick, human: h.human, speed: h.strikeSpeed });
+      }
+    } else if (h.phase === 'grab') {
+      const off = vSub(h.grabTarget, h.palm);
+      const left = vLen(off);
+      const step = params.grabSpeed * ctx.dt;
+      if (left > 1e-4) {
+        vel = vScale(off, (step < left ? step : left) / left / ctx.dt);
+      } else {
+        // At the target: close over grabCloseSeconds (the fly's escape window, MVP-HIT-04).
+        const total = Math.ceil(params.grabCloseSeconds / ctx.dt - 1e-9);
+        h.grabTimer++;
+        h.curl = h.grabTimer >= total ? 1 : h.grabTimer / total;
+        if (h.grabTimer >= total + Math.ceil(0.2 / ctx.dt)) {
+          h.phase = 'idle';
+        }
+      }
     } else if (h.phase === 'hold') {
       h.holdTimer--;
       if (h.holdTimer <= 0) h.phase = 'idle';
+    } else if (h.phase === 'wave') {
+      // Sweep sideways in front of the body; the palm faces the way it moves.
+      const { hover } = hoverFor(h, shoulder, aim);
+      const side = vNorm(vCross(forward, WORLD_UP), v3(1, 0, 0));
+      const w = params.waveSpeed / params.waveAmplitude;
+      h.waveTimer++;
+      const t = h.waveTimer * ctx.dt;
+      const goal = vMad(hover, side, params.waveAmplitude * dsin(w * t));
+      const off = vSub(goal, h.palm);
+      vel = vClampLen(vScale(off, 1 / ctx.dt), params.waveSpeed * 1.5);
+      const dir = dcos(w * t) >= 0 ? side : vScale(side, -1);
+      h.facing = rotateTowards(h.facing, dir, 30 * ctx.dt);
+      h.fingers = fingersFor(h.facing, forward);
     } else {
-      // Wait off the aimed surface (or part way to an aim in open air); pull back while charging.
-      const surface = aimSurface(shoulder, aim);
-      const raw = surface
-        ? vMad(aim, surface, params.hoverHeight * (1 + 0.5 * h.charge))
-        : vMad(shoulder, vSub(aim, shoulder), params.hoverFraction - 0.15 * h.charge);
-      const hover = vAdd(shoulder, vClampLen(vSub(raw, shoulder), params.reach));
+      // Idle or holding: wait off the aimed surface (or part way to an aim in open air).
+      const { hover, surface } = hoverFor(h, shoulder, aim);
       const off = vSub(hover, h.palm);
       // Settled hands stand still (cheap, and no drift in the hash).
-      vel = vLen(off) < 1e-5 ? v3(0, 0, 0) : vClampLen(vScale(off, 12), params.aimSpeed);
+      const aimSpeed = params.aimSpeed * (h.painTimer > 0 ? params.handPainSpeedFactor : 1);
+      vel = vLen(off) < 1e-5 ? v3(0, 0, 0) : vClampLen(vScale(off, 12), aimSpeed);
       const look = surface ? vScale(surface, -1) : vNorm(vSub(aim, h.palm), h.facing);
       h.facing = rotateTowards(h.facing, look, 10 * ctx.dt);
-      h.fingers = fingersFor(h.facing);
+      h.fingers = fingersFor(h.facing, forward);
       const target =
         params.spreadAtRest + (params.spreadAtFullPower - params.spreadAtRest) * h.charge;
       h.spread += (target - h.spread) * 0.02;
+      if (h.phase === 'idle' && h.curl > 0) h.curl = Math.max(0, h.curl - 4 * ctx.dt);
     }
 
     // Re-pose at the current palm with the new orientation, then sweep the translation.
-    writeHandCapsules(h.palm, h.facing, h.fingers, h.side, h.spread, h.caps);
+    writeHandCapsules(h.palm, h.facing, h.fingers, h.side, h.spread, h.caps, h.curl);
     const delta = vScale(vel, ctx.dt);
     const hit = moveWithCollision(h, delta);
     const t = hit ? hit.t : 1;
@@ -513,26 +690,34 @@ export function createHandsSystem(
     // Speed the hand moved at; it may have moved only part of the substep (moveFraction).
     h.vel = vel;
     h.moveFraction = t;
-    if (h.phase === 'strike') {
-      h.strikeTravelled += vLen(moved);
-      if (hit) {
-        const speed = -vDot(vel, hit.normal);
-        h.impact = { box: hit.box, normal: hit.normal, speed };
-        h.phase = 'hold';
-        h.holdTimer = Math.ceil(params.strikeHoldSeconds / ctx.dt - 1e-9);
+    if (hit && (h.phase === 'strike' || h.phase === 'clap')) {
+      const speed = -vDot(vel, hit.normal);
+      h.impact = { box: hit.box, normal: hit.normal, speed };
+      h.phase = 'hold';
+      h.holdTimer = Math.ceil(params.strikeHoldSeconds / ctx.dt - 1e-9);
+      world.events.push({
+        type: 'HandImpact',
+        tick: ctx.tick,
+        human: h.human,
+        hand: h.side,
+        surfaceId: hit.box.id,
+        speed,
+      });
+      // MVP-HAND-07: a fast hand on one's own face is a self-slap.
+      if (hit.box.id === headBoxId(h.human) && speed > params.selfSlapSpeed) {
         world.events.push({
-          type: 'HandImpact',
+          type: 'SelfSlap',
           tick: ctx.tick,
           human: h.human,
           hand: h.side,
-          surfaceId: hit.box.id,
           speed,
         });
-      } else if (h.strikeTravelled >= h.strikeLength - 1e-12) {
-        h.phase = 'idle';
       }
+    } else if (h.phase === 'strike') {
+      h.strikeTravelled += vLen(moved);
+      if (h.strikeTravelled >= h.strikeLength - 1e-12) h.phase = 'idle';
     }
-    writeHandCapsules(h.palm, h.facing, h.fingers, h.side, h.spread, h.caps);
+    writeHandCapsules(h.palm, h.facing, h.fingers, h.side, h.spread, h.caps, h.curl);
   }
 
   return {
@@ -543,7 +728,18 @@ export function createHandsSystem(
     init(world) {
       for (const a of world.agents) {
         if (a.role !== 'human') continue;
-        bodies.push({ human: a.id, posture: a.startPosture, transition: 0 });
+        bodies.push({
+          human: a.id,
+          posture: a.startPosture,
+          from: a.startPosture,
+          transition: 0,
+          transitionTotal: 1,
+          yaw: 0,
+          standHeld: false,
+        });
+        const head = headByHuman.get(a.id);
+        const body = bodies[bodies.length - 1];
+        if (head && body) placeHead(world, body, head, bodyParams);
         for (const side of ['left', 'right'] as const) {
           const h: HandState = {
             human: a.id,
@@ -568,22 +764,41 @@ export function createHandsSystem(
             prevCaps: new Float64Array(CAPSULE_COUNT * CAPSULE_STRIDE),
             caps: new Float64Array(CAPSULE_COUNT * CAPSULE_STRIDE),
             impact: null,
+            painTimer: 0,
+            curl: 0,
+            clapStop: v3(0, 0, 0),
+            lastClapSeq: 0,
+            grabTarget: v3(0, 0, 0),
+            grabTimer: 0,
+            grabHeld: false,
+            holding: -1,
+            waveTimer: 0,
+            clicked: false,
+            clapping: false,
           };
           const shoulder = shoulderOf(world, h);
-          h.palm = vMad(shoulder, BODY_FORWARD, params.reach * params.hoverFraction);
-          h.fingers = fingersFor(h.facing);
-          writeHandCapsules(h.palm, h.facing, h.fingers, h.side, h.spread, h.caps);
+          h.palm = vMad(shoulder, forwardOf(a.id), params.reach * params.hoverFraction);
+          h.fingers = fingersFor(h.facing, forwardOf(h.human));
+          writeHandCapsules(h.palm, h.facing, h.fingers, h.side, h.spread, h.caps, h.curl);
           h.prevCaps.set(h.caps);
           hands.push(h);
         }
       }
     },
     step(world, ctx) {
-      for (const b of bodies) stepBody(world, b, ctx);
+      for (const b of bodies) {
+        stepBody(world, b, boxes, bodyParams, ctx);
+        const head = headByHuman.get(b.human);
+        if (head) placeHead(world, b, head, bodyParams);
+      }
+      startClaps(world);
       for (const h of hands) step(world, h, ctx);
     },
     hashState(hs: StateHasher) {
-      for (const b of bodies) hs.u32(b.human).string(b.posture).u32(b.transition);
+      for (const b of bodies) {
+        hs.u32(b.human).string(b.posture).string(b.from).u32(b.transition).u32(b.transitionTotal);
+        hs.f64(b.yaw).u32(b.standHeld ? 1 : 0);
+      }
       for (const h of hands) {
         hs.u32(h.human).string(h.side).u32(HAND_PHASES.indexOf(h.phase)).u32(h.strikeId);
         hs.u32(h.lastSeq).u32(h.holdTimer).f64(h.moveFraction);
@@ -591,11 +806,23 @@ export function createHandsSystem(
           hs.f64(v.x).f64(v.y).f64(v.z);
         for (const n of [h.spread, h.strikePower, h.strikePeak, h.strikeSpeed, h.strikeTravelled])
           hs.f64(n);
-        hs.f64(h.strikeLength).f64(h.charge);
+        hs.f64(h.strikeLength).f64(h.charge).u32(h.painTimer).f64(h.curl);
+        hs.f64(h.clapStop.x).f64(h.clapStop.y).f64(h.clapStop.z).u32(h.lastClapSeq);
+        hs.f64(h.grabTarget.x).f64(h.grabTarget.y).f64(h.grabTarget.z).u32(h.grabTimer);
+        hs.u32(h.grabHeld ? 1 : 0)
+          .u32(h.holding + 1)
+          .u32(h.waveTimer)
+          .u32(h.clapping ? 1 : 0);
       }
     },
     all: () => hands,
+    bodyParams,
     bodies: () => bodies,
+    graspPoint: (h) => graspPoint(h),
+    hurt(world, hand, tick) {
+      hand.painTimer = Math.ceil(params.handPainSeconds / SUBSTEP_SECONDS - 1e-9);
+      world.events.push({ type: 'HandPain', tick, human: hand.human, hand: hand.side });
+    },
     body: (human) => bodies.find((b) => b.human === human),
     get: (human, side) => hands.find((h) => h.human === human && h.side === side),
   };

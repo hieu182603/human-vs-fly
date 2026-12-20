@@ -14,16 +14,28 @@ import {
   poseFlyOffset,
   poseHandOffset,
   poseLength,
+  posePropOffset,
+  quatFromBasis,
+  vCross,
+  vMad,
   type AgentId,
   type AgentSpec,
   type SimEvent,
   type SimSystem,
+  type StaticBox,
   type WorldState,
 } from '@hvf/core';
 import { createFlyAiSystem } from '@hvf/ai-fly';
 import { createHumanAiSystem } from '@hvf/ai-human';
 import { FLY_MODES, createFlightSystem, type FlightSystem } from '@hvf/flight';
-import { HAND_PHASES, createHandsSystem, postureBlend, type HandsSystem } from '@hvf/hands';
+import {
+  HAND_PHASES,
+  bodyPose,
+  createHandsSystem,
+  createHeadBoxes,
+  type HandState,
+  type HandsSystem,
+} from '@hvf/hands';
 import { createHitSystem } from '@hvf/hit';
 import { toStaticBoxes, type MapDefinition } from '@hvf/maps';
 import {
@@ -31,13 +43,17 @@ import {
   createPropsWorld,
   hashPropsWorld,
   loadRapier,
+  type Pusher,
+  type PropsSystem,
   type PropsWorld,
 } from '@hvf/props';
 import { REPLAY_TICKS, RingBuffer, type TickRecord } from '@hvf/replay';
 import { createMatchSystem, type MatchConfig, type MatchSystem } from './match.ts';
+import { createRoomSystem, type RoomSystem } from './room.ts';
 
 export * from './match.ts';
 export * from './protocol.ts';
+export * from './room.ts';
 export * from './scripted.ts';
 export * from './shared.ts';
 
@@ -46,6 +62,24 @@ export interface SimulationParts {
   readonly hands?: HandsSystem;
   readonly flight?: FlightSystem;
   readonly match?: MatchSystem;
+  readonly propsSystem?: PropsSystem;
+  readonly room?: RoomSystem;
+  /** Switch ids in map order (for the pose's switch hint). */
+  readonly switchIds?: readonly string[];
+}
+
+/** Box a hand pushes props with (MVP-HAND-08): the palm and the fingers, half extents in metres. */
+export const HAND_PUSHER_HALF: readonly [number, number, number] = [0.045, 0.015, 0.09];
+
+/** The pusher box of one hand: centred over palm and fingers, x across, y the palm normal, z the fingers. */
+export function handPusher(h: HandState): Pusher {
+  const across = vCross(h.facing, h.fingers);
+  return {
+    id: `hand:${h.human}:${h.side}`,
+    center: vMad(h.palm, h.fingers, HAND_PUSHER_HALF[2] - 0.048),
+    rotation: quatFromBasis(across, h.facing, h.fingers),
+    halfExtents: HAND_PUSHER_HALF,
+  };
 }
 
 /**
@@ -60,6 +94,9 @@ export class Simulation {
   private readonly hands: HandsSystem | undefined;
   private readonly flight: FlightSystem | undefined;
   readonly match: MatchSystem | undefined;
+  readonly room: RoomSystem | undefined;
+  private readonly propsSystem: PropsSystem | undefined;
+  private readonly switchIds: readonly string[];
 
   constructor(world: WorldState, systems: readonly SimSystem[], parts: SimulationParts = {}) {
     this.world = world;
@@ -67,6 +104,9 @@ export class Simulation {
     this.hands = parts.hands;
     this.flight = parts.flight;
     this.match = parts.match;
+    this.room = parts.room;
+    this.propsSystem = parts.propsSystem;
+    this.switchIds = parts.switchIds ?? [];
     const order = (s: SimSystem): number => SYSTEM_PHASES.indexOf(s.phase);
     // Stable sort: systems in the same phase keep registration order.
     this.systems = [...systems].sort((a, b) => order(a) - order(b));
@@ -112,7 +152,8 @@ export class Simulation {
     const hands = this.hands?.all() ?? [];
     const bodies = this.hands?.bodies() ?? [];
     const flies = this.flight?.all() ?? [];
-    const len = poseLength(hands.length, flies.length, bodies.length);
+    const props = this.propsSystem?.states() ?? [];
+    const len = poseLength(hands.length, flies.length, bodies.length, props.length);
     const buf = out && out.length === len ? out : new Float32Array(len);
     buf[0] = hands.length;
     buf[1] = flies.length;
@@ -123,7 +164,11 @@ export class Simulation {
     buf[5] = m?.ticksLeft ?? 0;
     buf[6] = m?.result ? (m.result.winner === 'human' ? 1 : 2) : 0;
     buf[7] = m?.result ? (m.result.reason === 'kill' ? 1 : 2) : 0;
-    buf[8] = LIGHT_STATES.indexOf(m?.lights ?? 'off');
+    buf[8] = LIGHT_STATES.indexOf(this.room?.lightState() ?? 'off');
+    buf[9] = props.length;
+    const firstHuman = bodies[0]?.human;
+    const sw = firstHuman === undefined ? null : this.room?.reachableSwitch(this.world, firstHuman);
+    buf[10] = sw ? (this.roomSwitchIndex(sw.id) ?? -1) + 1 : 0;
     hands.forEach((h, i) => {
       let o = poseHandOffset(i);
       buf[o++] = h.human;
@@ -144,12 +189,29 @@ export class Simulation {
       buf[o] = f.eats;
     });
     bodies.forEach((b, i) => {
+      const pose = bodyPose(b);
       let o = poseBodyOffset(buf, i);
       buf[o++] = b.human;
-      buf[o++] = HUMAN_POSTURES.indexOf(b.posture);
-      buf[o] = this.hands ? postureBlend(b, this.hands.params, SUBSTEP_SECONDS) : 1;
+      buf[o++] = HUMAN_POSTURES.indexOf(pose.from);
+      buf[o++] = HUMAN_POSTURES.indexOf(pose.to);
+      buf[o++] = pose.progress;
+      buf[o] = pose.yaw;
+    });
+    props.forEach((p, i) => {
+      let o = posePropOffset(buf, i);
+      buf[o++] = i;
+      buf[o++] = p.broken ? 1 : 0;
+      buf[o++] = p.position.x;
+      buf[o++] = p.position.y;
+      buf[o++] = p.position.z;
+      for (const q of p.rotation) buf[o++] = q;
     });
     return buf;
+  }
+
+  private roomSwitchIndex(id: string): number | undefined {
+    const i = this.switchIds.indexOf(id);
+    return i < 0 ? undefined : i;
   }
 
   hash(): number {
@@ -173,10 +235,15 @@ export async function createMatch(setup: MatchSetup): Promise<Simulation> {
   const rapier = await loadRapier();
   const props = createPropsWorld(rapier, setup.map);
   const world = createWorld(setup.seed, setup.agents);
-  const boxes = toStaticBoxes(setup.map);
-  const hands = createHandsSystem(boxes);
+  const boxes: StaticBox[] = toStaticBoxes(setup.map);
+  // Heads move with the bodies; every system collides with them like with the room.
+  const heads = createHeadBoxes(world);
+  boxes.push(...heads);
+  const hands = createHandsSystem(boxes, undefined, heads);
   const flight = createFlightSystem(boxes, undefined, setup.map.food);
   const match = setup.config ? createMatchSystem(flight, setup.config) : undefined;
+  const propsSystem = createPropsSystem(props, setup.map, boxes, () => hands.all().map(handPusher));
+  const room = createRoomSystem(setup.map, hands, propsSystem);
   return new Simulation(
     world,
     [
@@ -186,8 +253,17 @@ export async function createMatch(setup: MatchSetup): Promise<Simulation> {
       hands,
       flight,
       createHitSystem(flight, hands, boxes),
-      createPropsSystem(props),
+      propsSystem,
+      room,
     ],
-    { props, hands, flight, ...(match ? { match } : {}) },
+    {
+      props,
+      hands,
+      flight,
+      propsSystem,
+      room,
+      switchIds: setup.map.switches.map((s) => s.id),
+      ...(match ? { match } : {}),
+    },
   );
 }

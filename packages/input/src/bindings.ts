@@ -1,5 +1,9 @@
 /** Rebindable keyboard and mouse bindings (MVP-CTRL-01). */
 export type HumanAction =
+  | 'forward'
+  | 'back'
+  | 'left'
+  | 'right'
   | 'strikeLeft'
   | 'strikeRight'
   | 'clap'
@@ -34,6 +38,10 @@ export type FlyBindings = Readonly<Record<FlyAction, Binding>>;
  * (Ctrl+W closes the tab). The hands follow the mouse; the wheel pushes the aim near or far.
  */
 export const DEFAULT_HUMAN_KEYS: HumanBindings = {
+  forward: ['KeyW'],
+  back: ['KeyS'],
+  left: ['KeyA'],
+  right: ['KeyD'],
   strikeLeft: ['Mouse0'],
   strikeRight: ['Mouse2'],
   clap: ['Mouse0+Mouse2'],

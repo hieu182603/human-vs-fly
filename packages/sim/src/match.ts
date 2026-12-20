@@ -2,7 +2,6 @@ import {
   SIM_HZ,
   SeededRng,
   type AgentSpec,
-  type LightState,
   type Role,
   type SimSystem,
   type StateHasher,
@@ -34,8 +33,6 @@ export interface MatchState {
   phase: MatchPhase;
   countdownTicks: number;
   ticksLeft: number;
-  /** Bedroom lights (MVP-MAP-02). The match starts with the lights off; switching arrives in M3. */
-  lights: LightState;
   result: MatchResult | null;
 }
 
@@ -58,7 +55,6 @@ export function createMatchSystem(flight: FlightSystem, config: MatchConfig): Ma
     phase: config.countdownSeconds > 0 ? 'countdown' : 'playing',
     countdownTicks: Math.round(config.countdownSeconds * SIM_HZ),
     ticksLeft: Math.round(config.durationSeconds * SIM_HZ),
-    lights: 'off',
     result: null,
   };
   let announced = state.phase === 'playing';
@@ -98,7 +94,7 @@ export function createMatchSystem(flight: FlightSystem, config: MatchConfig): Ma
       }
     },
     hashState(h: StateHasher) {
-      h.string(state.phase).u32(state.countdownTicks).u32(state.ticksLeft).string(state.lights);
+      h.string(state.phase).u32(state.countdownTicks).u32(state.ticksLeft);
       h.string(state.result ? `${state.result.winner}:${state.result.reason}` : '');
       h.u32(state.result?.tick ?? 0);
     },

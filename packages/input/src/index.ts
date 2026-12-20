@@ -13,5 +13,6 @@ export interface InputSource {
 
 export * from './bindings.ts';
 export * from './commands.ts';
+export * from './gestures.ts';
 export * from './keyboard-mouse.ts';
 export * from './gamepad.ts';

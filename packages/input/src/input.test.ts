@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CommandKind, FlyFlag, HumanFlag, decodeCommand, encodeCommand } from '@hvf/core';
 import {
   AIM_RANGE_MIN,
+  CLAP_WINDOW_MS,
   DEFAULT_FLY_KEYS,
   DEFAULT_HUMAN_KEYS,
   GamepadTracker,
+  HandButtons,
   PAD,
   PAD_LOOK_SPEED,
   chargePower,
@@ -220,5 +222,95 @@ describe('MVP-CTRL-02 gamepad', () => {
       humanCommandFromPad(pad({ buttons: { [PAD.A]: 1 } }), t, [0, 0, -0.5]).flags &
         HumanFlag.Stand,
     ).toBeTruthy();
+  });
+});
+
+describe('M2 hand gestures (MVP-CTRL-01, MVP-HAND-03..05, 09)', () => {
+  it('both mouse buttons within 150 ms clap once and strike with neither hand', () => {
+    const b = new HandButtons();
+    b.press(0, 1000);
+    b.press(1, 1000 + CLAP_WINDOW_MS);
+    expect(b.clapSeq).toBe(1);
+    expect(b.button(0, 1200).heldMs).toBe(0);
+    b.release(0, 1300);
+    b.release(1, 1310);
+    expect(b.button(0, 1400).seq).toBe(0);
+    expect(b.button(1, 1400).seq).toBe(0);
+  });
+
+  it('a second button later than 150 ms is its own strike, not a clap', () => {
+    const b = new HandButtons();
+    b.press(0, 1000);
+    b.press(1, 1000 + CLAP_WINDOW_MS + 1);
+    expect(b.clapSeq).toBe(0);
+    b.release(0, 1400);
+    b.release(1, 1500);
+    expect(b.button(0, 1600)).toMatchObject({ seq: 1 });
+    expect(b.button(1, 1600)).toMatchObject({ seq: 1 });
+    expect(b.button(0, 1600).lastPower).toBeCloseTo(chargePower(400), 9);
+  });
+
+  it('Shift + click grabs while held, and its release is no strike', () => {
+    const b = new HandButtons();
+    b.press(1, 1000, true);
+    expect(b.grabbing(1)).toBe(true);
+    expect(b.button(1, 1100).heldMs).toBe(0);
+    b.release(1, 1200);
+    expect(b.grabbing(1)).toBe(false);
+    expect(b.button(1, 1300).seq).toBe(0);
+  });
+
+  it('keys and gestures become one human Command: clap, grab, wave, crouch, E, WASD and facing', () => {
+    const keys = humanKeysDown(new Set(['KeyQ', 'KeyC', 'KeyE', 'KeyW', 'KeyD']));
+    expect(keys).toMatchObject({ wave: true, crouch: true, interact: true, move: [1, 1] });
+    const cmd = humanCommandFrom({
+      aim: [0, 0.3, -0.5],
+      left: { heldMs: 0, seq: 0, lastPower: 0 },
+      right: { heldMs: 0, seq: 0, lastPower: 0 },
+      clapSeq: 3,
+      grabLeft: true,
+      wave: keys.wave,
+      crouch: keys.crouch,
+      interact: keys.interact,
+      move: keys.move,
+      yaw: 0.5,
+    });
+    const back = decodeCommand(encodeCommand(cmd));
+    if (back.kind !== CommandKind.Human) throw new Error('wrong kind');
+    expect(back.clapSeq).toBe(3);
+    expect(back.flags & HumanFlag.GrabLeft).toBeTruthy();
+    expect(back.flags & HumanFlag.Wave).toBeTruthy();
+    expect(back.flags & HumanFlag.Crouch).toBeTruthy();
+    expect(back.flags & HumanFlag.Interact).toBeTruthy();
+    expect(back.move?.[0]).toBeCloseTo(1, 3);
+    expect(back.yaw).toBeCloseTo(0.5, 3);
+  });
+
+  it('gamepad: LT and RT together clap; X grabs, Y waves, B crouches, D-pad up uses a switch', () => {
+    const t = new GamepadTracker();
+    const pad = (buttons: Record<number, number>, axes = [0, 0, 0, 0]) => ({
+      axes,
+      buttons: Array.from({ length: 17 }, (_, i) => ({
+        pressed: (buttons[i] ?? 0) > 0.5,
+        value: buttons[i] ?? 0,
+      })),
+    });
+    t.update(pad({ [PAD.LT]: 0.8 }), 1 / 60);
+    t.update(pad({ [PAD.LT]: 0.8, [PAD.RT]: 0.8 }), 1 / 60);
+    expect(t.clapSeq).toBe(1);
+    t.update(pad({}), 1 / 60);
+    expect(t.strike(0).seq).toBe(0);
+    expect(t.strike(1).seq).toBe(0);
+    const cmd = humanCommandFromPad(
+      pad({ [PAD.X]: 1, [PAD.Y]: 1, [PAD.B]: 1, [PAD.Up]: 1 }, [0, -1, 0, 0]),
+      t,
+      [0, 0, -0.5],
+    );
+    expect(cmd.clapSeq).toBe(1);
+    expect(cmd.flags & HumanFlag.GrabRight).toBeTruthy();
+    expect(cmd.flags & HumanFlag.Wave).toBeTruthy();
+    expect(cmd.flags & HumanFlag.Crouch).toBeTruthy();
+    expect(cmd.flags & HumanFlag.Interact).toBeTruthy();
+    expect(cmd.move?.[1]).toBeCloseTo(1, 6);
   });
 });

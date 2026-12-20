@@ -60,6 +60,8 @@ test('human role: 3-minute match, starts lying, Space sits up', async ({ page })
   await page.keyboard.down('Space');
   await page.waitForTimeout(300);
   await page.keyboard.up('Space');
-  await expect(page.locator('#hint')).toBeHidden({ timeout: 5_000 });
+  await expect(page.locator('#hint')).toHaveText('Bấm Space để đứng dậy, WASD để đi', {
+    timeout: 5_000,
+  });
   expect(errors).toEqual([]);
 });

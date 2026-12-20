@@ -21,8 +21,12 @@ export const HumanFlag = {
   GrabLeft: 1 << 3,
   GrabRight: 1 << 4,
   Wave: 1 << 5,
+  /** Held: crouch while standing (C). */
   Crouch: 1 << 6,
+  /** Held: sit up from lying, stand up from sitting (Space). */
   Stand: 1 << 7,
+  /** Held: use a light switch within reach (E). */
+  Interact: 1 << 8,
 } as const;
 
 /** Bit flags for fly commands. */
@@ -52,6 +56,12 @@ export interface HumanCommand {
    */
   readonly leftStrikeSeq: number;
   readonly rightStrikeSeq: number;
+  /** Clap counter: a clap starts when it changes (MVP-HAND-03). Left out: 0. */
+  readonly clapSeq?: number;
+  /** Walk input in the body frame, -1..1: x right, z forward (MVP-HAND-09). Left out: still. */
+  readonly move?: readonly [number, number];
+  /** Facing the body turns to while standing, radians (0 = -Z, positive toward +X). */
+  readonly yaw?: number;
 }
 
 export interface FlyCommand {
@@ -83,6 +93,18 @@ function qUnit(v: number): number {
 function dqUnit(q: number): number {
   return q / I16_MAX;
 }
+/** Angle wrapped to -pi..pi, then 1/10430 rad steps (exact in int16). */
+const ANGLE_SCALE = 10430;
+function qAngle(a: number): number {
+  const tau = 2 * Math.PI;
+  let w = a - tau * Math.floor((a + Math.PI) / tau);
+  if (w >= Math.PI) w -= tau;
+  const q = Math.round(w * ANGLE_SCALE);
+  return q < -I16_MAX ? -I16_MAX : q > I16_MAX ? I16_MAX : q;
+}
+function dqAngle(q: number): number {
+  return q / ANGLE_SCALE;
+}
 function qMetres(v: number): number {
   const q = Math.round(v * MM);
   return q < -I16_MAX ? -I16_MAX : q > I16_MAX ? I16_MAX : q;
@@ -109,6 +131,10 @@ export function encodeCommand(
     out[9] = qUnit(cmd.rightPower);
     out[10] = cmd.leftStrikeSeq & 0x7fff;
     out[11] = cmd.rightStrikeSeq & 0x7fff;
+    out[12] = (cmd.clapSeq ?? 0) & 0x7fff;
+    out[13] = qUnit(cmd.move?.[0] ?? 0);
+    out[14] = qUnit(cmd.move?.[1] ?? 0);
+    out[15] = qAngle(cmd.yaw ?? 0);
   } else if (cmd.kind === CommandKind.Fly) {
     out[1] = cmd.flags & 0x7fff;
     out[2] = qUnit(cmd.thrust[0]);
@@ -135,6 +161,9 @@ export function decodeCommand(buf: Int16Array): Command {
       rightPower: dqUnit(at(9)),
       leftStrikeSeq: at(10),
       rightStrikeSeq: at(11),
+      clapSeq: at(12),
+      move: [dqUnit(at(13)), dqUnit(at(14))],
+      yaw: dqAngle(at(15)),
     };
   }
   if (kind === CommandKind.Fly) {

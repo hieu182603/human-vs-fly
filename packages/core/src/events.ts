@@ -1,3 +1,4 @@
+import type { HumanPosture } from './world.ts';
 /** Sim events. Cinematics, audio, UI and AI emotion all react to these, never to raw state diffs. */
 export type AgentId = number;
 
@@ -16,7 +17,7 @@ export type SimEvent =
       readonly attacker: AgentId;
       readonly victim: AgentId;
       /** Which rule decided it: a part of the hand touched the fly, or the fly sat in a finger gap too narrow to escape. */
-      readonly rule: 'pinned' | 'finger-gap';
+      readonly rule: 'pinned' | 'finger-gap' | 'clap' | 'squeeze';
     }
   | {
       readonly type: 'NearMiss';
@@ -63,7 +64,50 @@ export type SimEvent =
       readonly type: 'HumanPosture';
       readonly tick: number;
       readonly human: AgentId;
-      readonly posture: 'lying' | 'sitting';
+      readonly posture: HumanPosture;
+    }
+  | {
+      readonly type: 'SelfSlap';
+      readonly tick: number;
+      readonly human: AgentId;
+      readonly hand: 'left' | 'right';
+      readonly speed: number;
+    }
+  | {
+      readonly type: 'HandPain';
+      readonly tick: number;
+      readonly human: AgentId;
+      readonly hand: 'left' | 'right';
+    }
+  | {
+      readonly type: 'Clap';
+      readonly tick: number;
+      readonly human: AgentId;
+      readonly speed: number;
+    }
+  | {
+      readonly type: 'FlyCaught';
+      readonly tick: number;
+      readonly fly: AgentId;
+      readonly human: AgentId;
+      readonly hand: 'left' | 'right';
+    }
+  | { readonly type: 'FlyEscaped'; readonly tick: number; readonly fly: AgentId }
+  | { readonly type: 'FlyThrown'; readonly tick: number; readonly fly: AgentId }
+  /** MVP-MAP-06: a prop broke (raised exactly once per prop). */
+  | {
+      readonly type: 'PropBroken';
+      readonly tick: number;
+      readonly prop: string;
+      readonly damage: number;
+    }
+  /** MVP-HAND-09: a light was switched (or went out because its lamp broke: human -1). */
+  | {
+      readonly type: 'LightChanged';
+      readonly tick: number;
+      readonly light: 'ceiling' | 'nightlight';
+      readonly on: boolean;
+      readonly human: AgentId;
     }
   | { readonly type: 'MatchStarted'; readonly tick: number }
   | {

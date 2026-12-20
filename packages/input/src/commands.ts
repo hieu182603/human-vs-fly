@@ -48,8 +48,21 @@ export interface HumanInput {
   readonly aim: Vec3;
   readonly left: StrikeButton;
   readonly right: StrikeButton;
-  /** Sit up from lying (Space, gamepad A). */
+  /** Sit up from lying, stand up from sitting (Space, gamepad A). */
   readonly sitUp?: boolean;
+  /** Clap counter (both hand buttons together, MVP-HAND-03). */
+  readonly clapSeq?: number;
+  /** Grab held with the left or right hand (Shift + click, MVP-HAND-04). */
+  readonly grabLeft?: boolean;
+  readonly grabRight?: boolean;
+  /** Wave held (Q, MVP-HAND-05). */
+  readonly wave?: boolean;
+  /** Crouch held, use a light switch (C, E, MVP-HAND-09). */
+  readonly crouch?: boolean;
+  readonly interact?: boolean;
+  /** Walk input, x right and z forward, -1..1, and the facing to turn to (radians). */
+  readonly move?: readonly [number, number];
+  readonly yaw?: number;
 }
 
 /** MVP-CTRL-01: mouse buttons and aim to a human Command. */
@@ -58,6 +71,11 @@ export function humanCommandFrom(input: HumanInput): HumanCommand {
   if (input.left.heldMs > 0) flags |= HumanFlag.StrikeLeft;
   if (input.right.heldMs > 0) flags |= HumanFlag.StrikeRight;
   if (input.sitUp) flags |= HumanFlag.Stand;
+  if (input.grabLeft) flags |= HumanFlag.GrabLeft;
+  if (input.grabRight) flags |= HumanFlag.GrabRight;
+  if (input.wave) flags |= HumanFlag.Wave;
+  if (input.crouch) flags |= HumanFlag.Crouch;
+  if (input.interact) flags |= HumanFlag.Interact;
   const power = (b: StrikeButton): number =>
     b.heldMs > 0 ? (b.charge ?? chargePower(b.heldMs)) : b.lastPower;
   return {
@@ -69,6 +87,9 @@ export function humanCommandFrom(input: HumanInput): HumanCommand {
     rightPower: power(input.right),
     leftStrikeSeq: input.left.seq & 0x7fff,
     rightStrikeSeq: input.right.seq & 0x7fff,
+    clapSeq: (input.clapSeq ?? 0) & 0x7fff,
+    ...(input.move ? { move: input.move } : {}),
+    ...(input.yaw !== undefined ? { yaw: input.yaw } : {}),
   };
 }
 
@@ -110,10 +131,29 @@ export function flyCommandFrom(input: FlyInput, keys: FlyBindings = DEFAULT_FLY_
   };
 }
 
-/** Human keys read each frame besides the mouse (sitting up; walking and crouching arrive in M2). */
+export interface HumanKeys {
+  readonly sitUp: boolean;
+  readonly crouch: boolean;
+  readonly wave: boolean;
+  readonly interact: boolean;
+  /** WASD as a walk input, x right and z forward. */
+  readonly move: readonly [number, number];
+}
+
+/** Human keys read each frame besides the mouse buttons (MVP-CTRL-01, MVP-HAND-09). */
 export function humanKeysDown(
   keys: ReadonlySet<string>,
   bindings: HumanBindings = DEFAULT_HUMAN_KEYS,
-): { sitUp: boolean } {
-  return { sitUp: bindings.sitUp.some((k) => keys.has(k)) };
+): HumanKeys {
+  const down = (a: keyof HumanBindings): boolean => bindings[a].some((k) => keys.has(k));
+  return {
+    sitUp: down('sitUp'),
+    crouch: down('crouch'),
+    wave: down('wave'),
+    interact: down('light'),
+    move: [
+      (down('right') ? 1 : 0) - (down('left') ? 1 : 0),
+      (down('forward') ? 1 : 0) - (down('back') ? 1 : 0),
+    ],
+  };
 }

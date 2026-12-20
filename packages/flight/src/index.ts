@@ -17,6 +17,7 @@ import {
   vMad,
   vNorm,
   vScale,
+  vSub,
   type AgentId,
   type StateHasher,
   type StunCause,
@@ -87,6 +88,12 @@ export interface FlyParams {
   readonly stunWeakSeconds: number;
   readonly stunThrownSeconds: number;
   readonly stunAirPushSeconds: number;
+  /** How fast a flying fly takes on the speed of moving air, 1/s (MVP-HIT-06). */
+  readonly airCoupling: number;
+  /** Air faster than this blows a landed fly off its surface, m/s. */
+  readonly blowOffWind: number;
+  /** A landed fly lets go only after the gust lasts this long, seconds (a slap is quicker). */
+  readonly blowOffSeconds: number;
 }
 
 export const DEFAULT_FLY_PARAMS: FlyParams = {
@@ -119,8 +126,11 @@ export const DEFAULT_FLY_PARAMS: FlyParams = {
   stunSoftSeconds: 2,
   stunAirSeconds: 1.5,
   stunWeakSeconds: 1.5,
-  stunThrownSeconds: 3,
+  stunThrownSeconds: 4,
   stunAirPushSeconds: 2,
+  airCoupling: 25,
+  blowOffWind: 0.8,
+  blowOffSeconds: 0.1,
 };
 
 /** Stun length in seconds for a cause (MVP-FLY-06). */
@@ -158,7 +168,7 @@ export function validateFlyParams(p: FlyParams): string[] {
   return errors;
 }
 
-export const FLY_MODES = ['flying', 'landed', 'takeoff', 'stunned', 'dead'] as const;
+export const FLY_MODES = ['flying', 'landed', 'takeoff', 'stunned', 'dead', 'caught'] as const;
 export type FlyMode = (typeof FLY_MODES)[number];
 
 export interface FlyState {
@@ -175,6 +185,8 @@ export interface FlyState {
   /** Normal of the surface the fly sits on (landed, take-off). */
   normal: V3;
   surfaceId: string;
+  /** Min corner of the surface box when last seen; a moving surface (a face) carries the fly. */
+  surfaceAt: V3;
   /** Substeps left in take-off charge or stun. */
   timer: number;
   /** Cause of the current stun. */
@@ -200,6 +212,10 @@ export interface FlyState {
   eatCooldown: number;
   /** Meals eaten this match. */
   eats: number;
+  /** Air velocity around the fly from moving hands, set by @hvf/hit each substep, m/s. */
+  wind: V3;
+  /** Substeps of strong wind felt while landed. */
+  gustTimer: number;
 }
 
 /** Food points the flight system knows (from the map). */
@@ -218,6 +234,10 @@ export interface FlightSystem extends SimSystem {
   kill(world: WorldState, agent: AgentId, at: V3): void;
   /** Called by @hvf/hit (and grab and wave in M2) to stun the fly (MVP-FLY-06). */
   stun(world: WorldState, agent: AgentId, at: V3, velocity: V3, cause: StunCause): void;
+  /** Air velocity around a fly for the next substep (MVP-HIT-06). */
+  setWind(agent: AgentId, wind: V3): void;
+  /** A hand closed around the fly (MVP-HIT-04): it is held at `at` until squeezed or thrown. */
+  hold(world: WorldState, agent: AgentId, at: V3): void;
 }
 
 const WORLD_UP = v3(0, 1, 0);
@@ -279,6 +299,7 @@ export function createFlightSystem(
     s.vel = v3(0, 0, 0);
     s.normal = normal;
     s.surfaceId = box.id;
+    s.surfaceAt = v3(box.min[0], box.min[1], box.min[2]);
     s.up = normal;
     const f = onPlane(s.forward, normal);
     s.forward = vNorm(f, vNorm(onPlane(v3(0, 0, -1), normal), v3(1, 0, 0)));
@@ -350,31 +371,74 @@ export function createFlightSystem(
       cap = params.landApproachSpeed;
     const aMax = params.maxAcceleration;
 
+    // The fly flies relative to the air: with no wind this is plain ground-relative flight.
+    const w = s.wind;
+    const windy = w.x !== 0 || w.y !== 0 || w.z !== 0;
+    const rel = windy ? vSub(s.vel, w) : s.vel;
     let accel = vScale(thrust, aMax);
     if (assist && vLen(thrust) < 0.05) {
-      // Flight assist: with no input, brake to a hover (MVP-FLY-01).
-      accel = vScale(s.vel, -1 / ctx.dt);
+      // Flight assist: with no input, brake to a hover in the air (MVP-FLY-01).
+      accel = vScale(rel, -1 / ctx.dt);
     }
-    accel = vMad(accel, s.vel, -params.linearDrag);
+    accel = vMad(accel, rel, -params.linearDrag);
     accel = vClampLen(accel, aMax);
 
-    const speed = vLen(s.vel);
+    const speed = vLen(rel);
+    let nextRel: V3;
     if (speed > cap) {
       // Above the cap (boost released): slow down along the motion at the maximum rate.
       const next = speed - aMax * ctx.dt;
-      s.vel = vScale(s.vel, (next > cap ? next : cap) / speed);
+      nextRel = vScale(rel, (next > cap ? next : cap) / speed);
     } else {
       // Projection onto the speed ball keeps |dv| <= aMax * dt (the ball is convex).
-      s.vel = vClampLen(vMad(s.vel, accel, ctx.dt), cap);
+      nextRel = vClampLen(vMad(rel, accel, ctx.dt), cap);
+    }
+    if (windy) {
+      // MVP-HIT-06: moving air drags the fly along; it takes 1/airCoupling s to follow.
+      const k = params.airCoupling * ctx.dt;
+      s.vel = vAdd(w, vScale(nextRel, k < 1 ? 1 - k : 0));
+    } else {
+      s.vel = nextRel;
     }
     moveFree(world, s, ctx.dt, ctx.tick);
   }
 
+  /** A fly sitting on a surface that moved (a head while sitting up) moves with it. */
+  function carry(world: WorldState, s: FlyState): void {
+    const box = boxes.find((b) => b.id === s.surfaceId);
+    if (!box) return;
+    const dx = box.min[0] - s.surfaceAt.x;
+    const dy = box.min[1] - s.surfaceAt.y;
+    const dz = box.min[2] - s.surfaceAt.z;
+    if (dx === 0 && dy === 0 && dz === 0) return;
+    s.surfaceAt = v3(box.min[0], box.min[1], box.min[2]);
+    writePose(world, s, vAdd(readPos(world, s.agent), v3(dx, dy, dz)));
+  }
+
   function stepLanded(world: WorldState, s: FlyState, ctx: StepContext): void {
+    if (s.surfaceId !== '' && !boxes.some((b) => b.id === s.surfaceId)) {
+      // The surface is gone (a prop broke, MVP-MAP-06): the fly is in the air.
+      s.mode = 'flying';
+      s.surfaceId = '';
+      return;
+    }
+    s.gustTimer = vLen(s.wind) > params.blowOffWind ? s.gustTimer + 1 : 0;
+    if (s.gustTimer >= substeps(params.blowOffSeconds, ctx.dt)) {
+      // MVP-HIT-06: a lasting gust (a wave, not a slap) lifts the fly off its surface.
+      s.gustTimer = 0;
+      s.mode = 'flying';
+      s.surfaceId = '';
+      s.vel = vAdd(s.wind, vScale(s.normal, 0.2));
+      moveFree(world, s, ctx.dt, ctx.tick);
+      return;
+    }
     const a = world.agents[s.agent];
     const cmd = a ? decodeCommand(a.command) : null;
     const fly = cmd && cmd.kind === CommandKind.Fly ? cmd : null;
-    if (!fly) return;
+    if (!fly) {
+      carry(world, s);
+      return;
+    }
     if ((fly.flags & FlyFlag.TakeOff) !== 0) {
       s.mode = 'takeoff';
       s.timer = Math.ceil(params.takeOffCharge / ctx.dt - 1e-9);
@@ -382,6 +446,7 @@ export function createFlightSystem(
     }
     const n = s.normal;
     const look = v3(fly.look[0], fly.look[1], fly.look[2]);
+    carry(world, s);
     const lookOnPlane = onPlane(look, n);
     if (vLen(lookOnPlane) > 1e-3)
       s.forward = rotateTowards(s.forward, vNorm(lookOnPlane), turnPerSubstep(ctx.dt));
@@ -530,6 +595,7 @@ export function createFlightSystem(
           up: WORLD_UP,
           normal: WORLD_UP,
           surfaceId: '',
+          surfaceAt: v3(0, 0, 0),
           timer: 0,
           stunCause: 'air',
           stamina: params.staminaMax,
@@ -542,6 +608,8 @@ export function createFlightSystem(
           eatTimer: 0,
           eatCooldown: 0,
           eats: 0,
+          wind: v3(0, 0, 0),
+          gustTimer: 0,
         };
         // A fly spawned on a surface starts landed there.
         const rest = restingFace(boxes, p, params.radius, 0.003, (b) => b.landable);
@@ -550,6 +618,7 @@ export function createFlightSystem(
           s.normal = rest.normal;
           s.up = rest.normal;
           s.surfaceId = rest.box.id;
+          s.surfaceAt = v3(rest.box.min[0], rest.box.min[1], rest.box.min[2]);
           s.forward = vNorm(onPlane(v3(0, 0, -1), rest.normal), v3(1, 0, 0));
         }
         writePose(world, s, p);
@@ -574,6 +643,10 @@ export function createFlightSystem(
           case 'dead':
             stepFalling(world, s, ctx);
             break;
+          case 'caught':
+            // Held in a closed hand: @hvf/hit moves it with the hand (MVP-HIT-04).
+            s.vel = v3(0, 0, 0);
+            break;
         }
         stepResources(world, s, ctx);
       }
@@ -587,7 +660,9 @@ export function createFlightSystem(
           .u32(s.boosting ? 1 : 0);
         h.f64(s.thrustLevel).u32(s.buzzTimer).u32(s.buzzCooldown).f64(s.loudness);
         h.u32(s.eatTimer).u32(s.eatCooldown).u32(s.eats);
-        for (const v of [s.vel, s.prev, s.forward, s.up, s.normal]) h.f64(v.x).f64(v.y).f64(v.z);
+        h.f64(s.wind.x).f64(s.wind.y).f64(s.wind.z).u32(s.gustTimer);
+        for (const v of [s.vel, s.prev, s.forward, s.up, s.normal, s.surfaceAt])
+          h.f64(v.x).f64(v.y).f64(v.z);
       }
     },
     get: (agent) => byAgent.get(agent),
@@ -598,6 +673,19 @@ export function createFlightSystem(
       s.mode = 'dead';
       s.vel = v3(0, 0, 0);
       s.surfaceId = 'squashed';
+      writePose(world, s, at);
+    },
+    setWind(agent, wind) {
+      const s = byAgent.get(agent);
+      if (s) s.wind = wind;
+    },
+    hold(world, agent, at) {
+      const s = byAgent.get(agent);
+      if (!s || s.mode === 'dead') return;
+      s.mode = 'caught';
+      s.vel = v3(0, 0, 0);
+      s.surfaceId = '';
+      s.timer = 0;
       writePose(world, s, at);
     },
     stun(world, agent, at, velocity, cause) {

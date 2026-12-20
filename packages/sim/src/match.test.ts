@@ -3,6 +3,8 @@ import {
   CommandKind,
   FlyFlag,
   HumanFlag,
+  POSE_HAND_HEADER,
+  POSE_HEADER,
   SIM_HZ,
   encodeCommand,
   readPoseBody,
@@ -16,10 +18,12 @@ import {
   COUNTDOWN_SECONDS,
   MATCH_DURATIONS,
   createMatch,
-  humanEye,
+  humanPoint,
   planMatch,
   type Simulation,
 } from './index.ts';
+
+const LYING = { from: 'lying', to: 'lying', progress: 1, yaw: 0 } as const;
 
 async function start(
   seed: number,
@@ -70,7 +74,7 @@ describe('MVP-FLOW-04 match start', () => {
   });
 
   it('puts the sleeping face where the map says it is', () => {
-    const eye = humanEye(BEDROOM_GRAYBOX.humanStart, 0);
+    const eye = humanPoint(BEDROOM_GRAYBOX.humanStart, LYING);
     for (let i = 0; i < 3; i++)
       expect(eye[i]).toBeCloseTo(BEDROOM_GRAYBOX.humanFace[i] as number, 9);
   });
@@ -156,28 +160,33 @@ describe('MVP-FLOW-04 lying and sitting up', () => {
     const sim = await start(3, 'human');
     run(sim, COUNTDOWN_SECONDS * SIM_HZ);
     let pose = sim.writePose();
-    expect(readPoseBody(pose, 0)).toMatchObject({ posture: 0, blend: 0 });
+    expect(readPoseBody(pose, 0)).toMatchObject({ from: 'lying', to: 'lying', progress: 1 });
     run(sim, SIM_HZ);
-    expect(readPoseBody(sim.writePose(), 0).blend).toBe(0);
+    expect(readPoseBody(sim.writePose(), 0).to).toBe('lying');
     sim.setCommand(0, sitUp);
     const half = run(sim, 0.6 * SIM_HZ);
     pose = sim.writePose();
-    expect(readPoseBody(pose, 0).blend).toBeGreaterThan(0.4);
-    expect(readPoseBody(pose, 0).blend).toBeLessThan(0.6);
+    expect(readPoseBody(pose, 0)).toMatchObject({ from: 'lying', to: 'sitting' });
+    expect(readPoseBody(pose, 0).progress).toBeGreaterThan(0.4);
+    expect(readPoseBody(pose, 0).progress).toBeLessThan(0.6);
     expect(half.some((e) => e.type === 'HumanPosture')).toBe(false);
     const done = run(sim, 0.6 * SIM_HZ + 1);
     expect(done.filter((e) => e.type === 'HumanPosture')).toEqual([
       expect.objectContaining({ posture: 'sitting' }),
     ]);
-    expect(readPoseBody(sim.writePose(), 0)).toMatchObject({ posture: 1, blend: 1 });
+    expect(readPoseBody(sim.writePose(), 0)).toMatchObject({
+      from: 'sitting',
+      to: 'sitting',
+      progress: 1,
+    });
   });
 
   it('keeps the hands of a lying human near its body', async () => {
     const lying = await start(3, 'human');
     run(lying, COUNTDOWN_SECONDS * SIM_HZ + SIM_HZ);
-    const eye = humanEye(BEDROOM_GRAYBOX.humanStart, 0);
-    // First capsule of the first hand (pose header 9, hand header 5).
-    const palm = vFromArray(lying.writePose(), 9 + 5);
+    const eye = humanPoint(BEDROOM_GRAYBOX.humanStart, LYING);
+    // First capsule of the first hand (pose header, hand header).
+    const palm = vFromArray(lying.writePose(), POSE_HEADER + POSE_HAND_HEADER);
     const d = Math.hypot(palm.x - eye[0], palm.y - eye[1], palm.z - eye[2]);
     expect(d).toBeLessThan(0.9);
   });

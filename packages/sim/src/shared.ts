@@ -1,4 +1,5 @@
-import { DEFAULT_HAND_PARAMS, eyeOffset } from '@hvf/hands';
+import { DEFAULT_BODY_PARAMS, bodyPointOffset, type BodyPoint } from '@hvf/hands';
+import type { PoseBody } from '@hvf/core';
 
 /**
  * Constants and helpers shared by the worker and the main thread. Kept apart from the Simulation
@@ -17,14 +18,15 @@ export const COUNTDOWN_SECONDS = 3;
 export const PHASE0_HUMAN_SPAWN = [0.75, 0.5, -1.3] as const;
 
 /**
- * Eye position of a human for the camera: agent position plus the eye offset of its posture
- * blend (0 lying, 1 sitting), the same numbers the hands system uses for the shoulders.
+ * A body point (eye, head, shoulder) of a human in the world: agent position plus the offset of
+ * its body pose, the same numbers the sim uses. The main thread places the camera with it.
  */
-export function humanEye(
+export function humanPoint(
   agent: readonly [number, number, number],
-  blend: number,
+  pose: Pick<PoseBody, 'from' | 'to' | 'progress' | 'yaw'>,
+  point: BodyPoint = 'eye',
 ): [number, number, number] {
-  const e = eyeOffset(DEFAULT_HAND_PARAMS, blend);
+  const e = bodyPointOffset(DEFAULT_BODY_PARAMS, pose, point);
   return [agent[0] + e.x, agent[1] + e.y, agent[2] + e.z];
 }
 
@@ -34,4 +36,4 @@ export function humanEye(
  * browser are proven to produce the same state on every tick (MVP-TECH-01). When a change to the
  * sim legitimately changes the result, update the hash here in the same commit.
  */
-export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 2613353994 } as const;
+export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 2103754588 } as const;

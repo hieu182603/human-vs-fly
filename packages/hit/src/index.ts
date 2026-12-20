@@ -1,5 +1,6 @@
 import {
   dcos,
+  vAdd,
   pointBoxDistance,
   restingFace,
   segmentPointDistance,
@@ -32,6 +33,7 @@ import {
   fingerAngle,
   fingerAxis,
   thumbSide,
+  graspPoint,
   type Finger,
   type HandState,
   type HandsSystem,
@@ -57,6 +59,28 @@ export interface HitParams {
   readonly pinTolerance: number;
   /** Swept contact is reported within this distance, metres. */
   readonly contactEpsilon: number;
+  /** Both palms together close faster than this to kill in a clap, m/s (MVP-HIT-03). */
+  readonly clapKillSpeed: number;
+  /** A fly this far outside the palms in a clap is pushed away instead, metres. */
+  readonly clapPushMargin: number;
+  /** A clap only catches a fly this close to the plane the palms meet in, metres. */
+  readonly clapSlabHalf: number;
+  /** Speed a clap's air throws a fly outward, m/s. */
+  readonly clapPushSpeed: number;
+  /** Radius of the space inside a closing hand that holds a fly, metres (MVP-HIT-04). */
+  readonly graspRadius: number;
+  /** Speed a thrown fly leaves the hand, m/s (MVP-HAND-04). */
+  readonly throwSpeed: number;
+  /** Air ahead of a moving palm reaches this far, metres (MVP-HIT-06). */
+  readonly windRadius: number;
+  /** Inside this distance of the palm the air moves at the hand's full speed, metres. */
+  readonly windCore: number;
+  /** A hand slower than this moves no air worth counting, m/s. */
+  readonly windMinHandSpeed: number;
+  /** Wave: reach of the gust cone, its half angle (cosine) and its speed at the palm (MVP-HAND-05). */
+  readonly waveReach: number;
+  readonly waveConeCos: number;
+  readonly waveWindSpeed: number;
 }
 
 export const DEFAULT_HIT_PARAMS: HitParams = {
@@ -68,7 +92,57 @@ export const DEFAULT_HIT_PARAMS: HitParams = {
   flyRadius: DEFAULT_FLY_PARAMS.radius,
   pinTolerance: 0.002,
   contactEpsilon: 5e-5,
+  clapKillSpeed: 2.5,
+  clapPushMargin: 0.04,
+  clapSlabHalf: 0.03,
+  clapPushSpeed: 1.5,
+  graspRadius: 0.04,
+  throwSpeed: 3,
+  windRadius: 0.15,
+  windCore: 0.06,
+  windMinHandSpeed: 0.3,
+  waveReach: 0.45,
+  waveConeCos: 0.5,
+  waveWindSpeed: 3,
 };
+
+/** Clap footprint of a palm in its own frame: along the fingers (u) and across (w), metres. */
+export const CLAP_FOOTPRINT = {
+  uMin: -PALM_HALF_EXTENTS[2],
+  uMax: PALM_HALF_EXTENTS[2] + 0.075,
+  wHalf: PALM_HALF_EXTENTS[0],
+} as const;
+
+/**
+ * Air velocity a moving hand makes at a point (MVP-HIT-06): strongest at the palm, gone at
+ * windRadius, only ahead of the motion. A wave (MVP-HAND-05) also blows outward along its cone.
+ */
+export function handWind(
+  h: Pick<HandState, 'palm' | 'vel' | 'phase' | 'fingers' | 'holding'>,
+  at: V3,
+  p: HitParams = DEFAULT_HIT_PARAMS,
+): V3 {
+  let wind = v3(0, 0, 0);
+  if (h.holding >= 0) return wind;
+  const rel = vSub(at, h.palm);
+  const d = vLen(rel);
+  const speed = vLen(h.vel);
+  if (speed >= p.windMinHandSpeed && d < p.windRadius) {
+    const along = vDot(rel, h.vel) / speed;
+    if (along > -0.02) {
+      const f = d <= p.windCore ? 1 : (p.windRadius - d) / (p.windRadius - p.windCore);
+      wind = vScale(h.vel, f);
+    }
+  }
+  if (h.phase === 'wave' && d < p.waveReach && d > 1e-6) {
+    const cos = vDot(rel, h.fingers) / d;
+    if (cos >= p.waveConeCos) {
+      const f = 1 - d / p.waveReach;
+      wind = vMad(wind, vScale(rel, 1 / d), p.waveWindSpeed * f);
+    }
+  }
+  return wind;
+}
 
 /** Smallest finger gap (metres) the fly can slip through: its diameter plus the safety margin. */
 export function minEscapeGap(p: HitParams = DEFAULT_HIT_PARAMS): number {
@@ -160,7 +234,15 @@ export function fingerGapAt(
   return null;
 }
 
-export type ContactOutcome = 'killed' | 'stunned-soft' | 'stunned-air' | 'stunned-weak';
+export type ContactOutcome =
+  | 'killed'
+  | 'stunned-soft'
+  | 'stunned-air'
+  | 'stunned-weak'
+  | 'stunned-air-push'
+  | 'caught'
+  | 'thrown'
+  | 'escaped';
 
 export interface ContactRecord {
   readonly fly: AgentId;
@@ -206,6 +288,12 @@ export function createHitSystem(
   const R_FLY = flyHitRadius(params);
   let contacts: ContactRecord[] = [];
   const tracks = new Map<string, NearMissTrack>();
+  /** Strike id of each hand's last strike that touched a fly. */
+  const touchedStrike = new Map<number, number>();
+  /** Humans whose palms were together at the end of the last substep (clap). */
+  const clapClosed = new Set<AgentId>();
+  /** Hand index and fly that was inside the closing hand last substep (grab). */
+  const inGrasp = new Set<string>();
 
   function pinSurface(at: V3, push: V3): { box: StaticBox; normal: V3 } | null {
     const sweep = sweepSphere(boxes, at, vScale(push, params.pinTolerance), params.flyRadius);
@@ -221,7 +309,7 @@ export function createHitSystem(
     h: HandState,
     at: V3,
     capsule: number,
-    rule: 'pinned' | 'finger-gap',
+    rule: 'pinned' | 'finger-gap' | 'clap' | 'squeeze',
     tick: number,
   ): void {
     flight.kill(world, fly.agent, at);
@@ -236,7 +324,7 @@ export function createHitSystem(
     at: V3,
     velocity: V3,
     capsule: number,
-    cause: 'soft' | 'air' | 'weak',
+    cause: 'soft' | 'air' | 'weak' | 'air-push',
     tick: number,
   ): void {
     const wasStunned = fly.mode === 'stunned';
@@ -386,6 +474,149 @@ export function createHitSystem(
     }
   }
 
+  const flyPos = (world: WorldState, fly: FlyState): V3 =>
+    vFromArray(world.agents[fly.agent]?.position ?? [0, 0, 0]);
+
+  function record(fly: FlyState, h: HandState, outcome: ContactOutcome): void {
+    contacts.push({ fly: fly.agent, human: h.human, hand: h.side, capsule: -1, outcome });
+  }
+
+  /**
+   * MVP-HIT-03: on the substep the two palms meet, a fly inside the space between them dies; a
+   * fly just outside it (up to clapPushMargin) is thrown away by the air and stunned.
+   */
+  function clapRule(world: WorldState, left: HandState, right: HandState, ctx: StepContext): void {
+    const closed =
+      left.clapping &&
+      right.clapping &&
+      vDist(left.palm, right.palm) <= hands.params.clapStopDistance + 1e-4;
+    const was = clapClosed.has(left.human);
+    if (closed) clapClosed.add(left.human);
+    else clapClosed.delete(left.human);
+    if (!closed || was) return;
+    const mid = vLerp(left.palm, right.palm, 0.5);
+    const axis = vNorm(vSub(right.palm, left.palm), left.facing);
+    const across = thumbSide(left);
+    const fast = left.strikeSpeed + right.strikeSpeed > params.clapKillSpeed;
+    const m = params.clapPushMargin;
+    for (const fly of flight.all()) {
+      if (fly.mode === 'dead' || fly.mode === 'caught') continue;
+      const at = flyPos(world, fly);
+      const rel = vSub(at, mid);
+      const along = vDot(rel, axis);
+      if (along > params.clapSlabHalf + m || along < -params.clapSlabHalf - m) continue;
+      const u = vDot(rel, left.fingers);
+      const w = vDot(rel, across);
+      const inU = u >= CLAP_FOOTPRINT.uMin && u <= CLAP_FOOTPRINT.uMax;
+      const inW = w >= -CLAP_FOOTPRINT.wHalf && w <= CLAP_FOOTPRINT.wHalf;
+      const inSlab = along <= params.clapSlabHalf && along >= -params.clapSlabHalf;
+      if (inU && inW && inSlab) {
+        if (fast) kill(world, fly, left, at, -1, 'clap', ctx.tick);
+        else stun(world, fly, left, at, v3(0, 0, 0), -1, 'weak', ctx.tick);
+        continue;
+      }
+      const nearU = u >= CLAP_FOOTPRINT.uMin - m && u <= CLAP_FOOTPRINT.uMax + m;
+      const nearW = w >= -CLAP_FOOTPRINT.wHalf - m && w <= CLAP_FOOTPRINT.wHalf + m;
+      if (!nearU || !nearW) continue;
+      // Thrown outward, away from the palms, by the air they squeeze out.
+      const out = vNorm(vMad(rel, axis, -along), across);
+      stun(world, fly, left, at, vScale(out, params.clapPushSpeed), -1, 'air-push', ctx.tick);
+    }
+  }
+
+  /**
+   * MVP-HIT-04: a closing hand catches a fly inside its grasp. While the hand still closes, a fly
+   * that leaves the grasp through the opening (the side the palm faces, narrowing as the fingers
+   * curl) escapes; leaving any other way runs into the fingers and is caught.
+   */
+  function grabRule(world: WorldState, h: HandState, hi: number, ctx: StepContext): void {
+    if (h.phase !== 'grab' || h.holding >= 0) {
+      for (const k of [...inGrasp]) if (k.startsWith(`${hi}:`)) inGrasp.delete(k);
+      return;
+    }
+    const g = graspPoint(h);
+    for (const fly of flight.all()) {
+      if (fly.mode === 'dead' || fly.mode === 'caught') continue;
+      const key = `${hi}:${fly.agent}`;
+      const at = flyPos(world, fly);
+      const off = vSub(at, g);
+      const inside = vLen(off) <= params.graspRadius;
+      const was = inGrasp.has(key);
+      if (inside) inGrasp.add(key);
+      else inGrasp.delete(key);
+      if (h.curl <= 0) continue;
+      let caught = inside && h.curl >= 1;
+      if (!caught && was && !inside) {
+        // Half angle of the opening shrinks from 90 degrees (open) to 0 (closed).
+        const cosOpen = dcos((Math.PI / 2) * (1 - h.curl));
+        const out = vNorm(off, h.facing);
+        if (vDot(out, h.facing) >= cosOpen) {
+          record(fly, h, 'escaped');
+          world.events.push({ type: 'FlyEscaped', tick: ctx.tick, fly: fly.agent });
+        } else {
+          caught = true;
+        }
+      }
+      if (caught) {
+        inGrasp.delete(key);
+        h.holding = fly.agent;
+        flight.hold(world, fly.agent, g);
+        record(fly, h, 'caught');
+        world.events.push({
+          type: 'FlyCaught',
+          tick: ctx.tick,
+          fly: fly.agent,
+          human: h.human,
+          hand: h.side,
+        });
+        return;
+      }
+    }
+  }
+
+  /** MVP-HAND-04: a held fly moves with the hand; a left click squeezes it, a right click throws it. */
+  function holdRule(world: WorldState, h: HandState, ctx: StepContext): void {
+    if (h.holding < 0) return;
+    const fly = flight.get(h.holding);
+    if (!fly || fly.mode !== 'caught') {
+      h.holding = -1;
+      return;
+    }
+    const g = graspPoint(h);
+    const left = hands.get(h.human, 'left');
+    const right = hands.get(h.human, 'right');
+    if (left?.clicked) {
+      h.holding = -1;
+      kill(world, fly, h, g, -1, 'squeeze', ctx.tick);
+    } else if (right?.clicked) {
+      h.holding = -1;
+      flight.stun(
+        world,
+        fly.agent,
+        vMad(g, h.facing, 0.03),
+        vScale(h.facing, params.throwSpeed),
+        'thrown',
+      );
+      record(fly, h, 'thrown');
+      world.events.push({ type: 'FlyStunned', tick: ctx.tick, fly: fly.agent, cause: 'thrown' });
+      world.events.push({ type: 'FlyThrown', tick: ctx.tick, fly: fly.agent });
+    } else {
+      flight.hold(world, fly.agent, g);
+    }
+  }
+
+  /** MVP-HIT-06: hands push air; the fly feels the sum next substep. */
+  function windRule(world: WorldState, allHands: readonly HandState[]): void {
+    for (const fly of flight.all()) {
+      let wind = v3(0, 0, 0);
+      if (fly.mode !== 'dead' && fly.mode !== 'caught') {
+        const at = flyPos(world, fly);
+        for (const h of allHands) wind = vAdd(wind, handWind(h, at, params));
+      }
+      flight.setWind(fly.agent, wind);
+    }
+  }
+
   return {
     id: 'hit',
     phase: 'hit',
@@ -394,11 +625,21 @@ export function createHitSystem(
     step(world, ctx) {
       contacts = [];
       const allHands = hands.all();
+      for (const h of allHands) holdRule(world, h, ctx);
+      for (const left of allHands) {
+        if (left.side !== 'left') continue;
+        const right = hands.get(left.human, 'right');
+        if (right) clapRule(world, left, right, ctx);
+      }
+      for (let hi = 0; hi < allHands.length; hi++)
+        grabRule(world, allHands[hi] as HandState, hi, ctx);
       for (const fly of flight.all()) {
         for (let hi = 0; hi < allHands.length; hi++) {
           const h = allHands[hi] as HandState;
           let touched = false;
-          if (fly.mode !== 'dead') {
+          // Only strikes sweep: a clap, grab, wave or held fly is decided by its own rule above.
+          const sweeps = !h.clapping && h.holding < 0 && h.phase !== 'grab' && h.phase !== 'wave';
+          if (fly.mode !== 'dead' && fly.mode !== 'caught' && sweeps) {
             touched = sweepHand(world, h, fly, ctx);
             if (!touched) {
               const before = contacts.length;
@@ -407,10 +648,25 @@ export function createHitSystem(
             }
           }
           trackNearMiss(world, h, hi, fly, touched, ctx.tick);
+          if (touched) touchedStrike.set(hi, h.strikeId);
         }
       }
+      // MVP-HAND-06: a hard miss (no fly touched by this strike) on furniture hurts the hand.
+      for (let hi = 0; hi < allHands.length; hi++) {
+        const h = allHands[hi] as HandState;
+        const im = h.impact;
+        if (!im || im.box.hardness !== 'hard' || im.box.id.startsWith('face:')) continue;
+        if (im.speed <= hands.params.handPainSpeed) continue;
+        if (touchedStrike.get(hi) === h.strikeId) continue;
+        hands.hurt(world, h, ctx.tick);
+      }
+      windRule(world, allHands);
     },
     hashState(hs) {
+      for (const human of [...clapClosed].sort((a, b) => a - b)) hs.u32(human);
+      for (const key of [...inGrasp].sort()) hs.string(key);
+      for (const [hi, id] of [...touchedStrike.entries()].sort((a, b) => a[0] - b[0]))
+        hs.u32(hi).u32(id);
       for (const [key, tr] of [...tracks.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
         hs.string(key)
           .u32(tr.strikeId)

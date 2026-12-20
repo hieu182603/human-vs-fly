@@ -29,6 +29,7 @@ import {
   CAPSULE_COUNT,
   CAPSULE_RADII,
   CAPSULE_STRIDE,
+  DEFAULT_BODY_PARAMS,
   DEFAULT_HAND_PARAMS,
   createHandsSystem,
   fingerAxis,
@@ -55,7 +56,13 @@ interface Rig {
   hand: HandState;
 }
 
-function rig(fly: V3, handParams: HandParams = DEFAULT_HAND_PARAMS, seed = 1): Rig {
+/**
+ * The rule harnesses aim exactly where they mean to: a strike's random sideways error
+ * (MVP-HAND-02) is tested on its own in hands.test.ts.
+ */
+const EXACT: HandParams = { ...DEFAULT_HAND_PARAMS, deviationAtFullPower: 0 };
+
+function rig(fly: V3, handParams: HandParams = EXACT, seed = 1): Rig {
   const world = createWorld(seed, [
     { role: 'human', controller: 'ai', spawn: [HUMAN.x, HUMAN.y, HUMAN.z] },
     { role: 'fly', controller: 'ai', spawn: [fly.x, fly.y, fly.z] },
@@ -72,7 +79,7 @@ function rig(fly: V3, handParams: HandParams = DEFAULT_HAND_PARAMS, seed = 1): R
 
 /** Test fixture: put the hand where it would wait before striking at `aim`, already settled. */
 function placeAtHover(r: Rig, aim: V3, onSurface: boolean, params = DEFAULT_HAND_PARAMS): void {
-  const shoulder = vAdd(HUMAN, v3(...params.leftShoulder));
+  const shoulder = vAdd(HUMAN, v3(...DEFAULT_BODY_PARAMS.shapes.sitting.leftShoulder));
   const raw = onSurface
     ? vMad(aim, v3(0, 1, 0), params.hoverHeight)
     : vMad(shoulder, vSub(aim, shoulder), params.hoverFraction);
@@ -194,9 +201,11 @@ describe('MVP-HIT-02 soft surfaces and open air only stun', () => {
       const events = runStrike(r);
       if (killed(events)) kills++;
       if (events.some((e) => e.type === 'FlyStunned' && e.cause === 'air')) knocked++;
+      expect(events.some((e) => e.type === 'FlyStunned' && e.cause !== 'air')).toBe(false);
     }
     expect(kills).toBe(0);
-    expect(knocked).toBe(500);
+    // Since M2 the air ahead of a slow hand blows some flies clear before contact (MVP-HIT-06).
+    expect(knocked).toBeGreaterThan(400);
   });
 });
 
@@ -295,7 +304,7 @@ describe('Gate 0: no tunnelling', () => {
     '0 pass-throughs in 10,000 random strikes, hand up to 15 m/s, input at 30 fps',
     { timeout: 300_000 },
     () => {
-      const params = { ...DEFAULT_HAND_PARAMS, strikeSpeedMax: 15 };
+      const params = { ...EXACT, strikeSpeedMax: 15 };
       const rng = new SeededRng(2027);
       let tunnels = 0;
       let referenceContacts = 0;
