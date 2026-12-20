@@ -65,3 +65,6 @@ export function findReservedKeys(bindings: Readonly<Record<string, Binding>>): s
   const used = Object.values(bindings).flatMap((b) => b.flatMap((k) => k.split('+')));
   return [...new Set(used.filter((k) => BROWSER_RESERVED.includes(k)))];
 }
+
+export * from './commands.ts';
+export * from './keyboard-mouse.ts';

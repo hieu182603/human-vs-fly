@@ -1,6 +1,12 @@
 import { FixedStepper, writeSnapshot } from '@hvf/core';
 import { MAPS } from '@hvf/maps';
-import { createMatch, type FromWorker, type Simulation, type ToWorker } from '@hvf/sim';
+import {
+  createMatch,
+  runScriptedMatch,
+  type FromWorker,
+  type Simulation,
+  type ToWorker,
+} from '@hvf/sim';
 
 /**
  * Sim Web Worker: runs @hvf/sim at a fixed 120 Hz and posts a transferable snapshot after each
@@ -16,6 +22,7 @@ const post = (msg: FromWorker, transfer: Transferable[] = []): void =>
 
 let sim: Simulation | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
+let generation = 0;
 const stepper = new FixedStepper();
 let last = 0;
 
@@ -30,7 +37,16 @@ function loop(): void {
     if (events.length > 0) post({ type: 'events', events });
   }
   const data = writeSnapshot(sim.world);
-  post({ type: 'snapshot', tick: sim.world.tick, stateHash: sim.hash(), data }, [data.buffer]);
+  const pose = sim.writePose();
+  post({ type: 'snapshot', tick: sim.world.tick, stateHash: sim.hash(), data, pose }, [
+    data.buffer,
+    pose.buffer,
+  ]);
+}
+
+function stop(): void {
+  if (timer) clearInterval(timer);
+  timer = undefined;
 }
 
 scope.onmessage = (e) => {
@@ -42,8 +58,12 @@ scope.onmessage = (e) => {
         post({ type: 'error', message: `unknown map ${msg.mapId}` });
         return;
       }
+      stop();
+      sim = undefined;
+      const mine = ++generation;
       createMatch({ seed: msg.seed, map, agents: msg.agents })
         .then((s) => {
+          if (mine !== generation) return; // a newer start replaced this one
           sim = s;
           last = performance.now();
           timer = setInterval(loop, 4);
@@ -58,14 +78,20 @@ scope.onmessage = (e) => {
       sim?.setCommand(msg.agent, msg.command);
       break;
     case 'pause':
-      if (timer) clearInterval(timer);
-      timer = undefined;
+      stop();
       break;
     case 'resume':
       if (!timer && sim) {
         last = performance.now();
         timer = setInterval(loop, 4);
       }
+      break;
+    case 'selftest':
+      runScriptedMatch(msg.seed, msg.ticks)
+        .then((r) => post({ type: 'selftest', seed: msg.seed, ticks: r.ticks, hash: r.hash }))
+        .catch((err: unknown) =>
+          post({ type: 'error', message: err instanceof Error ? err.message : String(err) }),
+        );
       break;
   }
 };

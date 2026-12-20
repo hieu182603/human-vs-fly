@@ -12,6 +12,7 @@
         background: #0e0f12;
         overflow: hidden;
         touch-action: none;
+        font-family: system-ui, sans-serif;
       }
       #game {
         display: block;
@@ -24,15 +25,122 @@
         top: 10px;
         color: #c9ced6;
         font:
-          12px/1.4 ui-monospace,
+          12px/1.5 ui-monospace,
           monospace;
         pointer-events: none;
+        white-space: pre;
+        text-shadow: 0 1px 2px #000;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        top: 18%;
+        transform: translateX(-50%);
+        color: #fff;
+        font-size: 22px;
+        font-weight: 600;
+        text-shadow: 0 2px 6px #000;
+        pointer-events: none;
+      }
+      #crosshair {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        width: 6px;
+        height: 6px;
+        margin: -3px 0 0 -3px;
+        border-radius: 50%;
+        background: #fff;
+        opacity: 0.8;
+        pointer-events: none;
+        display: none;
+      }
+      #charge {
+        position: fixed;
+        left: 50%;
+        bottom: 40px;
+        width: 220px;
+        height: 8px;
+        margin-left: -110px;
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 4px;
+        overflow: hidden;
+        display: none;
+      }
+      #charge > div {
+        height: 100%;
+        width: 0;
+        background: #ffcf4a;
+      }
+      #menu {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: rgba(10, 11, 14, 0.72);
+        backdrop-filter: blur(10px);
+        color: #e8ebf0;
+        text-align: center;
+      }
+      #menu h1 {
+        margin: 0;
+        font-size: 28px;
+      }
+      #menu p {
+        margin: 0;
+        max-width: 560px;
+        color: #aab1bd;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      #menu button {
+        min-width: 240px;
+        min-height: 48px;
+        border: 0;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+        font-size: 16px;
+        cursor: pointer;
+      }
+      #menu button:hover,
+      #menu button:focus-visible {
+        background: rgba(255, 255, 255, 0.2);
+      }
+      #menu .keys {
+        font:
+          12px/1.6 ui-monospace,
+          monospace;
+        color: #8d95a3;
+        white-space: pre;
+        text-align: left;
       }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
     <div id="status">Đang tải…</div>
+    <div id="toast"></div>
+    <div id="crosshair"></div>
+    <div id="charge"><div></div></div>
+    <div id="menu">
+      <h1>Human vs Fly · bản thử Phase 0</h1>
+      <p>
+        Phòng ngủ dựng bằng khối xám, ruồi và tay là khối tạm. Chưa có AI: vai còn lại đứng yên. Bấm
+        một vai để vào, Esc để thoát chuột.
+      </p>
+      <button data-role="fly">Chơi vai ruồi</button>
+      <button data-role="human">Chơi vai người</button>
+      <div class="keys">
+        Ruồi: W A S D bay · chuột đổi hướng · Space lên · C xuống Shift tăng tốc · E hoặc Space cất
+        cánh khi đang đậu T bật/tắt hỗ trợ bay · V đổi góc nhìn Người: chuột nhắm · chuột trái/phải
+        đập tay trái/phải (giữ để lấy đà) 1 ruồi trên tủ đầu giường · 2 trên chăn · 3 lơ lửng Chung:
+        R chơi lại · H bật/tắt vòng sáng quanh ruồi
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

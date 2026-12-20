@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CommandKind, FlyFlag, SYSTEM_PHASES, SeededRng, encodeCommand } from '@hvf/core';
 import { GRAYBOX_ROOM } from '@hvf/maps';
-import { createMatch } from './index.ts';
+import { DETERMINISM_GOLDEN, createMatch, runScriptedMatch } from './index.ts';
 
 const AGENTS = [
   { role: 'human', controller: 'ai', spawn: [0, 0, 1] },
@@ -54,4 +54,18 @@ describe('Simulation', () => {
     expect(sim.history.at(9)?.tick).toBe(10);
     expect(sim.history.at(9)?.stateHash).toBe(sim.hash());
   });
+});
+
+describe('MVP-TECH-01 scripted match', () => {
+  it('matches the golden hash that the browser self-test also checks', async () => {
+    const r = await runScriptedMatch(DETERMINISM_GOLDEN.seed, DETERMINISM_GOLDEN.ticks);
+    expect(r.hash).toBe(DETERMINISM_GOLDEN.hash);
+    expect(r.strikes).toBe(60);
+  });
+
+  it('gives the same hash on every tick across two 2-minute runs with hands, fly and props', async () => {
+    const a = await runScriptedMatch(77, 120 * 120);
+    const b = await runScriptedMatch(77, 120 * 120);
+    expect(a).toEqual(b);
+  }, 60_000);
 });

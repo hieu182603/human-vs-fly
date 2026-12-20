@@ -32,7 +32,7 @@ export async function createGameRenderer(
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x15171c);
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.01, 50);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.002, 50);
   camera.position.set(0, 1.6, 1.4);
   camera.lookAt(0, 0.8, 0);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.2));
@@ -64,8 +64,11 @@ export async function createGameRenderer(
 export function addMapDebugBoxes(scene: THREE.Scene, map: MapDefinition): THREE.Group {
   const group = new THREE.Group();
   group.name = `debug:${map.id}`;
-  const material = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.9 });
+  // Gray box: hard surfaces gray, soft ones (blanket, pillow, curtain) blue-gray.
+  const hard = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.9 });
+  const soft = new THREE.MeshStandardMaterial({ color: 0x7486a8, roughness: 1 });
   for (const s of map.surfaces) {
+    const material = s.hardness === 'soft' ? soft : hard;
     const size = s.box.max.map((v, i) => v - (s.box.min[i] as number));
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), material);
     mesh.position.set(

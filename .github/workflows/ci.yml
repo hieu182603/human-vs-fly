@@ -28,6 +28,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Locked tech stack
         run: pnpm stack:check
+      - name: Asset licenses (MVP-MAP-07)
+        run: pnpm assets:check
       - name: Format
         run: pnpm format:check
       - name: Lint (includes module boundaries)

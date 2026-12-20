@@ -5,7 +5,8 @@
   "description": "Composition root: wires sim systems in a fixed order. Runs in the Web Worker, in Node tests and on the server.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./shared": "./src/shared.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

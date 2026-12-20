@@ -15,7 +15,9 @@ export type ToWorker =
   /** Quantized Command (32 bytes) for one locally controlled agent; transferred. */
   | { readonly type: 'command'; readonly agent: number; readonly command: Int16Array }
   | { readonly type: 'pause' }
-  | { readonly type: 'resume' };
+  | { readonly type: 'resume' }
+  /** Determinism self-test (MVP-TECH-01): run the scripted match headless and report the hash. */
+  | { readonly type: 'selftest'; readonly seed: number; readonly ticks: number };
 
 export type FromWorker =
   | { readonly type: 'ready'; readonly simHz: number }
@@ -25,6 +27,14 @@ export type FromWorker =
       readonly tick: number;
       readonly stateHash: number;
       readonly data: Float32Array;
+      /** Hand capsules and fly modes (Simulation.writePose layout); transferred. */
+      readonly pose: Float32Array;
     }
   | { readonly type: 'events'; readonly events: readonly SimEvent[] }
+  | {
+      readonly type: 'selftest';
+      readonly seed: number;
+      readonly ticks: number;
+      readonly hash: number;
+    }
   | { readonly type: 'error'; readonly message: string };

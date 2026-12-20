@@ -18,7 +18,8 @@
     "test:e2e": "pnpm --filter @hvf/web test:e2e",
     "stack:check": "node tools/stack-guard/src/cli.ts",
     "bundle:check": "node tools/bundle-budget/src/cli.ts apps/web/dist",
-    "verify": "pnpm stack:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check"
+    "verify": "pnpm stack:check && pnpm assets:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check",
+    "assets:check": "node tools/asset-pipeline/src/licenses-cli.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

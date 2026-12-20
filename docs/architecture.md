@@ -54,26 +54,26 @@ flowchart LR
 
 Cạnh được phép giữa các package nằm ở `tech-stack.json` → `layers`. `pnpm stack:check` fail nếu `package.json` có cạnh khác; ESLint fail nếu file import sai.
 
-| Package           | Trách nhiệm                                                                                               | Chạy ở               | Trạng thái hiện tại                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------- |
-| `@hvf/core`       | Fixed tick, World State, Command, Event Bus, RNG có seed, state hash, toán deterministic, layout snapshot | Worker, Node         | Có code và test                                         |
-| `@hvf/maps`       | Schema map (bề mặt đậu, thức ăn, vùng tối, đồ vỡ, đường đi), map gray box                                 | Mọi nơi              | Có schema, validator, gray box                          |
-| `@hvf/flight`     | Mô hình bay của ruồi                                                                                      | Worker, Node         | Tham số + system rỗng (Phase 0, M1)                     |
-| `@hvf/hands`      | Skeleton tay rút gọn, swing procedural, xoè ngón, Hand Pain                                               | Worker, Node         | Skeleton 15 capsule + system rỗng (M2)                  |
-| `@hvf/hit`        | Swept capsule vs sphere, kẹp bề mặt, vỗ, chộp, khe ngón, luồng khí                                        | Worker, Node         | Tham số GDD 2.3 + system rỗng (Phase 0, M2)             |
-| `@hvf/props`      | Rapier cho đồ vật và collision tĩnh                                                                       | Worker, Node         | Chạy thật: load WASM, dựng collision từ map, step, hash |
-| `@hvf/perception` | Thị giác vật nhỏ, thính giác, chạm                                                                        | Worker, Node         | Kiểu dữ liệu (M3)                                       |
-| `@hvf/ai-human`   | State machine, Emotion Model, trí nhớ, dự đoán                                                            | Worker, Node         | Thang 5 mức cảm xúc + system rỗng (M3)                  |
-| `@hvf/ai-fly`     | Utility AI, né theo looming, nấp                                                                          | Worker, Node         | Hàm chọn hành vi + system rỗng (M3)                     |
-| `@hvf/replay`     | Ring buffer Command + snapshot, so hash                                                                   | Worker, Node         | Ring buffer 15 giây                                     |
-| `@hvf/sim`        | Ráp các system theo thứ tự cố định, giao thức worker                                                      | Worker, Node, Server | Chạy thật, test deterministic 1.200 tick                |
-| `@hvf/net`        | Transport multiplayer                                                                                     | Node, trình duyệt    | Interface + loopback (Phase 5)                          |
-| `@hvf/input`      | Adapter thiết bị → Command                                                                                | Main                 | Bảng phím GDD 2.2 (M1)                                  |
-| `@hvf/render`     | three.js WebGPURenderer, nội suy snapshot                                                                 | Main                 | Khởi tạo renderer, vẽ gray box, nội suy                 |
-| `@hvf/audio`      | Web Audio HRTF, bus âm lượng                                                                              | Main                 | Engine mở khoá khi người chơi bấm (M4)                  |
-| `@hvf/cinematic`  | Camera director dựng Kill Cam, Near Miss, Epic Fail, Rage                                                 | Main                 | Luật giới hạn tần suất GDD 2.6 (M4)                     |
-| `apps/web`        | App Vite, khởi động renderer và worker                                                                    | Trình duyệt          | Chạy được, smoke test Playwright                        |
-| `tools/*`         | stack guard, bundle budget, asset pipeline                                                                | Node                 | Chạy thật, có test                                      |
+| Package           | Trách nhiệm                                                                                                                 | Chạy ở               | Trạng thái hiện tại                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------- |
+| `@hvf/core`       | Fixed tick, World State, Command, Event Bus, RNG có seed, state hash, toán deterministic, layout snapshot, va chạm hộp tĩnh | Worker, Node         | Có code và test                                                                         |
+| `@hvf/maps`       | Schema map (bề mặt đậu, thức ăn, vùng tối, đồ vỡ, đường đi), map gray box                                                   | Mọi nơi              | Có schema, validator, phòng ngủ khối xám (Phase 0)                                      |
+| `@hvf/flight`     | Mô hình bay của ruồi                                                                                                        | Worker, Node         | Chạy thật (Phase 0): bay, đậu, bò, cất cánh, choáng; thể lực, vo ve, ăn ở M1            |
+| `@hvf/hands`      | Skeleton tay rút gọn, swing procedural, xoè ngón, Hand Pain                                                                 | Worker, Node         | Chạy thật (Phase 0): nhắm, đập một tay, xoè ngón; vỗ, chộp, xua, Hand Pain ở M2         |
+| `@hvf/hit`        | Swept capsule vs sphere, kẹp bề mặt, vỗ, chộp, khe ngón, luồng khí                                                          | Worker, Node         | Chạy thật (Phase 0): swept CCD, kẹp, mềm, khe ngón, Near Miss; vỗ, chộp, luồng khí ở M2 |
+| `@hvf/props`      | Rapier cho đồ vật và collision tĩnh                                                                                         | Worker, Node         | Chạy thật: load WASM, dựng collision từ map, step, hash                                 |
+| `@hvf/perception` | Thị giác vật nhỏ, thính giác, chạm                                                                                          | Worker, Node         | Kiểu dữ liệu (M3)                                                                       |
+| `@hvf/ai-human`   | State machine, Emotion Model, trí nhớ, dự đoán                                                                              | Worker, Node         | Thang 5 mức cảm xúc + system rỗng (M3)                                                  |
+| `@hvf/ai-fly`     | Utility AI, né theo looming, nấp                                                                                            | Worker, Node         | Hàm chọn hành vi + system rỗng (M3)                                                     |
+| `@hvf/replay`     | Ring buffer Command + snapshot, so hash                                                                                     | Worker, Node         | Ring buffer 15 giây                                                                     |
+| `@hvf/sim`        | Ráp các system theo thứ tự cố định, giao thức worker                                                                        | Worker, Node, Server | Chạy thật, test deterministic 1.200 tick                                                |
+| `@hvf/net`        | Transport multiplayer                                                                                                       | Node, trình duyệt    | Interface + loopback (Phase 5)                                                          |
+| `@hvf/input`      | Adapter thiết bị → Command                                                                                                  | Main                 | Bàn phím và chuột chạy thật (Phase 0); gamepad M1, cảm ứng M5                           |
+| `@hvf/render`     | three.js WebGPURenderer, nội suy snapshot                                                                                   | Main                 | Gray box, tay vẽ từ capsule của sim, ruồi và người bằng khối tạm                        |
+| `@hvf/audio`      | Web Audio HRTF, bus âm lượng                                                                                                | Main                 | Engine mở khoá khi người chơi bấm (M4)                                                  |
+| `@hvf/cinematic`  | Camera director dựng Kill Cam, Near Miss, Epic Fail, Rage                                                                   | Main                 | Luật giới hạn tần suất GDD 2.6 (M4)                                                     |
+| `apps/web`        | App Vite, khởi động renderer và worker                                                                                      | Trình duyệt          | Chạy được, smoke test Playwright                                                        |
+| `tools/*`         | stack guard, bundle budget, asset pipeline                                                                                  | Node                 | Chạy thật, có test                                                                      |
 
 "System rỗng" nghĩa là system đã đăng ký đúng phase và đúng tần số nhưng chưa thay đổi state. Không có tính năng gameplay giả.
 
@@ -102,7 +102,8 @@ sequenceDiagram
 
 - Giao tiếp bằng `postMessage` với buffer transferable. Không cần `SharedArrayBuffer`, nên không cần header COOP/COEP và nhúng được vào iframe của itch.io (TDD 1.2).
 - Kiểu message nằm ở `packages/sim/src/protocol.ts`.
-- Layout snapshot: header `[tick, agentCount]`, mỗi agent `[id, role, px, py, pz, qx, qy, qz, qw]`. Pose tay và ruồi thêm vào khi có (M1, M2).
+- Layout snapshot: header `[tick, agentCount]`, mỗi agent `[id, role, px, py, pz, qx, qy, qz, qw]`. Kèm theo là buffer pose (`Simulation.writePose`): 19 capsule mỗi bàn tay và trạng thái ruồi.
+- Va chạm với map: `@hvf/maps` đổi map thành danh sách hộp tĩnh (`StaticBox` trong core), nên flight, hands và hit va chạm với phòng mà không phụ thuộc schema map.
 - Có thể chạy sim ngay trên main thread cho máy yếu (TDD 3.2): `Simulation` không phụ thuộc worker.
 
 ## 4. Thứ tự trong một tick
