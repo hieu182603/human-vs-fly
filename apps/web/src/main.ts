@@ -646,10 +646,21 @@ async function boot(): Promise<void> {
     }
     if (inGame && role === 'human') lines.push(`tầm nhắm ${aimRange.toFixed(2)} m`);
     status.textContent = lines.join('\n');
+    // Ready once the first world frame is drawn and every shader in the scene is compiled, so a
+    // slow machine compiles before the menu takes clicks instead of freezing the countdown.
+    if (!readyStarted && next && agentsNow.length > 0) {
+      readyStarted = true;
+      view.renderer
+        .compileAsync(view.scene, view.camera)
+        .catch((err: unknown) => console.warn('shader precompile failed', err))
+        .finally(() => {
+          document.body.dataset['ready'] = 'true';
+        });
+    }
     requestAnimationFrame(frame);
   };
+  let readyStarted = false;
   requestAnimationFrame(frame);
-  document.body.dataset['ready'] = 'true';
 }
 
 boot().catch((err: unknown) => {
