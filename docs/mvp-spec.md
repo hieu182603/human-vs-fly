@@ -1,6 +1,6 @@
 # Spec MVP: Human vs Fly Simulator, bản hoàn chỉnh với phòng ngủ
 
-Bản 0.2, ngày 20/12/2026 (D-01 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
+Bản 0.3, ngày 20/12/2026 (D-01, D-02 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
 
 MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, tiếng Việt và tiếng Anh, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (đã chốt ngày 20/12/2026, D-01).
 
@@ -156,7 +156,7 @@ Chơi lại từ Kết quả vào thẳng Trận với cùng thiết lập. Lầ
 
 ## 5. Luật trận
 
-Người thắng khi giết được ruồi; ruồi thắng khi hết giờ hoặc khi người bỏ cuộc vì giận quá lâu. Độ khó chỉ đổi tốc độ và độ chính xác của AI, không bao giờ cho AI thêm thông tin.
+Người thắng khi giết được ruồi; ruồi thắng khi hết giờ hoặc khi người không hạ được ruồi trong 45 giây cuồng nộ. Độ khó chỉ đổi tốc độ và độ chính xác của AI, không bao giờ cho AI thêm thông tin.
 
 ### MVP-MATCH-01 Độ dài và đồng hồ (P0)
 
@@ -165,14 +165,14 @@ Người thắng khi giết được ruồi; ruồi thắng khi hết giờ ho�
 
 ### MVP-MATCH-02 Điều kiện thắng thua (P0)
 
-| Kết thúc      | Điều kiện                                                                                     | Ai thắng |
-| ------------- | --------------------------------------------------------------------------------------------- | -------- |
-| Hạ gục        | Sự kiện HitConfirmed: đập kẹp, vỗ, hoặc bóp chết sau khi chộp                                 | Người    |
-| Ném ruồi đi   | Chộp rồi ném: ruồi choáng 4 giây, trận tiếp tục                                               | Chưa ai  |
-| Hết giờ       | Đồng hồ về 0, ruồi còn sống                                                                   | Ruồi     |
-| Người bỏ cuộc | Annoyance ở mức Cuồng nộ (từ 80) cộng dồn 45 giây (đề xuất); người tắt đèn, kéo chăn trùm đầu | Ruồi     |
+| Kết thúc      | Điều kiện                                                                                      | Ai thắng |
+| ------------- | ---------------------------------------------------------------------------------------------- | -------- |
+| Hạ gục        | Sự kiện HitConfirmed: đập kẹp, vỗ, hoặc bóp chết sau khi chộp                                  | Người    |
+| Ném ruồi đi   | Chộp rồi ném: ruồi choáng 4 giây, trận tiếp tục                                                | Chưa ai  |
+| Hết giờ       | Đồng hồ về 0, ruồi còn sống                                                                    | Ruồi     |
+| Người bỏ cuộc | Hết 45 giây của cơn cuồng nộ (MVP-MATCH-05) mà ruồi còn sống; người tắt đèn, kéo chăn trùm đầu | Ruồi     |
 
-- Luật bỏ cuộc áp dụng cho nhân vật người dù AI hay người chơi điều khiển (đề xuất D-02). Với người chơi, HUD báo trước khi còn 15 giây, và người chơi hạ giận được bằng cách không đập trong 3 giây (MVP-AIH-05).
+- Luật bỏ cuộc áp dụng cho nhân vật người dù AI hay người chơi điều khiển (đã chốt D-02 ngày 20/12/2026).
 - Chấp nhận: mỗi kiểu kết thúc có test kịch bản Vitest; không có kết thúc nào khác.
 
 ### MVP-MATCH-03 Điểm (P0)
@@ -196,6 +196,15 @@ Công thức đề xuất, chỉnh ở M7:
 
 - Số là đề xuất. Sàn cứng: phản xạ AI người trung vị không dưới 250 ms ở Thường (Gate 1) và không dưới 180 ms ở Khó.
 - Chấp nhận: 200 trận bot mỗi độ khó; ở Thường tỉ lệ thắng mỗi bên 40% đến 60%; bot đại diện người chơi thắng ở Dễ nhiều hơn Thường, ở Khó ít hơn.
+
+### MVP-MATCH-05 Cơn cuồng nộ 45 giây (P0)
+
+- Lần đầu nhân vật người lên mức Cuồng nộ (Annoyance từ 80) trong trận, Rage cinematic chạy, xong thì cơn cuồng nộ bắt đầu: một đồng hồ riêng 45 giây chạy liên tục, kể cả khi Annoyance tụt dưới 80; chỉ dừng khi tạm dừng và trong cinematic. Mỗi trận chỉ có một cơn cuồng nộ.
+- Tăng sức trong 45 giây (số đề xuất): tốc độ đỉnh khi đập tăng 25% (tối đa 15 m/s), thời gian lấy đà tối đa giảm từ 0,6 xuống 0,3 giây, tay di chuyển nhanh hơn 20%, đi nhanh hơn 20%.
+- Cái giá: ngón xoè rộng hơn 30%, nhiễu nhắm x1,5, ngưỡng Hand Pain hạ từ 6 xuống 5 m/s. Luật trúng và hụt giữ nguyên, không tự trúng.
+- Hạ được ruồi trong 45 giây: người thắng. Hết 45 giây mà ruồi còn sống: người kiệt sức và bỏ cuộc, ruồi thắng. Hết giờ trận trước đó: ruồi thắng như thường.
+- Áp dụng như nhau cho người chơi và AI. HUD cả hai vai hiện đồng hồ đếm ngược; vai người thêm viền màn hình đỏ.
+- Chấp nhận: Vitest kịch bản: cơn cuồng nộ bắt đầu ngay sau Rage cinematic lần đầu Annoyance chạm 80, kết thúc đúng 5.400 tick sau (45 x 120) không tính tick tạm dừng và cinematic, không bắt đầu lần hai; hệ số tăng sức và cái giá đúng số trong data; harness MVP-HIT chạy lại trong trạng thái tăng sức vẫn đạt mọi ngưỡng; 200 trận bot ở Thường: người hạ được ruồi trong cơn cuồng nộ ở 25% đến 50% số cơn (đề xuất).
 
 ## 6. Tay, ruồi và phán định
 
@@ -468,7 +477,7 @@ Mọi cinematic dựng lại từ replay buffer của trận thật, chỉ kích
 
 #### MVP-CINE-04 Rage (P0)
 
-- Khi nhân vật người vào mức Cuồng nộ lần đầu trong trận: cận mặt đổi biểu cảm, đứng dậy, bắt đầu truy đuổi.
+- Khi nhân vật người vào mức Cuồng nộ lần đầu trong trận: cận mặt đổi biểu cảm, đứng dậy, bắt đầu truy đuổi; cinematic xong thì cơn cuồng nộ 45 giây bắt đầu (MVP-MATCH-05).
 - Chấp nhận: bật đúng 1 lần mỗi trận khi điều kiện đạt, không bật khi không đạt.
 
 #### MVP-CINE-05 Giới hạn và cài đặt (P0)
@@ -506,7 +515,7 @@ UI và HUD viết bằng React 19 trên lớp DOM (đã có trong stack khoá); 
 
 #### MVP-UI-01 HUD vai người (P0)
 
-- Đồng hồ trận, thanh giận 5 mức, biểu tượng Hand Pain trên tay bị đau, cảnh báo sắp bỏ cuộc, tâm ngắm nhỏ.
+- Đồng hồ trận, thanh giận 5 mức, biểu tượng Hand Pain trên tay bị đau, đồng hồ 45 giây của cơn cuồng nộ (MVP-MATCH-05), tâm ngắm nhỏ.
 - Chấp nhận: mọi chỉ số HUD đọc từ snapshot của sim (review và Vitest).
 
 #### MVP-UI-02 HUD vai ruồi (P0)
@@ -705,7 +714,7 @@ Playwright chỉ chạy Chromium trên CI; Firefox và Safari kiểm bằng chec
 - [ ] Chơi một trận đủ 5 phút mỗi vai ở độ khó Thường.
 - [ ] Người: đập trúng ruồi đậu trên tủ, đập trên chăn chỉ làm choáng, vỗ hai tay, chộp rồi bóp, chộp rồi ném, xua tay, tự tát, Hand Pain, làm đổ cốc, bật đèn ngủ và đèn trần.
 - [ ] Ruồi: bay, đậu trần và rèm, bò, ăn ở cốc, vo ve gần tai, đậu lên mặt người, nấp gầm giường, thoát qua khe ngón ít nhất một lần.
-- [ ] AI người đi qua Ngủ, Mơ màng, Bật đèn, Ngồi dậy, Đứng dậy; thấy Rage cinematic.
+- [ ] AI người đi qua Ngủ, Mơ màng, Bật đèn, Ngồi dậy, Đứng dậy; thấy Rage cinematic và đồng hồ 45 giây; người thua đúng lúc hết 45 giây nếu ruồi còn sống.
 - [ ] Thấy và bỏ qua được Kill Cam, Near Miss, Epic Fail, Rage.
 - [ ] Tạm dừng, đổi tab, quay lại; đổi cài đặt trong lúc tạm dừng.
 - [ ] Đổi ngôn ngữ, cỡ chữ, giảm chuyển động; tải lại trang thấy cài đặt còn.
@@ -728,21 +737,21 @@ M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài �
 | M3       | 14–18 | MVP-AIH-01 đến 06, MVP-AIF-01 đến 05, MVP-MAP-01, MVP-MAP-04, MVP-MAP-05                                                                       |
 | M4       | 19–25 | MVP-TECH-02, MVP-CINE-01, MVP-CINE-02, MVP-MAP-02, MVP-MAP-03, MVP-MAP-07, MVP-AUD-01 đến 04                                                   |
 | M5       | 26–29 | MVP-CTRL-03, MVP-PERF-02, preset Mobile                                                                                                        |
-| M6 (mới) | 30–35 | MVP-FLOW-01 đến 08, MVP-MATCH-01 đến 04, MVP-CINE-03 đến 05, MVP-UI-01 đến 04, MVP-SAVE-01, MVP-DATA-01, MVP-L10N-01, MVP-A11Y-01, MVP-A11Y-02 |
+| M6 (mới) | 30–35 | MVP-FLOW-01 đến 08, MVP-MATCH-01 đến 05, MVP-CINE-03 đến 05, MVP-UI-01 đến 04, MVP-SAVE-01, MVP-DATA-01, MVP-L10N-01, MVP-A11Y-01, MVP-A11Y-02 |
 | M7       | 36–38 | Cân bằng MVP-MATCH-04, MVP-PERF-01, MVP-PERF-03, MVP-TECH-03, MVP-REL-01, playtest. Kết thúc bằng Gate 1                                       |
 
 ## 13. Quyết định còn mở
 
-D-01 đã chốt ngày 20/12/2026; còn 6 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
+D-01 và D-02 đã chốt ngày 20/12/2026; còn 5 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
 
-| Mã   | Câu hỏi                                                                                                     | Đề xuất                                                    |
-| ---- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| D-01 | MVP là bản hoàn chỉnh (menu, cài đặt, 3 độ khó, điểm, lưu, 4 cinematic, 2 ngôn ngữ), MVP từ 32 lên 38 tuần? | Đã chốt 20/12/2026: đồng ý 38 tuần, bản 1.0 khoảng tuần 71 |
-| D-02 | Người chơi vai người có thua khi ở mức Cuồng nộ cộng dồn 45 giây không?                                     | Có, kèm cảnh báo 15 giây và cách hạ giận                   |
-| D-03 | Ngôn ngữ của MVP                                                                                            | Tiếng Việt và tiếng Anh                                    |
-| D-04 | Độ dài trận                                                                                                 | Mặc định 5 phút, chọn được 3 và 8 phút                     |
-| D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | itch.io trước, web riêng thêm sau                          |
-| D-06 | Nhạc nền                                                                                                    | Không có ở MVP, chỉ âm nền ban đêm                         |
-| D-07 | Analytics và báo lỗi                                                                                        | Không gửi gì về server; playtest dùng nhật ký xuất tay     |
+| Mã   | Câu hỏi                                                                                                     | Đề xuất                                                                                             |
+| ---- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| D-01 | MVP là bản hoàn chỉnh (menu, cài đặt, 3 độ khó, điểm, lưu, 4 cinematic, 2 ngôn ngữ), MVP từ 32 lên 38 tuần? | Đã chốt 20/12/2026: đồng ý 38 tuần, bản 1.0 khoảng tuần 71                                          |
+| D-02 | Người chơi vai người có thua sau 45 giây ở mức Cuồng nộ không?                                              | Đã chốt 20/12/2026: lên Cuồng nộ thì có 45 giây tăng sức, không hạ được ruồi là thua (MVP-MATCH-05) |
+| D-03 | Ngôn ngữ của MVP                                                                                            | Tiếng Việt và tiếng Anh                                                                             |
+| D-04 | Độ dài trận                                                                                                 | Mặc định 5 phút, chọn được 3 và 8 phút                                                              |
+| D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | itch.io trước, web riêng thêm sau                                                                   |
+| D-06 | Nhạc nền                                                                                                    | Không có ở MVP, chỉ âm nền ban đêm                                                                  |
+| D-07 | Analytics và báo lỗi                                                                                        | Không gửi gì về server; playtest dùng nhật ký xuất tay                                              |
 
 Nhật ký thay đổi con số (điền khi chỉnh ở Gate 0 và M7): chưa có.
