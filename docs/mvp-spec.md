@@ -1,6 +1,6 @@
 # Spec MVP: Human vs Fly Simulator, bản hoàn chỉnh với phòng ngủ
 
-Bản 0.6, ngày 20/12/2026 (D-01 đến D-05 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
+Bản 0.7, ngày 20/12/2026 (D-01 đến D-06 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
 
 MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, giao diện tiếng Việt, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (đã chốt ngày 20/12/2026, D-01).
 
@@ -28,25 +28,25 @@ MVP có mọi thứ của một sản phẩm trọn vẹn với một bản đ�
 
 ### 2.1 Có trong MVP (In)
 
-| Nhóm       | Nội dung                                                                                        |
-| ---------- | ----------------------------------------------------------------------------------------------- |
-| Bản đồ     | Phòng ngủ ban đêm, 3 trạng thái đèn, bề mặt mềm và cứng, chỗ nấp, mồi, 3 đồ vỡ                  |
-| Vai        | Người tay không và ruồi nhà, cả hai chơi được và cả hai có AI                                   |
-| Tay        | Đập một tay, vỗ hai tay, chộp (bóp hoặc ném), xua tay, Hand Pain, tự tát, làm đổ đồ             |
-| Ruồi       | Bay 6DOF có quán tính, tăng tốc bùng nổ, thể lực, đậu và bò trên tường, trần, cất cánh, vo ve   |
-| Phán định  | Swept test, khe ngón, luồng khí, bề mặt mềm và cứng, không tự trúng                             |
-| AI người   | Nhận thức không gian lận kể cả bóng tối, chuỗi ngủ tới đuổi, 5 mức cảm xúc, trí nhớ, bỏ cuộc    |
-| AI ruồi    | Kiếm ăn, khiêu khích, né theo looming, nấp, đổi chiến thuật                                     |
-| Cinematic  | Kill Cam, Near Miss, Epic Fail, Rage; dựng từ replay thật, bỏ qua được                          |
-| Luồng game | Khởi động, menu, chọn vai, độ khó, độ dài trận, hướng dẫn, trận, tạm dừng, kết quả, chơi lại    |
-| Độ khó     | 3 mức: Dễ, Thường, Khó                                                                          |
-| Điểm       | Điểm theo vai, điểm cao nhất theo vai và độ khó                                                 |
-| Cài đặt    | Điều khiển, đổi phím bàn phím, âm thanh, đồ hoạ, ngôn ngữ, trợ năng                             |
-| Lưu        | Cài đặt, điểm cao, thống kê, đã xem hướng dẫn; IndexedDB trên máy                               |
-| Thiết bị   | Bàn phím và chuột, gamepad, cảm ứng; desktop, laptop, điện thoại màn hình ngang                 |
-| Âm thanh   | Vo ve 3D HRTF, tiếng đập theo vật liệu, tiếng người không lời, âm nền ban đêm                   |
-| Ngôn ngữ   | Chỉ tiếng Việt (đã chốt D-03); chữ nằm trong bảng chuỗi để thêm tiếng Anh sau mà không sửa code |
-| Phát hành  | Build tĩnh chạy được trên web riêng và trong khung nhúng của itch.io                            |
+| Nhóm       | Nội dung                                                                                                               |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Bản đồ     | Phòng ngủ ban đêm, 3 trạng thái đèn, bề mặt mềm và cứng, chỗ nấp, mồi, 3 đồ vỡ                                         |
+| Vai        | Người tay không và ruồi nhà, cả hai chơi được và cả hai có AI                                                          |
+| Tay        | Đập một tay, vỗ hai tay, chộp (bóp hoặc ném), xua tay, Hand Pain, tự tát, làm đổ đồ                                    |
+| Ruồi       | Bay 6DOF có quán tính, tăng tốc bùng nổ, thể lực, đậu và bò trên tường, trần, cất cánh, vo ve                          |
+| Phán định  | Swept test, khe ngón, luồng khí, bề mặt mềm và cứng, không tự trúng                                                    |
+| AI người   | Nhận thức không gian lận kể cả bóng tối, chuỗi ngủ tới đuổi, 5 mức cảm xúc, trí nhớ, bỏ cuộc                           |
+| AI ruồi    | Kiếm ăn, khiêu khích, né theo looming, nấp, đổi chiến thuật                                                            |
+| Cinematic  | Kill Cam, Near Miss, Epic Fail, Rage; dựng từ replay thật, bỏ qua được                                                 |
+| Luồng game | Khởi động, menu, chọn vai, độ khó, độ dài trận, hướng dẫn, trận, tạm dừng, kết quả, chơi lại                           |
+| Độ khó     | 3 mức: Dễ, Thường, Khó                                                                                                 |
+| Điểm       | Điểm theo vai, điểm cao nhất theo vai và độ khó                                                                        |
+| Cài đặt    | Điều khiển, đổi phím bàn phím, âm thanh, đồ hoạ, ngôn ngữ, trợ năng                                                    |
+| Lưu        | Cài đặt, điểm cao, thống kê, đã xem hướng dẫn; IndexedDB trên máy                                                      |
+| Thiết bị   | Bàn phím và chuột, gamepad, cảm ứng; desktop, laptop, điện thoại màn hình ngang                                        |
+| Âm thanh   | Vo ve 3D HRTF, tiếng đập theo vật liệu, tiếng người không lời, âm nền ban đêm, nhạc nền không lời ở menu và trong trận |
+| Ngôn ngữ   | Chỉ tiếng Việt (đã chốt D-03); chữ nằm trong bảng chuỗi để thêm tiếng Anh sau mà không sửa code                        |
+| Phát hành  | Build tĩnh chạy được trên web riêng và trong khung nhúng của itch.io                                                   |
 
 ### 2.2 Không có trong MVP (Out)
 
@@ -59,7 +59,7 @@ MVP có mọi thứ của một sản phẩm trọn vẹn với một bản đ�
 | Tài khoản, lưu trên cloud                             | Không có server ở MVP                                 |
 | Thu tiền, quảng cáo                                   | Chốt ở Phase 3 (GDD 2.10)                             |
 | Analytics, telemetry gửi về server                    | Không có dịch vụ nào trong stack khoá (đề xuất, D-07) |
-| Nhạc nền có giai điệu                                 | Chỉ âm nền ban đêm ở MVP (đề xuất, D-06)              |
+| Nhạc có lời hát                                       | Dễ át tiếng vo ve; MVP chỉ dùng nhạc không lời (D-06) |
 | Preset Low cho Chromebook 4 GB                        | Beta (Gate 4)                                         |
 | Màn hình dọc trên điện thoại                          | Chỉ hỗ trợ màn hình ngang                             |
 | Đổi nút gamepad, đổi cử chỉ cảm ứng                   | Chỉ bàn phím được đổi phím ở MVP                      |
@@ -504,8 +504,17 @@ Mọi cinematic dựng lại từ replay buffer của trận thật, chỉ kích
 
 #### MVP-AUD-04 Âm nền và trộn âm (P0)
 
-- Âm nền đêm (đồng hồ, xe xa, quạt). Bus: Tổng, Hiệu ứng, Âm nền, Giao diện, chỉnh trong cài đặt.
+- Âm nền đêm (đồng hồ, xe xa, quạt). Bus: Tổng, Nhạc, Hiệu ứng, Âm nền, Giao diện, chỉnh trong cài đặt.
 - Chấp nhận: âm thanh chỉ chạy sau tương tác đầu tiên; tắt dần khi tạm dừng.
+
+#### MVP-AUD-05 Nhạc nền (P0, đã chốt D-06)
+
+- Nhạc không lời, miễn phí, license cho phép dùng thương mại, ghi vào assets/LICENSES.md như mọi asset khác.
+- Một bản cho menu. Trong trận nhạc đổi theo tình huống: êm khi người ngủ hoặc bình thường, căng hơn từ mức Tức giận, bản riêng cho 45 giây cuồng nộ (MVP-MATCH-05); chuyển bản bằng crossfade 2 giây.
+- Nhạc tự nhỏ đi khi ruồi gần: ruồi trong 50 cm quanh đầu người thì nhạc giảm dần tới 12 dB (số đề xuất), để tiếng vo ve luôn nghe rõ. Áp dụng cho cả hai vai.
+- Nhạc tải sau khi vào menu, không tính vào 20 MB tải ban đầu; mỗi bản nén dưới 2 MB (đề xuất). Phát bằng Web Audio đã có trong stack, không thêm thư viện.
+- Bus Nhạc riêng, chỉnh và tắt được trong cài đặt.
+- Chấp nhận: Vitest kiểm mức giảm âm lượng theo khoảng cách ruồi và chọn đúng bản khi đổi mức cảm xúc, khi cơn cuồng nộ bắt đầu và kết thúc; bundle check vẫn dưới 20 MB; checklist nghe: ở âm lượng mặc định người thử vẫn nghe ra hướng tiếng vo ve khi nhạc đang chạy; 100% bài nhạc có dòng license.
 
 ## 9. UI, điều khiển và trợ năng
 
@@ -534,7 +543,7 @@ UI và HUD viết bằng React 19 trên lớp DOM (đã có trong stack khoá); 
 | ---------- | -------------------------------------------------------------------------------------------------------------- |
 | Điều khiển | Độ nhạy chuột và stick, đảo trục Y, đổi phím bàn phím, hỗ trợ bay, hỗ trợ nhắm cảm ứng, giữ hay bật tắt cho đà |
 | Camera     | Góc nhìn mặc định từng vai, FOV 60–100, rung camera bật tắt                                                    |
-| Âm thanh   | Tổng, Hiệu ứng, Âm nền, Giao diện                                                                              |
+| Âm thanh   | Tổng, Nhạc, Hiệu ứng, Âm nền, Giao diện                                                                        |
 | Đồ hoạ     | Preset Thấp, Vừa, Cao, Mobile; backend Tự động, WebGPU, WebGL 2; dynamic resolution; giới hạn fps              |
 | Ngôn ngữ   | Chỉ tiếng Việt ở MVP; mục chọn ngôn ngữ chỉ hiện khi có ngôn ngữ thứ hai                                       |
 | Trợ năng   | Mục 9.3                                                                                                        |
@@ -727,22 +736,22 @@ Playwright chỉ chạy Chromium trên CI; Firefox và Safari kiểm bằng chec
 
 Chủ dự án đã chốt D-01 ngày 20/12/2026: MVP mất khoảng 38 tuần. Phase 0 và M1 đến M5 giữ nguyên, thêm M6 (tuần 30–35) cho lớp sản phẩm hoàn chỉnh, M7 là M6 cũ dời sang tuần 36–38.
 
-M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài đặt 2 tuần; độ khó và điểm 1 tuần; lưu và bảng chuỗi tiếng Việt 0,5 tuần (nửa tuần bớt được nhờ chỉ làm tiếng Việt giữ làm dự phòng); hướng dẫn và trợ năng 0,5 tuần. Phần lớn việc này vốn nằm ở Alpha và Phase 4, nên Alpha ngắn lại khoảng 5 tuần và bản 1.0 khoảng tuần 71 (trước là 70). Các phase sau: Alpha tuần 39–49, Beta và demo tuần 50–61, phát hành 1.0 tuần 62–71, multiplayer tuần 72–87; tài liệu kế hoạch mục 4 đã cập nhật.
+M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài đặt 2 tuần; độ khó và điểm 1 tuần; lưu và bảng chuỗi tiếng Việt 0,5 tuần (nửa tuần bớt được nhờ chỉ làm tiếng Việt dùng cho nhạc nền); hướng dẫn và trợ năng 0,5 tuần; nhạc nền 1 tuần. M6 vì vậy thành khoảng 6,5 tuần và MVP khoảng 38,5 tuần; lộ trình vẫn ghi mốc tuần 38 và sẽ làm tròn lại khi ước lượng lại sau Phase 0. Phần lớn việc này vốn nằm ở Alpha và Phase 4, nên Alpha ngắn lại khoảng 5 tuần và bản 1.0 khoảng tuần 71 (trước là 70). Các phase sau: Alpha tuần 39–49, Beta và demo tuần 50–61, phát hành 1.0 tuần 62–71, multiplayer tuần 72–87; tài liệu kế hoạch mục 4 đã cập nhật.
 
-| Mốc      | Tuần  | Spec ID                                                                                                                                        |
-| -------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0  | 1–5   | Prototype MVP-FLY-01, MVP-HIT-01, MVP-HIT-05; khung MVP-TECH-01; pipeline MVP-MAP-07. Kết thúc bằng Gate 0                                     |
-| M1       | 6–9   | MVP-FLY-01 đến 06, MVP-CTRL-01, MVP-CTRL-02, MVP-FLOW-04, camera thứ nhất và thứ ba                                                            |
-| M2       | 10–13 | MVP-HAND-01 đến 09, MVP-HIT-01 đến 07, MVP-MAP-06                                                                                              |
-| M3       | 14–18 | MVP-AIH-01 đến 06, MVP-AIF-01 đến 05, MVP-MAP-01, MVP-MAP-04, MVP-MAP-05                                                                       |
-| M4       | 19–25 | MVP-TECH-02, MVP-CINE-01, MVP-CINE-02, MVP-MAP-02, MVP-MAP-03, MVP-MAP-07, MVP-AUD-01 đến 04                                                   |
-| M5       | 26–29 | MVP-CTRL-03, MVP-PERF-02, preset Mobile                                                                                                        |
-| M6 (mới) | 30–35 | MVP-FLOW-01 đến 08, MVP-MATCH-01 đến 05, MVP-CINE-03 đến 05, MVP-UI-01 đến 04, MVP-SAVE-01, MVP-DATA-01, MVP-L10N-01, MVP-A11Y-01, MVP-A11Y-02 |
-| M7       | 36–38 | Cân bằng MVP-MATCH-04, MVP-PERF-01, MVP-PERF-03, MVP-TECH-03, MVP-REL-01, playtest. Kết thúc bằng Gate 1                                       |
+| Mốc      | Tuần  | Spec ID                                                                                                                                                    |
+| -------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0  | 1–5   | Prototype MVP-FLY-01, MVP-HIT-01, MVP-HIT-05; khung MVP-TECH-01; pipeline MVP-MAP-07. Kết thúc bằng Gate 0                                                 |
+| M1       | 6–9   | MVP-FLY-01 đến 06, MVP-CTRL-01, MVP-CTRL-02, MVP-FLOW-04, camera thứ nhất và thứ ba                                                                        |
+| M2       | 10–13 | MVP-HAND-01 đến 09, MVP-HIT-01 đến 07, MVP-MAP-06                                                                                                          |
+| M3       | 14–18 | MVP-AIH-01 đến 06, MVP-AIF-01 đến 05, MVP-MAP-01, MVP-MAP-04, MVP-MAP-05                                                                                   |
+| M4       | 19–25 | MVP-TECH-02, MVP-CINE-01, MVP-CINE-02, MVP-MAP-02, MVP-MAP-03, MVP-MAP-07, MVP-AUD-01 đến 04                                                               |
+| M5       | 26–29 | MVP-CTRL-03, MVP-PERF-02, preset Mobile                                                                                                                    |
+| M6 (mới) | 30–35 | MVP-FLOW-01 đến 08, MVP-MATCH-01 đến 05, MVP-CINE-03 đến 05, MVP-UI-01 đến 04, MVP-SAVE-01, MVP-DATA-01, MVP-L10N-01, MVP-A11Y-01, MVP-A11Y-02, MVP-AUD-05 |
+| M7       | 36–38 | Cân bằng MVP-MATCH-04, MVP-PERF-01, MVP-PERF-03, MVP-TECH-03, MVP-REL-01, playtest. Kết thúc bằng Gate 1                                                   |
 
 ## 13. Quyết định còn mở
 
-D-01 đến D-05 đã chốt ngày 20/12/2026; còn 2 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
+D-01 đến D-06 đã chốt ngày 20/12/2026; còn 1 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
 
 | Mã   | Câu hỏi                                                                                                     | Đề xuất                                                                                             |
 | ---- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -751,7 +760,7 @@ D-01 đến D-05 đã chốt ngày 20/12/2026; còn 2 lựa chọn chủ dự á
 | D-03 | Ngôn ngữ của MVP                                                                                            | Đã chốt 20/12/2026: chỉ tiếng Việt, chữ để sẵn trong bảng chuỗi                                     |
 | D-04 | Độ dài trận                                                                                                 | Đã chốt 20/12/2026: mặc định 5 phút, chọn được 3 và 8 phút                                          |
 | D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | Đã chốt 20/12/2026: cả web riêng và itch.io cùng lúc                                                |
-| D-06 | Nhạc nền                                                                                                    | Không có ở MVP, chỉ âm nền ban đêm                                                                  |
+| D-06 | Nhạc nền                                                                                                    | Đã chốt 20/12/2026: có nhạc cả trong trận, nhạc tự nhỏ khi ruồi gần (MVP-AUD-05)                    |
 | D-07 | Analytics và báo lỗi                                                                                        | Không gửi gì về server; playtest dùng nhật ký xuất tay                                              |
 
 Nhật ký thay đổi con số (điền khi chỉnh ở Gate 0 và M7): chưa có.
