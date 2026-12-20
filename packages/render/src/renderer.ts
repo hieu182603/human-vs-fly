@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { readPoseProp, poseCounts, type LightState } from '@hvf/core';
 import type { MapDefinition } from '@hvf/maps';
 import type { BackendPreference } from './interpolate.ts';
+import { LightRig } from './lighting.ts';
+import { surfaceLook } from './surfaces.ts';
 
 export interface GameRenderer {
   readonly renderer: THREE.WebGPURenderer;
@@ -38,14 +40,7 @@ export async function createGameRenderer(
   const camera = new THREE.PerspectiveCamera(70, 1, 0.002, 50);
   camera.position.set(0, 1.6, 1.4);
   camera.lookAt(0, 0.8, 0);
-  const sky = new THREE.HemisphereLight(0xffffff, 0x404050, 1.2);
-  scene.add(sky);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-  sun.position.set(2, 3, 1);
-  scene.add(sun);
-  // Placeholder for the nightlight; baked lighting for the three states arrives in M4.
-  const lamp = new THREE.PointLight(0xffb469, 0, 4, 1.6);
-  scene.add(lamp);
+  const rig = new LightRig(scene);
 
   return {
     renderer,
@@ -59,13 +54,7 @@ export async function createGameRenderer(
       camera.updateProjectionMatrix();
     },
     setLights(state) {
-      const l = LIGHT_LEVELS[state];
-      sky.intensity = l.sky;
-      sun.intensity = l.sun;
-      sun.color.setHex(l.sunColor);
-      lamp.intensity = l.lamp;
-      lamp.position.set(NIGHTLIGHT_AT[0], NIGHTLIGHT_AT[1], NIGHTLIGHT_AT[2]);
-      scene.background = new THREE.Color(l.background);
+      rig.apply(state);
     },
     render() {
       renderer.render(scene, camera);
@@ -75,22 +64,6 @@ export async function createGameRenderer(
     },
   };
 }
-
-/** Where the placeholder nightlight glows (bedroom lamp shade). */
-export const NIGHTLIGHT_AT: readonly [number, number, number] = [1.25, 0.94, -1.88];
-
-/** Light levels of the three room states; values to be replaced by baked lighting in M4. */
-export const LIGHT_LEVELS: Readonly<
-  Record<
-    LightState,
-    { sky: number; sun: number; sunColor: number; lamp: number; background: number }
-  >
-> = {
-  // Only the street light through the curtain.
-  off: { sky: 0.35, sun: 0.35, sunColor: 0x8fa6d8, lamp: 0, background: 0x07080b },
-  nightlight: { sky: 0.45, sun: 0.3, sunColor: 0x8fa6d8, lamp: 2.2, background: 0x0d0c0b },
-  ceiling: { sky: 1.2, sun: 1.5, sunColor: 0xffffff, lamp: 0, background: 0x15171c },
-};
 
 /**
  * Props that move (MVP-MAP-06): the debug boxes of each prop's surfaces, grouped so the group
@@ -169,11 +142,16 @@ export function createPropViews(
 export function addMapDebugBoxes(scene: THREE.Scene, map: MapDefinition): THREE.Group {
   const group = new THREE.Group();
   group.name = `debug:${map.id}`;
-  // Gray box: hard surfaces gray, soft ones (blanket, pillow, curtain) blue-gray.
-  const hard = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.9 });
-  const soft = new THREE.MeshStandardMaterial({ color: 0x7486a8, roughness: 1 });
+  // Gray box: hard surfaces smooth, soft ones (blanket, pillow, curtain) rough cloth (MVP-MAP-03).
+  const materials = new Map<string, THREE.MeshStandardMaterial>();
   for (const s of map.surfaces) {
-    const material = s.hardness === 'soft' ? soft : hard;
+    const look = surfaceLook(s);
+    const key = `${look.color}:${look.roughness}`;
+    let material = materials.get(key);
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({ color: look.color, roughness: look.roughness });
+      materials.set(key, material);
+    }
     const size = s.box.max.map((v, i) => v - (s.box.min[i] as number));
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), material);
     mesh.position.set(

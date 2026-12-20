@@ -459,6 +459,9 @@ export function createHitSystem(
     }
     if (h.phase !== 'strike') {
       tr.done = true;
+      // A strike (not a clap) that ended without touching the fly is a miss (MVP-MATCH-03).
+      if (!tr.touched && !h.clapping)
+        world.events.push({ type: 'StrikeMissed', tick, human: h.human, hand: h.side });
       if (
         !tr.touched &&
         tr.minClear < params.nearMissDistance &&

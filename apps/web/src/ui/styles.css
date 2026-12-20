@@ -1,0 +1,315 @@
+/* M6 screens and HUD. Colours come from ui/theme.ts (contrast tested); sizes are in rem so the
+   text size setting (100, 125, 150 percent) scales everything. */
+#screens {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 11, 14, 0.72);
+  backdrop-filter: blur(10px);
+  color: var(--text);
+  overflow-y: auto;
+  font-size: 1rem;
+}
+.screen {
+  box-sizing: border-box;
+  width: min(36rem, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  background: var(--panel);
+  border-radius: 1rem;
+  text-align: center;
+}
+.screen h1 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+.screen h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.screen h3,
+.screen h4 {
+  margin: 0.5rem 0 0;
+  font-size: 1.05rem;
+}
+.screen p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.screen button,
+.screen select,
+.screen input[type='range'] {
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+.screen button {
+  min-width: 2.75rem;
+  padding: 0 1rem;
+  border: 2px solid transparent;
+  border-radius: 0.75rem;
+  background: var(--raised);
+  color: var(--text);
+  cursor: pointer;
+}
+.screen button.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.screen button:hover,
+.screen button:focus-visible,
+.screen select:focus-visible,
+.screen input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.screen button.primary:hover {
+  background: var(--accent);
+}
+.screen button:hover:not(.primary) {
+  background: var(--focus);
+}
+.screen .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+.screen .chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--focus);
+  font-weight: 700;
+}
+.screen .chip[aria-pressed='true']::before {
+  content: '\2713\00a0';
+}
+.screen .field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: left;
+}
+.screen .field-label,
+.screen label {
+  color: var(--text);
+}
+.screen fieldset.group {
+  border: 1px solid var(--focus);
+  border-radius: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.screen legend {
+  padding: 0 0.5rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+.screen .range {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.screen .warn {
+  color: var(--danger);
+}
+.screen table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.screen th,
+.screen td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--focus);
+  font-weight: 400;
+  vertical-align: top;
+}
+.screen td {
+  text-align: right;
+  color: var(--text);
+}
+.screen table.help td {
+  text-align: left;
+  color: var(--muted);
+}
+.screen tr.total th,
+.screen tr.total td {
+  font-weight: 700;
+  color: var(--accent);
+}
+.screen .stats,
+.screen .licenses {
+  margin: 0;
+  padding-left: 1.2rem;
+  text-align: left;
+  color: var(--muted);
+}
+
+/* HUD pieces */
+.hud-box {
+  position: fixed;
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.6rem;
+  background: var(--hud-back);
+  color: var(--text);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+#anger {
+  left: 0.75rem;
+  top: 2.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.hud-segments {
+  display: flex;
+  gap: 3px;
+}
+.hud-segments i {
+  width: 1.6rem;
+  height: 0.5rem;
+  background: var(--focus);
+  border: 1px solid var(--muted);
+}
+.hud-segments i.lit {
+  background: var(--accent);
+}
+#pain {
+  left: 0.75rem;
+  top: 6rem;
+  color: var(--danger);
+}
+#rage {
+  top: 3rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--danger);
+  font-weight: 700;
+}
+#danger {
+  top: 5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--danger);
+  font-weight: 700;
+}
+#score {
+  right: 0.75rem;
+  top: 0.6rem;
+}
+#meals {
+  right: 0.75rem;
+  top: 3rem;
+}
+#rage-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 6rem 1.5rem rgba(220, 40, 30, 0.55);
+}
+body[data-reduce-motion='true'] #rage-vignette {
+  box-shadow: inset 0 0 0 0.6rem rgba(220, 40, 30, 0.7);
+}
+#subtitle {
+  position: fixed;
+  left: 50%;
+  bottom: 6.5rem;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  padding: 0.3rem 0.8rem;
+  border-radius: 0.5rem;
+  background: var(--hud-back);
+  color: var(--text);
+  font-size: 1.05rem;
+  pointer-events: none;
+}
+#buzz-ring {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 12rem;
+  height: 12rem;
+  margin: -6rem 0 0 -6rem;
+  pointer-events: none;
+}
+#buzz-ring i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin: -0.35rem;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.35;
+}
+#buzz-ring i.lit {
+  background: var(--accent);
+  opacity: 1;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: -0.55rem;
+}
+#buzz-ring i:nth-child(n) {
+  --a: calc(var(--k) * 22.5deg);
+  transform: rotate(var(--a)) translateY(-5.5rem);
+}
+#loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: #0e0f12;
+  color: #f2f4f8;
+  z-index: 50;
+}
+#loading .bar {
+  width: min(20rem, 70vw);
+  height: 0.6rem;
+  border-radius: 0.3rem;
+  background: #262a33;
+  overflow: hidden;
+}
+#loading .bar > div {
+  width: 5%;
+  height: 100%;
+  background: #ffcf4a;
+  transition: width 0.2s;
+}
+body[data-reduce-motion='true'] * {
+  transition: none !important;
+  animation: none !important;
+}
+#rotate {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: #0e0f12;
+  color: #f2f4f8;
+  font-size: 1.25rem;
+  text-align: center;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate {
+    display: flex;
+  }
+}

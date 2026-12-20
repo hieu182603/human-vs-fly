@@ -75,3 +75,33 @@ export function checkLicenses(
   }
   return problems;
 }
+
+/**
+ * Per-file size limits for assets that ship to the player (the 20 MB first-load total is
+ * enforced by tools/bundle-budget). Bytes. Raw source files in assets/ are not shipped and are
+ * not checked here.
+ */
+export const SHIPPED_FILE_BUDGETS: readonly { readonly pattern: RegExp; readonly bytes: number }[] =
+  [
+    { pattern: /\.(mp3|ogg|opus|m4a|wav)$/i, bytes: 2 * 1024 * 1024 },
+    { pattern: /\.(glb|gltf)$/i, bytes: 8 * 1024 * 1024 },
+    { pattern: /\.(ktx2|webp|png|jpg|jpeg|avif|hdr|exr)$/i, bytes: 4 * 1024 * 1024 },
+  ];
+
+/** Files in the shipped folders (default apps/web/public) that go over their size limit. */
+export function checkShippedBudgets(
+  root: string,
+  folders: readonly string[] = ['apps/web/public'],
+): string[] {
+  const problems: string[] = [];
+  for (const file of listAssetFiles(root, folders)) {
+    const budget = SHIPPED_FILE_BUDGETS.find((b) => b.pattern.test(file));
+    if (!budget) continue;
+    const size = statSync(join(root, file)).size;
+    if (size > budget.bytes)
+      problems.push(
+        `${file}: ${(size / 1048576).toFixed(1)} MB is over the ${(budget.bytes / 1048576).toFixed(0)} MB limit for this file type`,
+      );
+  }
+  return problems;
+}

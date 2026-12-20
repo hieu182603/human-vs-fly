@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { startMatch } from './flow.ts';
 
 /** Phase 1 M2 in a real browser: the human's light switch and the props in the pose buffer. */
 async function open(page: Page): Promise<string[]> {
@@ -20,8 +21,7 @@ async function hold(page: Page, key: string, ms = 300): Promise<void> {
 
 test('MVP-HAND-09: sitting up in bed, E turns the nightlight on and off', async ({ page }) => {
   const errors = await open(page);
-  await page.getByRole('button', { name: '3 phút' }).click();
-  await page.getByRole('button', { name: 'Chơi vai người', exact: true }).click();
+  await startMatch(page, 'Người', 3);
   await expect(page.locator('body')).toHaveAttribute('data-match-phase', 'playing', {
     timeout: 15_000,
   });

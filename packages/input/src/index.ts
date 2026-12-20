@@ -16,3 +16,4 @@ export * from './commands.ts';
 export * from './gestures.ts';
 export * from './keyboard-mouse.ts';
 export * from './gamepad.ts';
+export * from './touch.ts';

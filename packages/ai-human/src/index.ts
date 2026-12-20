@@ -1,52 +1,74 @@
-import { AI_TICK_DIVISOR, type Command, type SimSystem } from '@hvf/core';
-import type { PerceptionSnapshot } from '@hvf/perception';
+import {
+  AI_TICK_DIVISOR,
+  encodeCommand,
+  type AgentId,
+  type SimSystem,
+  type StateHasher,
+} from '@hvf/core';
+import type { MapKnowledge, PerceptionSnapshot } from '@hvf/perception';
+import { createHumanBrain, type HumanAiParams, type HumanBrain } from './brain.ts';
+import type { EmotionSystem } from './emotion.ts';
 
-/**
- * Human AI (TDD 3.7, GDD 2.4). Reads only PerceptionSnapshot, writes only Command.
- * The Emotion Model maps Annoyance 0..100 to five levels; each level changes behaviour parameters.
- */
-export const EMOTION_LEVELS = ['calm', 'irritated', 'annoyed', 'angry', 'rage'] as const;
-export type EmotionLevel = (typeof EMOTION_LEVELS)[number];
+export * from './emotion.ts';
+export * from './nav.ts';
+export * from './brain.ts';
 
-/** Lower bound of each level, from the GDD 2.4 table. */
-export const EMOTION_THRESHOLDS: Record<EmotionLevel, number> = {
-  calm: 0,
-  irritated: 20,
-  annoyed: 40,
-  angry: 60,
-  rage: 80,
-};
+export interface HumanAiSystemOptions {
+  readonly knowledge: MapKnowledge;
+  /** Where the latest PerceptionSnapshot of an agent comes from. */
+  readonly perception: { snapshot(agent: AgentId): PerceptionSnapshot | undefined };
+  readonly emotion: Pick<EmotionSystem, 'annoyance'>;
+  readonly params?: HumanAiParams;
+}
 
-export function annoyanceToLevel(annoyance: number): EmotionLevel {
-  const a = annoyance < 0 ? 0 : annoyance > 100 ? 100 : annoyance;
-  let level: EmotionLevel = 'calm';
-  for (const l of EMOTION_LEVELS) if (a >= EMOTION_THRESHOLDS[l]) level = l;
-  return level;
+export interface HumanAiSystem extends SimSystem {
+  /** The brain of an AI-controlled human, for the log and the tests. */
+  brain(agent: AgentId): HumanBrain | undefined;
+  /** False while the human sleeps or dozes: the senses and the eyes follow it. */
+  eyesOpen(agent: AgentId): boolean;
 }
 
 /**
- * High-level states (TDD 3.7). The first four come from the bedroom MVP map (GDD 2.12): the human
- * starts asleep and only hears and feels until the light is on.
+ * AI system (phase `ai`, every AI_TICK_DIVISOR ticks = 20 Hz). For every human agent whose
+ * controller is `ai` it reads that agent's PerceptionSnapshot and annoyance and writes the
+ * agent's Command, exactly what a player's device would do (AGENTS.md rules 3 and 4).
  */
-export const HUMAN_AI_STATES = [
-  'asleep',
-  'drowsy',
-  'switching-light-on',
-  'sitting-up',
-  'own-business',
-  'watching',
-  'lurking',
-  'chasing',
-  'giving-up',
-] as const;
-export type HumanAiState = (typeof HUMAN_AI_STATES)[number];
-
-/** A brain decides from perception alone. */
-export interface HumanBrain {
-  think(perception: PerceptionSnapshot): Command;
-}
-
-/** AI system, every AI_TICK_DIVISOR ticks. STUB: behaviour arrives in M3. */
-export function createHumanAiSystem(): SimSystem {
-  return { id: 'ai-human', phase: 'ai', tickDivisor: AI_TICK_DIVISOR, step: () => {} };
+export function createHumanAiSystem(opts: HumanAiSystemOptions): HumanAiSystem {
+  const brains = new Map<AgentId, HumanBrain>();
+  const buffer = new Int16Array(16);
+  return {
+    id: 'ai-human',
+    phase: 'ai',
+    tickDivisor: AI_TICK_DIVISOR,
+    init(world) {
+      for (const a of world.agents) {
+        if (a.role !== 'human' || a.controller !== 'ai') continue;
+        brains.set(
+          a.id,
+          createHumanBrain({
+            knowledge: opts.knowledge,
+            seed: world.seed + a.id * 7919,
+            ...(opts.params ? { params: opts.params } : {}),
+          }),
+        );
+      }
+    },
+    step(world) {
+      for (const [id, brain] of brains) {
+        const a = world.agents[id];
+        const snap = opts.perception.snapshot(id);
+        if (!a || !snap) continue;
+        const cmd = brain.think(snap, opts.emotion.annoyance(id));
+        a.command.set(encodeCommand(cmd, buffer));
+      }
+    },
+    brain: (agent) => brains.get(agent),
+    eyesOpen: (agent) => brains.get(agent)?.eyesOpen ?? true,
+    hashState(h: StateHasher) {
+      for (const [id, brain] of [...brains.entries()].sort((x, y) => x[0] - y[0])) {
+        h.u32(id);
+        brain.hashState(h);
+      }
+    },
+  };
 }

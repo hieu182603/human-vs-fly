@@ -11,7 +11,6 @@ import {
   vAdd,
   vDist,
   vMad,
-  vSub,
   type AgentSpec,
   type HumanCommand,
   type PoseMatch,
@@ -25,6 +24,8 @@ import {
   KeyboardMouse,
   PAD,
   STICK_DEADZONE,
+  assistAim,
+  humanCommandFromTouch,
   flyCommandFrom,
   flyCommandFromPad,
   humanCommandFrom,
@@ -35,7 +36,6 @@ import {
 } from '@hvf/input';
 import { BEDROOM_GRAYBOX, toStaticBoxes } from '@hvf/maps';
 import {
-  DEFAULT_CAMERA_MODE,
   FLY_RIG,
   HUMAN_RIG,
   addMapDebugBoxes,
@@ -47,11 +47,49 @@ import {
   interpolateSnapshots,
   type CameraMode,
 } from '@hvf/render';
-import type { FromWorker, ToWorker } from '@hvf/sim';
+import type { FromWorker, MatchHud, MatchSummary, ToWorker } from '@hvf/sim';
+import {
+  DynamicResolution,
+  FrameLimiter,
+  PRESETS,
+  choosePreset,
+  isPresetName,
+  pixelRatioFor,
+  type QualityPreset,
+} from './quality-presets.ts';
+import { createTouchUi } from './touch-ui.ts';
+import { buzzDirection } from '@hvf/audio/direction';
+import { CinematicPlanner, type CinematicPlan } from '@hvf/cinematic/rules';
+import {
+  emptyPlayLog,
+  frameStats,
+  logError,
+  logEvent,
+  recordMatch,
+  serializePlayLog,
+  type Difficulty,
+  type PlayLogMatch,
+  type Settings,
+} from '@hvf/sim/rules';
+import licensesMarkdown from '../../../assets/LICENSES.md?raw';
+import { t, type StringKey } from './l10n/index.ts';
+import { createSaveStore, openIndexedDb } from './save/store.ts';
+import { scaleLook, uiFontPercent, mouseRate, fpsCap } from './ui/apply-settings.ts';
+import { SubtitleTracker } from './ui/subtitles.ts';
+import { createHud } from './ui/hud.ts';
+import { INITIAL_FLOW, nextFlow, type FlowEvent, type FlowState } from './ui/flow.ts';
+import { mergeBindings } from './ui/keybinds.ts';
+import { navAction, moveFocus } from './ui/pad-nav.ts';
+import { buildResultView } from './ui/result-view.ts';
+import { createScreens, type MatchChoice, type ScreensHost } from './ui/screens.ts';
+import './ui/styles.css';
+import { AudioEngine } from '@hvf/audio';
+import { AudioHost } from './audio-host.ts';
+import type { ClipMessage } from './cinematic-messages.ts';
+import { CinematicPlayback, createCinematicOverlay } from './cinematic-playback.ts';
 import {
   DEFAULT_MATCH_SECONDS,
   DETERMINISM_GOLDEN,
-  MATCH_DURATIONS,
   PHASE0_HUMAN_SPAWN,
   humanPoint,
   type MatchDuration,
@@ -78,16 +116,25 @@ const FLY_PRESETS: Readonly<Record<string, readonly [number, number, number]>> =
   air: [1.1, 0.8, -1.65],
 };
 /** FLY_MODES order in @hvf/flight. */
-const FLY_MODE_NAMES = ['đang bay', 'đang đậu', 'cất cánh', 'choáng', 'chết', 'bị bắt'] as const;
-const SWITCH_NAMES: Readonly<Record<string, string>> = {
-  ceiling: 'đèn trần',
-  nightlight: 'đèn ngủ',
-};
-const PROP_NAMES: Readonly<Record<string, string>> = {
-  lamp: 'Đèn ngủ vỡ',
-  glass: 'Cốc vỡ',
-  mobile: 'Điện thoại rơi',
-};
+const flyModeName = (mode: number): string => t(`fly.mode.${mode}` as StringKey);
+const switchName = (light: string): string =>
+  t(
+    light === 'ceiling'
+      ? 'switch.ceiling'
+      : light === 'nightlight'
+        ? 'switch.nightlight'
+        : 'switch.default',
+  );
+const propKey = (prop: string): StringKey =>
+  prop === 'lamp'
+    ? 'prop.lamp'
+    : prop === 'glass'
+      ? 'prop.glass'
+      : prop === 'mobile'
+        ? 'prop.mobile'
+        : 'prop.default';
+/** Set once the screens exist: shows the error screen for a crash (MVP-DATA-01). */
+let fatalHandler: ((message: string) => void) | null = null;
 const FLY_LANDED = 1;
 
 function el<T extends HTMLElement>(id: string): T {
@@ -125,8 +172,6 @@ async function boot(): Promise<void> {
   const canvas = el<HTMLCanvasElement>('game');
   const status = el<HTMLDivElement>('status');
   const toast = el<HTMLDivElement>('toast');
-  const menu = el<HTMLDivElement>('menu');
-  const durations = el<HTMLDivElement>('durations');
   const crosshair = el<HTMLDivElement>('crosshair');
   const chargeBar = el<HTMLDivElement>('charge');
   const chargeFill = chargeBar.firstElementChild as HTMLDivElement;
@@ -135,18 +180,67 @@ async function boot(): Promise<void> {
   const hudHint = el<HTMLDivElement>('hint');
   const staminaBar = el<HTMLDivElement>('stamina');
   const staminaFill = staminaBar.firstElementChild as HTMLDivElement;
-  const pauseEl = el<HTMLDivElement>('pause');
-  const resultEl = el<HTMLDivElement>('result');
-  const resultTitle = el<HTMLHeadingElement>('result-title');
-  const resultInfo = el<HTMLParagraphElement>('result-info');
+  const loadingBar = el<HTMLDivElement>('loading-bar');
+  const loadingText = el<HTMLParagraphElement>('loading-text');
+  el<HTMLDivElement>('rotate').textContent = t('rotate.text');
+  const loadStep = (fraction: number, key: StringKey): void => {
+    loadingBar.style.width = `${Math.round(fraction * 100)}%`;
+    loadingText.textContent = t(key);
+  };
+  loadStep(0.1, 'load.text');
+  // Local save (MVP-SAVE-01): never blocks the game; damaged data is reset and reported.
+  const store = createSaveStore(await openIndexedDb());
+  const loaded = await store.load();
+  let saveData = loaded.data;
+  const playLog = emptyPlayLog();
+  const hud = createHud(el<HTMLDivElement>('hud-root'));
+  // No WebGL 2 and no WebGPU: say so in words instead of leaving a blank page (MVP-FLOW-01).
+  const hasGl2 = document.createElement('canvas').getContext('webgl2') !== null;
+  if (!hasGl2 && !('gpu' in navigator)) throw new Error(t('error.webgl'));
 
-  const view = await createGameRenderer(canvas, backendFromQuery(location.search));
+  loadStep(0.3, 'load.step.renderer');
+  const urlBackend = backendFromQuery(location.search);
+  const view = await createGameRenderer(
+    canvas,
+    urlBackend !== 'auto' ? urlBackend : saveData.settings.backend,
+  );
+  loadStep(0.55, 'load.step.sim');
   const debugBoxes = addMapDebugBoxes(view.scene, MAP);
   const propViews = createPropViews(view.scene, MAP, debugBoxes);
   const actors = createActorViews(view.scene);
+  // Audio (MVP-AUD-01..04): the engine starts on the first click, key or touch.
+  const audio = new AudioHost(new AudioEngine());
+  audio.listenForGesture(window);
+  // Cinematics (MVP-CINE-01, 02): the worker sends a clip; any input skips it after a short grace.
+  const cinema = new CinematicPlayback(BOXES);
+  const showCinemaText = createCinematicOverlay(document.body);
+  let deferredResult: MatchSummary | undefined;
+  let cinemaStopsSim = false;
+  let cinemaSeed = 0;
+  let skipRequested = false;
+  let padWasDown = false;
+  for (const type of ['keydown', 'pointerdown', 'touchstart'] as const)
+    addEventListener(type, (ev) => {
+      if (cinema.active && !(ev instanceof KeyboardEvent && ev.repeat)) skipRequested = true;
+    });
   let lightsShown = '';
+  // Quality preset (MVP-PERF-02): Mobile on a touch-first device, else High; ?quality= overrides.
+  let quality: QualityPreset = choosePreset(location.search, {
+    coarsePointer: matchMedia('(pointer: coarse)').matches,
+  });
+  let frameLimiter = new FrameLimiter(quality.targetFps);
+  let dynRes = new DynamicResolution(quality);
   const fit = (): void =>
-    view.resize(canvas.clientWidth, canvas.clientHeight, Math.min(devicePixelRatio, 2));
+    view.resize(
+      canvas.clientWidth,
+      canvas.clientHeight,
+      pixelRatioFor(
+        quality,
+        devicePixelRatio,
+        saveData.settings.dynamicResolution ? dynRes.scale : 1,
+      ),
+    );
+  document.body.dataset['quality'] = quality.name;
   addEventListener('resize', fit);
   fit();
   document.body.dataset['backend'] = view.backend;
@@ -156,7 +250,16 @@ async function boot(): Promise<void> {
     worker.postMessage(msg, transfer);
   const input = new KeyboardMouse(canvas);
   const pad = new GamepadTracker();
-  let device: 'kbm' | 'pad' = 'kbm';
+  const touch = createTouchUi();
+  touch.onPause = () => {
+    if (mode !== 'menu') setPaused(!paused);
+  };
+  let touchYaw = 0;
+  let touchPitch = 0;
+  let flyTouchYaw = 0;
+  let flyTouchPitch = 0;
+  let flyPrev: V3 | null = null;
+  let device: 'kbm' | 'pad' | 'touch' = 'kbm';
   let padActivity = 0;
 
   let mode: Mode = 'menu';
@@ -190,11 +293,80 @@ async function boot(): Promise<void> {
     e.style.display = on ? '' : 'none';
   }
 
+  // --- Screens, settings and save (MVP-FLOW, MVP-UI-03/04, MVP-SAVE-01) ---------------------------
+  const settings = (): Settings => saveData.settings;
+  let flow: FlowState = INITIAL_FLOW;
+  let lastChoice: MatchChoice = { ...saveData.lastMatch };
+  let cameraChoice: 'first' | 'third' | null = lastChoice.camera;
+  let difficulty: Difficulty = lastChoice.difficulty;
+  let lastHud: MatchHud | null = null;
+  let planner = new CinematicPlanner({ matchSeconds: duration, setting: 'all' });
+  let subtitles = new SubtitleTracker();
+  let currentLog: PlayLogMatch | null = null;
+  let bindings = mergeBindings(settings().keyBindings);
+  const settingsListeners: Array<(s: Settings) => void> = [];
+  /** Cinematic player hook (M4): resolves when the shot is over. Default: no shot, resume at once. */
+  const playCinematic: (plan: CinematicPlan) => Promise<void> = () => Promise.resolve();
+
+  function applySettings(): void {
+    const s = settings();
+    document.documentElement.style.fontSize = `${uiFontPercent(s)}%`;
+    document.body.dataset['reduceMotion'] = String(s.reduceMotion);
+    document.body.dataset['cameraShake'] = String(s.cameraShake && !s.reduceMotion);
+    input.sensitivity = mouseRate(s);
+    const cam = view.camera as unknown as { fov?: number; updateProjectionMatrix?: () => void };
+    if (typeof cam.fov === 'number' && cam.fov !== s.fov) {
+      cam.fov = s.fov;
+      cam.updateProjectionMatrix?.();
+    }
+    bindings = mergeBindings(s.keyBindings);
+    hud.setRingEnabled(s.buzzDirectionRing);
+    applyQuality();
+    for (const f of settingsListeners) f(s);
+  }
+
+  function applyQuality(): void {
+    const s = settings();
+    const q = new URLSearchParams(location.search).get('quality');
+    quality =
+      s.preset !== 'auto' && !isPresetName(q)
+        ? PRESETS[s.preset]
+        : choosePreset(location.search, { coarsePointer: matchMedia('(pointer: coarse)').matches });
+    frameLimiter = new FrameLimiter(fpsCap(s, quality.targetFps));
+    dynRes = new DynamicResolution(quality);
+    document.body.dataset['quality'] = quality.name;
+    fit();
+  }
+
+  function persist(): void {
+    void store.save(saveData);
+  }
+
+  function downloadLog(): void {
+    const blob = new Blob([serializePlayLog(playLog)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'hvf-log.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function go(e: FlowEvent): void {
+    flow = nextFlow(flow, e);
+    const s = flow.screen;
+    if (s === 'match') screens.show(null);
+    else if (s === 'loading') screens.show(null);
+    else if (s !== 'result') screens.show(s);
+  }
+
   function setPaused(p: boolean): void {
     if (mode === 'menu' || ended || p === paused) return;
+    // While Settings is open from the pause menu only its Back button leaves.
+    if (flow.screen === 'settings') return;
     paused = p;
-    send({ type: p ? 'pause' : 'resume' });
-    show(pauseEl, p);
+    // A replay in progress keeps the live match stopped; finishCinematic resumes it.
+    if (p || !cinema.active) send({ type: p ? 'pause' : 'resume' });
+    go(p ? 'pause' : 'resume');
     document.body.dataset['paused'] = String(p);
     if (p && document.pointerLockElement) document.exitPointerLock();
   }
@@ -206,16 +378,29 @@ async function boot(): Promise<void> {
     document.body.dataset['paused'] = 'false';
     delete document.body.dataset['result'];
     delete document.body.dataset['countdownShown'];
-    show(pauseEl, false);
-    show(resultEl, false);
-    show(menu, false);
+    flow = { screen: 'match', returnTo: 'title' };
+    screens.show(null);
     // A focused menu button would take Space as a click.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     prev = next = prevPose = nextPose = undefined;
+    lastHud = null;
     seed = newSeed();
     document.body.dataset['seed'] = String(seed);
-    camera = DEFAULT_CAMERA_MODE[role];
+    camera = cameraChoice ?? (role === 'human' ? settings().cameraHuman : settings().cameraFly);
+    planner = new CinematicPlanner({ matchSeconds: duration, setting: settings().cinematics });
+    subtitles = new SubtitleTracker();
+    currentLog = {
+      seed,
+      role,
+      difficulty,
+      durationSeconds: duration,
+      events: [],
+      frameTimeMs: { avg: 0, p99: 0, frames: 0 },
+      summary: null,
+    };
     if (m === 'match') {
+      playLog.matches.push(currentLog);
+      if (playLog.matches.length > 20) playLog.matches.shift();
       send({
         type: 'start',
         mode: 'match',
@@ -223,6 +408,7 @@ async function boot(): Promise<void> {
         mapId: MAP.id,
         playerRole: role,
         durationSeconds: duration,
+        difficulty,
       });
     } else {
       const agents: AgentSpec[] = [
@@ -244,94 +430,143 @@ async function boot(): Promise<void> {
       input.yaw = 0;
       input.pitch = -0.1;
     }
+    lastPitch = input.pitch;
     input.lock();
   }
 
-  function toMenu(): void {
+  function toTitle(): void {
     mode = 'menu';
     ended = false;
     paused = false;
-    show(pauseEl, false);
-    show(resultEl, false);
-    show(menu, true);
+    flow = { screen: 'title', returnTo: 'title' };
+    screens.show('title');
     if (document.pointerLockElement) document.exitPointerLock();
+    // The menu room keeps running behind the screens.
+    startMenuRoom();
   }
 
   function onMatchEnded(e: Extract<SimEvent, { type: 'MatchEnded' }>): void {
     if (mode !== 'match') return;
     ended = true;
-    resultTitle.textContent = e.winner === role ? 'Bạn thắng' : 'Bạn thua';
-    resultInfo.textContent =
-      (e.reason === 'kill' ? 'Ruồi đã bị đập chết.' : 'Hết giờ, ruồi vẫn sống.') +
-      ` Seed trận: ${seed}.`;
-    show(resultEl, true);
     document.body.dataset['result'] = `${e.winner}:${e.reason}`;
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
+  /** The sim's summary of the finished match: score, result screen, high score, totals. */
+  function onResult(summary: MatchSummary): void {
+    if (mode !== 'match') return;
+    const view = buildResultView(summary, role, saveData);
+    const rec = recordMatch(saveData, {
+      role,
+      difficulty: summary.difficulty,
+      durationSeconds: summary.durationSeconds,
+      won: view.won,
+      score: view.score.total,
+      hits: summary.stats.hits,
+      misses: summary.stats.misses,
+      nearMisses: summary.stats.nearMisses,
+      playSeconds: Math.floor(summary.stats.playTicks / SIM_HZ),
+    });
+    saveData = rec.data;
+    persist();
+    if (currentLog) {
+      currentLog.summary = summary;
+      currentLog.frameTimeMs = frameStats(frameTimes);
+    }
+    ended = true;
+    flow = nextFlow({ screen: 'match', returnTo: 'title' }, 'matchEnded');
+    screens.showResult(view);
+    document.body.dataset['score'] = String(view.score.total);
+    show(hudClock, false);
+  }
+
+  /** MVP-MATCH-05: the human reached Rage. The cinematic (if it plays) holds the sim frozen. */
+  function onRageEntered(ev: SimEvent): void {
+    const d = planner.offer(ev);
+    if (!d) return;
+    say(t('event.rage'), 2500);
+    const resume = (): void => send({ type: 'cinematicDone' });
+    if (d.play) void playCinematic(d.play).finally(resume);
+    else resume();
+  }
+
   function describe(e: SimEvent): string | null {
+    const human = role === 'human';
     switch (e.type) {
       case 'HitConfirmed':
-        return e.rule === 'finger-gap'
-          ? 'Trúng! Khe ngón quá hẹp, ruồi chết'
-          : e.rule === 'clap'
-            ? 'Vỗ trúng! Ruồi bẹp giữa hai tay'
-            : e.rule === 'squeeze'
-              ? 'Bóp chết ruồi trong tay'
-              : 'Trúng! Ruồi bị kẹp chết';
+        return t(`event.hit.${e.rule}` as StringKey);
       case 'FlyStunned':
-        return e.cause === 'soft'
-          ? 'Ruồi bị choáng (đập trên chỗ mềm)'
-          : e.cause === 'air'
-            ? 'Ruồi bị hất văng, choáng'
-            : e.cause === 'air-push'
-              ? 'Luồng khí hất văng ruồi'
-              : e.cause === 'thrown'
-                ? 'Ruồi bị ném đi, choáng 4 giây'
-                : 'Đập nhẹ quá, ruồi chỉ choáng';
+        return t(`event.stun.${e.cause}` as StringKey);
       case 'FlyCaught':
-        return role === 'human'
-          ? 'Bắt được ruồi! Chuột trái: bóp, chuột phải: ném'
-          : 'Bị bắt trong tay!';
+        return t(human ? 'event.caught.human' : 'event.caught.fly');
       case 'FlyEscaped':
-        return 'Ruồi thoát qua kẽ tay';
-      case 'Clap':
-        return null;
+        return t('event.escaped');
       case 'HandPain':
-        return role === 'human' ? 'Đau tay! Tay chậm và lệch trong 3 giây' : null;
+        return human ? t('event.handPain') : null;
       case 'SelfSlap':
-        return 'Tự tát vào mặt mình!';
+        return t('event.selfSlap');
       case 'PropBroken':
-        return PROP_NAMES[e.prop] ?? 'Đồ bị vỡ';
+        return t(propKey(e.prop));
       case 'LightChanged':
-        return `${e.on ? 'Bật' : 'Tắt'} ${SWITCH_NAMES[e.light] ?? 'đèn'}`;
+        return t(e.on ? 'event.light.on' : 'event.light.off', { light: switchName(e.light) });
       case 'NearMiss':
-        return `Suýt trúng: cách ${(e.distanceM * 1000).toFixed(1)} mm`;
+        return t('event.nearMiss', { mm: (e.distanceM * 1000).toFixed(1) });
       case 'FlyLanded':
-        return role === 'fly' ? `Đã đậu: ${e.surfaceId}` : null;
+        return human ? null : t('event.landed', { surface: e.surfaceId });
       case 'FlyAte':
-        return role === 'fly' ? 'Ăn xong: +30 thể lực' : null;
+        return human ? null : t('event.ate');
       case 'FlyBuzzed':
-        return role === 'fly' ? 'Vo ve khiêu khích' : null;
+        return human ? null : t('event.buzzed');
       case 'HandImpact':
-        return role === 'human' ? `Tay đập ${e.surfaceId}: ${e.speed.toFixed(1)} m/s` : null;
+        return human
+          ? t('event.impact', { surface: e.surfaceId, speed: e.speed.toFixed(1) })
+          : null;
       case 'HumanPosture':
-        return role === 'human'
+        return human
           ? e.posture === 'sitting'
-            ? 'Đã ngồi dậy'
+            ? t('event.sat')
             : e.posture === 'standing'
-              ? 'Đã đứng dậy'
+              ? t('event.stood')
               : null
           : null;
       case 'MatchStarted':
-        return 'Bắt đầu!';
+        return t('event.started');
+      case 'RageEnded':
+        return e.outcome === 'exhausted' ? t('event.rageEnded.exhausted') : null;
+      case 'EpicFail':
+        return human ? t('event.epicFail') : null;
       default:
         return null;
     }
   }
 
-  worker.onmessage = (e: MessageEvent<FromWorker>) => {
+  function startCinematic(clip: ClipMessage['clip']): void {
+    cinema.start(clip);
+    cinemaSeed = seed;
+    document.body.dataset['cinematic'] = clip.kind;
+    // The live match waits while the replay plays (singleplayer): worker paused, clock stopped.
+    cinemaStopsSim = true;
+    send({ type: 'pause' });
+  }
+
+  function finishCinematic(): void {
+    cinemaStopsSim = false;
+    delete document.body.dataset['cinematic'];
+    if (deferredResult) {
+      // Kill Cam first, then the result screen.
+      const summary = deferredResult;
+      deferredResult = undefined;
+      onResult(summary);
+    } else if (!ended && !paused && mode !== 'menu') send({ type: 'resume' });
+  }
+
+  worker.onmessage = (e: MessageEvent<FromWorker | ClipMessage>) => {
     const msg = e.data;
+    if (msg.type === 'clip') {
+      // Only while a game is on: a clip that arrives after going back to the menu is dropped.
+      if (mode !== 'menu') startCinematic(msg.clip);
+      return;
+    }
     if (msg.type === 'snapshot') {
       prev = next;
       next = msg.data;
@@ -342,55 +577,122 @@ async function boot(): Promise<void> {
       document.body.dataset['simTick'] = String(msg.tick);
     } else if (msg.type === 'events') {
       for (const ev of msg.events) {
+        if (mode === 'match' && currentLog) logEvent(currentLog, ev);
         const text = describe(ev);
         if (text && mode !== 'menu') say(text);
+        if (settings().subtitles && mode === 'match') {
+          const sub = subtitles.offer(ev);
+          if (sub) hud.setSubtitle(sub);
+        }
         if (ev.type === 'HitConfirmed')
           document.body.dataset['hits'] = String(Number(document.body.dataset['hits'] ?? 0) + 1);
+        if (ev.type === 'RageEntered' && mode === 'match') onRageEntered(ev);
         if (ev.type === 'MatchEnded') onMatchEnded(ev);
       }
+      audio.onEvents(msg.events);
+    } else if (msg.type === 'hud') {
+      lastHud = msg.hud;
+    } else if (msg.type === 'result') {
+      if (cinema.active) deferredResult = msg.summary;
+      else onResult(msg.summary);
     } else if (msg.type === 'selftest') {
       document.body.dataset['selftestHash'] = String(msg.hash);
       document.body.dataset['selftestExpected'] = String(DETERMINISM_GOLDEN.hash);
     } else if (msg.type === 'error') {
-      status.textContent = `Lỗi sim: ${msg.message}`;
+      status.textContent = t('status.simError', { message: msg.message });
       console.error(msg.message);
     }
   };
   worker.onerror = (e) => console.error('sim worker failed', e.message);
 
-  // Menu: match length buttons (D-04) and role buttons.
-  for (const d of MATCH_DURATIONS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chip';
-    b.textContent = `${d / 60} phút`;
-    b.setAttribute('aria-pressed', String(d === duration));
-    b.addEventListener('click', () => {
-      duration = d;
-      for (const other of durations.querySelectorAll('button'))
-        other.setAttribute('aria-pressed', String(other === b));
+  const screensHost: ScreensHost = {
+    save: () => saveData,
+    device: () => (device === 'touch' ? 'touch' : device === 'pad' ? 'pad' : 'kbm'),
+    setSettings(s) {
+      saveData = { ...saveData, settings: s };
+      applySettings();
+      persist();
+    },
+    choose(c) {
+      lastChoice = c;
+      role = c.role;
+      duration = c.durationSeconds as MatchDuration;
+      difficulty = c.difficulty;
+      cameraChoice = c.camera;
+      saveData = { ...saveData, lastMatch: { ...c } };
+      persist();
+    },
+    go(to) {
+      switch (to) {
+        case 'play':
+          go('play');
+          break;
+        case 'tutorial':
+          go('openTutorial');
+          break;
+        case 'about':
+          go('openAbout');
+          break;
+        case 'settings':
+          go('openSettings');
+          break;
+        case 'back':
+          go('back');
+          break;
+        case 'start':
+          begin('match');
+          break;
+        case 'resume':
+          setPaused(false);
+          input.lock();
+          break;
+        case 'restart':
+          begin(mode === 'sandbox' ? 'sandbox' : 'match');
+          break;
+        case 'replay':
+          begin('match');
+          break;
+        case 'swapRole':
+          role = role === 'human' ? 'fly' : 'human';
+          lastChoice = { ...lastChoice, role };
+          cameraChoice = null;
+          begin('match');
+          break;
+        case 'toSetup':
+          go('toSetup');
+          break;
+        case 'toTitle':
+          toTitle();
+          break;
+      }
+    },
+    confirmReload() {
+      const ok = confirm(t('settings.reloadAsk'));
+      if (ok) setTimeout(() => location.reload(), 300);
+      return ok;
+    },
+    exportLog: downloadLog,
+  };
+  const screens = createScreens(screensHost, licensesMarkdown);
+  el<HTMLDivElement>('screens-root').replaceWith(screens.root);
+  screens.show(null);
+  if (loaded.recovered) say(t('save.recovered'), 6000);
+  if (!loaded.persistent) say(t('save.blocked'), 6000);
+  applySettings();
+  fatalHandler = (message) => {
+    logError(playLog, message);
+    screens.showError(t('error.runtime', { message }), () => location.reload());
+  };
+
+  // The Phase 0 strike sandbox stays reachable for development: open with ?sandbox, press F9.
+  if (new URLSearchParams(location.search).has('sandbox')) {
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'F9' && mode === 'menu') {
+        role = 'human';
+        begin('sandbox');
+      }
     });
-    durations.append(b);
   }
-  for (const btn of menu.querySelectorAll<HTMLButtonElement>('button[data-role]')) {
-    btn.addEventListener('click', () => {
-      role = btn.dataset['role'] === 'human' ? 'human' : 'fly';
-      begin(btn.dataset['mode'] === 'sandbox' ? 'sandbox' : 'match');
-    });
-  }
-  el<HTMLButtonElement>('resume').addEventListener('click', () => {
-    setPaused(false);
-    input.lock();
-  });
-  el<HTMLButtonElement>('pause-menu').addEventListener('click', toMenu);
-  el<HTMLButtonElement>('again').addEventListener('click', () =>
-    begin(mode === 'sandbox' ? 'sandbox' : 'match'),
-  );
-  el<HTMLButtonElement>('swap').addEventListener('click', () => {
-    role = role === 'human' ? 'fly' : 'human';
-    begin('match');
-  });
-  el<HTMLButtonElement>('to-menu').addEventListener('click', toMenu);
 
   canvas.addEventListener('click', () => {
     if (mode !== 'menu' && !paused && !ended) input.lock();
@@ -403,23 +705,50 @@ async function boot(): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) setPaused(true);
   });
+  // MVP-FLOW-05: also pause when the window loses focus or the gamepad is unplugged.
+  addEventListener('blur', () => setPaused(true));
+  addEventListener('gamepaddisconnected', () => setPaused(true));
+  // MVP-FLOW-01: a phone held upright shows the rotate prompt; the match pauses and carries on
+  // by itself when the phone is turned.
+  const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
+  let pausedByRotation = false;
+  portrait.addEventListener('change', () => {
+    if (portrait.matches && mode !== 'menu' && !paused && !ended) {
+      pausedByRotation = true;
+      setPaused(true);
+    } else if (!portrait.matches && pausedByRotation) {
+      pausedByRotation = false;
+      setPaused(false);
+    }
+  });
+  // Crashes are written to the local log and shown with a reload button (MVP-DATA-01).
+  addEventListener('error', (e) => fatalHandler?.(e.message));
+  addEventListener('unhandledrejection', (e) =>
+    fatalHandler?.(e.reason instanceof Error ? e.reason.message : String(e.reason)),
+  );
 
   if (new URLSearchParams(location.search).has('selftest')) {
     send({ type: 'selftest', seed: DETERMINISM_GOLDEN.seed, ticks: DETERMINISM_GOLDEN.ticks });
   }
 
   // Menu background: a free room with the fly hovering and the human asleep.
-  seed = newSeed();
-  send({
-    type: 'start',
-    mode: 'sandbox',
-    seed,
-    mapId: MAP.id,
-    agents: [
-      { role: 'human', controller: 'ai', spawn: PHASE0_HUMAN_SPAWN, posture: 'lying' },
-      { role: 'fly', controller: 'ai', spawn: MAP.flySpawns[3] ?? [0.2, 1.2, 1.4] },
-    ],
-  });
+  function startMenuRoom(): void {
+    prev = next = prevPose = nextPose = undefined;
+    lastHud = null;
+    seed = newSeed();
+    send({
+      type: 'start',
+      mode: 'sandbox',
+      seed,
+      mapId: MAP.id,
+      agents: [
+        { role: 'human', controller: 'ai', spawn: PHASE0_HUMAN_SPAWN, posture: 'lying' },
+        { role: 'fly', controller: 'ai', spawn: MAP.flySpawns[3] ?? [0.2, 1.2, 1.4] },
+      ],
+    });
+  }
+  startMenuRoom();
+  let lastPitch = input.pitch;
 
   let agentsNow: Float32Array = new Float32Array(0);
   let poseNow: Float32Array = new Float32Array(0);
@@ -431,8 +760,14 @@ async function boot(): Promise<void> {
   }
 
   const frame = (now: number): void => {
+    // Frame cap of the preset (30 fps on Mobile): skip the frames in between.
+    if (!frameLimiter.accept(now)) {
+      requestAnimationFrame(frame);
+      return;
+    }
     const dtMs = now - lastFrame;
     frameTimes.push(dtMs);
+    if (dynRes.push(dtMs)) fit();
     if (frameTimes.length > 300) frameTimes.shift();
     lastFrame = now;
 
@@ -451,6 +786,23 @@ async function boot(): Promise<void> {
       actors.update(agentsNow, poseNow);
       propViews.update(poseNow);
     }
+    // Cinematic: draw the replayed clip instead of the live match until it ends or is skipped.
+    const padNow = firstPad();
+    const padDown = padNow !== null && padActive(padNow);
+    // A new button press skips; a trigger still held from the strike does not.
+    if (skipRequested || (padDown && !padWasDown)) cinema.skip();
+    padWasDown = padDown;
+    skipRequested = false;
+    // A new match or the menu ends the replay of the old one at once.
+    if (cinema.active && (mode === 'menu' || seed !== cinemaSeed)) cinema.stop();
+    const shot = cinema.frame(dtMs / 1000);
+    if (shot) {
+      agentsNow = shot.agents;
+      poseNow = shot.pose;
+      actors.update(agentsNow, poseNow);
+      propViews.update(poseNow);
+    } else if (cinemaStopsSim) finishCinematic();
+    showCinemaText(shot?.overlay ?? null);
     const counts =
       poseNow.length > 0 ? poseCounts(poseNow) : { hands: 0, flies: 0, bodies: 0, props: 0 };
     const fly = counts.flies > 0 ? readPoseFly(poseNow, 0) : null;
@@ -459,33 +811,70 @@ async function boot(): Promise<void> {
 
     // Gamepad (MVP-CTRL-02): whichever device was used last drives the player.
     const p = firstPad();
+    // Invert Y for the mouse: what the mouse moved since the last frame (settings: Đảo trục Y).
+    if (saveData.settings.invertY) input.pitch = scaleLook(lastPitch, input.pitch, 1, true);
     if (p) {
+      const yaw0 = input.yaw;
+      const pitch0 = input.pitch;
       pad.yaw = input.yaw;
       pad.pitch = input.pitch;
       pad.aimRange = aimRange;
       pad.update(p, dtMs / 1000);
-      input.yaw = pad.yaw;
-      input.pitch = pad.pitch;
+      const k = saveData.settings.stickSensitivity;
+      input.yaw = scaleLook(yaw0, pad.yaw, k);
+      input.pitch = scaleLook(pitch0, pad.pitch, k, saveData.settings.invertY);
       aimRange = pad.aimRange;
       if (padActive(p)) padActivity = now;
     }
-    device = p && padActivity > input.lastActivity ? 'pad' : 'kbm';
+    // Touch (MVP-CTRL-03): its camera drag is added to the shared yaw and pitch.
+    input.yaw += touch.human.yaw - touchYaw + (touch.fly.yaw - flyTouchYaw);
+    input.pitch += touch.human.pitch - touchPitch + (touch.fly.pitch - flyTouchPitch);
+    touchYaw = touch.human.yaw;
+    touchPitch = touch.human.pitch;
+    flyTouchYaw = touch.fly.yaw;
+    flyTouchPitch = touch.fly.pitch;
+    lastPitch = input.pitch;
+    const touchLast = touch.enabled() ? touch.lastActivity() : -1;
+    touch.human.update(now);
+    device =
+      touchLast > Math.max(input.lastActivity, padActivity)
+        ? 'touch'
+        : p && padActivity > input.lastActivity
+          ? 'pad'
+          : 'kbm';
     document.body.dataset['device'] = device;
 
     const inGame = mode !== 'menu';
-    const playing = inGame && !paused && !ended;
+    const playing = inGame && !paused && !ended && !cinema.active;
+    touch.setRole(touch.enabled() && playing ? role : null);
     // Keys and buttons that act once per press.
     // Esc only pauses (when the mouse is locked the browser also unlocks it, which pauses too);
     // resuming is the Tiếp tục button. Start on the pad toggles.
     if (input.pressed('Escape') && inGame) setPaused(true);
     if (p !== null && pad.justPressed(PAD.Start) && inGame) setPaused(!paused);
+    // Menus with a gamepad (MVP-CTRL-02): D-pad moves, A presses, B goes back.
+    if (p !== null && flow.screen !== 'match' && flow.screen !== 'loading') {
+      const act = navAction((b) => pad.justPressed(b));
+      const items = screens.items();
+      if (act === 'next' || act === 'prev') {
+        const at = items.indexOf(document.activeElement as HTMLElement);
+        items[moveFocus(at, items.length, act)]?.focus();
+      } else if (act === 'activate') {
+        (document.activeElement as HTMLElement | null)?.click();
+      } else if (act === 'back') {
+        if (flow.screen === 'paused') screensHost.go('resume');
+        else if (flow.screen !== 'result' && flow.screen !== 'error') go('back');
+      }
+    }
     if (playing) {
-      if (input.pressed('KeyV') || (p !== null && pad.justPressed(PAD.RS)))
+      const camKey =
+        (role === 'human' ? bindings.human.camera[0] : bindings.fly.camera[0]) ?? 'KeyV';
+      if (input.pressed(camKey) || (p !== null && pad.justPressed(PAD.RS)))
         camera = camera === 'first' ? 'third' : 'first';
       if (input.pressed('KeyH')) actors.setFlyHalo((halo = !halo));
       if (input.pressed('KeyT')) {
         assistOff = !assistOff;
-        say(assistOff ? 'Tắt hỗ trợ bay' : 'Bật hỗ trợ bay');
+        say(t(assistOff ? 'toast.assist.off' : 'toast.assist.on'));
       }
       if (mode === 'sandbox') {
         if (input.pressed('KeyR')) begin('sandbox');
@@ -539,9 +928,11 @@ async function boot(): Promise<void> {
       const flyPos = agentPos(1);
       const landed = (fly?.mode ?? 0) === FLY_LANDED;
       const cmd = encodeCommand(
-        device === 'pad' && p
-          ? flyCommandFromPad(p, look, landed, assistOff)
-          : flyCommandFrom({ keys: input.keys, look, landed, assistOff }),
+        device === 'touch'
+          ? touch.fly.command(landed, assistOff, look)
+          : device === 'pad' && p
+            ? flyCommandFromPad(p, look, landed, assistOff)
+            : flyCommandFrom({ keys: input.keys, look, landed, assistOff }, bindings.fly),
       );
       if (playing) send({ type: 'command', agent: 1, command: cmd }, [cmd.buffer]);
       const pose = followCamera(BOXES, flyPos, lookV, camera, FLY_RIG, 0.003);
@@ -560,10 +951,27 @@ async function boot(): Promise<void> {
       const aim = hit
         ? vMad(pose.eye, ray, hit.t)
         : vMad(pose.eye, lookV, Math.min(aimRange, 0.7) + extra);
-      const rel = vSub(aim, human);
-      const aimRel: [number, number, number] = [rel.x, rel.y, rel.z];
+      // Touch aim assist (MVP-CTRL-03): turns the hand toward the fly if it moves, never onto it.
+      const flyNow = agentPos(1);
+      const flySpeed = flyPrev ? vDist(flyNow, flyPrev) / Math.max(1e-3, dtMs / 1000) : 0;
+      flyPrev = flyNow;
+      const aimed =
+        device === 'touch'
+          ? assistAim(
+              [pose.eye.x, pose.eye.y, pose.eye.z],
+              [aim.x, aim.y, aim.z],
+              fly ? [{ pos: [flyNow.x, flyNow.y, flyNow.z], speed: flySpeed }] : [],
+            )
+          : ([aim.x, aim.y, aim.z] as const);
+      const aimRel: [number, number, number] = [
+        aimed[0] - human.x,
+        aimed[1] - human.y,
+        aimed[2] - human.z,
+      ];
       let cmdObj: HumanCommand;
-      if (device === 'pad' && p) {
+      if (device === 'touch') {
+        cmdObj = humanCommandFromTouch(touch.human, aimRel, input.yaw);
+      } else if (device === 'pad' && p) {
         cmdObj = humanCommandFromPad(p, pad, aimRel);
         charge = Math.max(pad.strike(0).charge ?? 0, pad.strike(1).charge ?? 0);
       } else {
@@ -571,7 +979,7 @@ async function boot(): Promise<void> {
         const right = input.button(1);
         const held = Math.max(left.heldMs, right.heldMs);
         charge = held > 0 ? Math.min(1, held / 600) : 0;
-        const keys = humanKeysDown(input.keys);
+        const keys = humanKeysDown(input.keys, bindings.human);
         cmdObj = humanCommandFrom({
           aim: aimRel,
           left,
@@ -606,7 +1014,7 @@ async function boot(): Promise<void> {
     if (fly) {
       staminaFill.style.width = `${Math.round(fly.stamina)}%`;
       staminaBar.dataset['exhausted'] = String(fly.exhausted);
-      staminaBar.title = `Thể lực ${Math.round(fly.stamina)}`;
+      staminaBar.title = t('hud.stamina', { value: Math.round(fly.stamina) });
     }
     const counting = mode === 'match' && match?.phase === 'countdown';
     show(hudCountdown, counting);
@@ -619,35 +1027,76 @@ async function boot(): Promise<void> {
     let hint = '';
     const sw = match && match.switchHint >= 0 ? MAP.switches[match.switchHint] : undefined;
     if (inGame && role === 'human' && body && body.to === 'lying')
-      hint = device === 'pad' ? 'Bấm A để ngồi dậy' : 'Bấm Space để ngồi dậy';
+      hint = t(`hint.human.lying.${device}`);
     else if (inGame && role === 'human' && body && body.to === 'sitting' && body.progress >= 1)
-      hint = device === 'pad' ? 'Bấm A để đứng dậy' : 'Bấm Space để đứng dậy, WASD để đi';
+      hint = t(`hint.human.sitting.${device}`);
     else if (inGame && role === 'human' && sw)
-      hint = `${device === 'pad' ? 'D-pad lên' : 'E'}: bật tắt ${SWITCH_NAMES[sw.light] ?? 'đèn'}`;
-    else if (inGame && role === 'fly' && fly?.exhausted) hint = 'Hết thể lực, chưa tăng tốc được';
+      hint = t(`hint.switch.${device}`, { light: switchName(sw.light) });
+    else if (inGame && role === 'fly' && fly?.exhausted) hint = t('hint.fly.exhausted');
     hudHint.textContent = hint;
     show(hudHint, hint !== '');
+    hud.update(inGame && mode === 'match' ? { hud: lastHud, role, meals: fly?.meals ?? 0 } : null);
+    // Buzz direction ring (MVP-A11Y-02): where the fly is, seen from the human's head.
+    if (inGame && role === 'human' && next && (fly?.loudness ?? 0) > 0.05) {
+      const h0 = agentPos(0);
+      const f0 = agentPos(1);
+      hud.setBuzz(buzzDirection({ x: h0.x, z: h0.z, yaw: input.yaw }, f0.x, f0.z).angle);
+    } else hud.setBuzz(null);
     if (now > toastUntil) toast.textContent = '';
+
+    if (shot) {
+      cam.position.set(shot.camera.eye.x, shot.camera.eye.y, shot.camera.eye.z);
+      cam.lookAt(shot.camera.target.x, shot.camera.target.y, shot.camera.target.z);
+    }
+    // Audio: the ears are the camera, the buzz sits on the fly (MVP-AUD-01).
+    cam.updateMatrixWorld();
+    const m = cam.matrixWorld.elements;
+    const head = humanPoint(at, bodyPose, 'head');
+    audio.frame({
+      dtSeconds: Math.min(0.1, dtMs / 1000),
+      agents: agentsNow,
+      pose: poseNow,
+      ear: v3(cam.position.x, cam.position.y, cam.position.z),
+      forward: v3(-(m[8] ?? 0), -(m[9] ?? 0), -(m[10] ?? 1)),
+      humanHead: v3(head[0], head[1], head[2]),
+      inMatch: inGame,
+      paused,
+    });
 
     view.render();
     const sorted = [...frameTimes].sort((x, y) => x - y);
     const avg = frameTimes.reduce((s, v) => s + v, 0) / Math.max(1, frameTimes.length);
     const p99 = sorted[Math.floor(sorted.length * 0.99)] ?? 0;
-    const tick = next ? next[0] : 0;
+    const tick = next?.[0] ?? 0;
     const lines = [
-      `${view.backend} · ${avg.toFixed(1)} ms/frame (p99 ${p99.toFixed(1)} ms)`,
-      `tick ${tick} · hash ${lastHash.toString(16).padStart(8, '0')} · seed ${seed}`,
+      t('status.backend', {
+        backend: view.backend ?? '?',
+        avg: avg.toFixed(1),
+        p99: p99.toFixed(1),
+      }),
+      t('status.tick', { tick, hash: lastHash.toString(16).padStart(8, '0'), seed }),
     ];
     if (inGame) {
       lines.push(
-        `${device === 'pad' ? 'tay cầm' : 'bàn phím, chuột'} · camera ${camera === 'first' ? 'thứ nhất' : 'thứ ba'}`,
+        t('status.device', {
+          device: `${t(`status.device.${device}`)} · ${quality.name}`,
+          camera: t(camera === 'first' ? 'status.camera.first' : 'status.camera.third'),
+        }),
       );
     }
     if (inGame && fly) {
-      const line = `ruồi: ${FLY_MODE_NAMES[fly.mode] ?? ''} · thể lực ${Math.round(fly.stamina)} · đã ăn ${fly.meals}`;
-      lines.push(role === 'fly' ? `${line} · hỗ trợ bay ${assistOff ? 'tắt' : 'bật'}` : line);
+      const line = t('status.fly', {
+        mode: flyModeName(fly.mode),
+        stamina: Math.round(fly.stamina),
+        meals: fly.meals,
+      });
+      lines.push(
+        role === 'fly'
+          ? line + t('status.assist', { state: t(assistOff ? 'status.off' : 'status.on') })
+          : line,
+      );
     }
-    if (inGame && role === 'human') lines.push(`tầm nhắm ${aimRange.toFixed(2)} m`);
+    if (inGame && role === 'human') lines.push(t('status.aim', { range: aimRange.toFixed(2) }));
     status.textContent = lines.join('\n');
     // Ready once the first world frame is drawn and every shader in the scene is compiled, so a
     // slow machine compiles before the menu takes clicks instead of freezing the countdown.
@@ -657,6 +1106,9 @@ async function boot(): Promise<void> {
         .compileAsync(view.scene, view.camera)
         .catch((err: unknown) => console.warn('shader precompile failed', err))
         .finally(() => {
+          loadStep(1, 'load.step.ready');
+          el<HTMLDivElement>('loading').style.display = 'none';
+          go('loaded');
           document.body.dataset['ready'] = 'true';
         });
     }
@@ -669,6 +1121,9 @@ async function boot(): Promise<void> {
 boot().catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
   const status = document.querySelector('#status');
-  if (status) status.textContent = `Không khởi động được: ${message}`;
+  if (status) status.textContent = t('status.bootError', { message });
+  const loadingEl = document.querySelector<HTMLElement>('#loading');
+  if (loadingEl) loadingEl.style.display = 'none';
+  fatalHandler?.(message);
   console.error(err);
 });

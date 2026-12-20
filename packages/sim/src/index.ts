@@ -1,4 +1,5 @@
 import {
+  END_REASON_CODES,
   HUMAN_POSTURES,
   LIGHT_STATES,
   MATCH_PHASE_CODES,
@@ -25,10 +26,10 @@ import {
   type StaticBox,
   type WorldState,
 } from '@hvf/core';
-import { createFlyAiSystem } from '@hvf/ai-fly';
-import { createHumanAiSystem } from '@hvf/ai-human';
-import { FLY_MODES, createFlightSystem, type FlightSystem } from '@hvf/flight';
+import { FLY_MODES, createFlightSystem, type FlightSystem, type FoodPoint } from '@hvf/flight';
 import {
+  DEFAULT_BODY_PARAMS,
+  DEFAULT_HAND_PARAMS,
   HAND_PHASES,
   bodyPose,
   createHandsSystem,
@@ -48,10 +49,25 @@ import {
   type PropsWorld,
 } from '@hvf/props';
 import { REPLAY_TICKS, RingBuffer, type TickRecord } from '@hvf/replay';
-import { createMatchSystem, type MatchConfig, type MatchSystem } from './match.ts';
+import {
+  createMatchSystem,
+  type MatchConfig,
+  type MatchHud,
+  type MatchSummary,
+  type MatchSystem,
+} from './match.ts';
+import { createAi, type AiOptions, type AiParts } from './ai.ts';
+import { applyRageToBody, applyRageToHands } from './rage.ts';
 import { createRoomSystem, type RoomSystem } from './room.ts';
 
+export * from './ai.ts';
+export * from './spill.ts';
+export * from './difficulty.ts';
 export * from './match.ts';
+export * from './playlog.ts';
+export * from './rage.ts';
+export * from './save.ts';
+export * from './score.ts';
 export * from './protocol.ts';
 export * from './room.ts';
 export * from './scripted.ts';
@@ -64,6 +80,7 @@ export interface SimulationParts {
   readonly match?: MatchSystem;
   readonly propsSystem?: PropsSystem;
   readonly room?: RoomSystem;
+  readonly ai?: AiParts;
   /** Switch ids in map order (for the pose's switch hint). */
   readonly switchIds?: readonly string[];
 }
@@ -95,6 +112,7 @@ export class Simulation {
   private readonly flight: FlightSystem | undefined;
   readonly match: MatchSystem | undefined;
   readonly room: RoomSystem | undefined;
+  readonly ai: AiParts | undefined;
   private readonly propsSystem: PropsSystem | undefined;
   private readonly switchIds: readonly string[];
 
@@ -105,6 +123,7 @@ export class Simulation {
     this.flight = parts.flight;
     this.match = parts.match;
     this.room = parts.room;
+    this.ai = parts.ai;
     this.propsSystem = parts.propsSystem;
     this.switchIds = parts.switchIds ?? [];
     const order = (s: SimSystem): number => SYSTEM_PHASES.indexOf(s.phase);
@@ -118,6 +137,26 @@ export class Simulation {
     const a = this.world.agents[agent];
     if (!a) throw new Error(`unknown agent ${agent}`);
     a.command.set(command);
+  }
+
+  /** The host reports the Rage cinematic over (or off): the 45 s rage clock starts (MVP-MATCH-05). */
+  endCinematic(): void {
+    this.match?.cinematicDone();
+  }
+
+  /** The live hand params (rage rewrites them while it lasts); for tests and the HUD. */
+  handParams(): HandsSystem['params'] | undefined {
+    return this.hands?.params;
+  }
+
+  /** Result, score and statistics once the match has ended (MVP-FLOW-06), else null. */
+  summary(): MatchSummary | null {
+    return this.match?.summary() ?? null;
+  }
+
+  /** What the HUD shows, read from the sim (MVP-UI-01, MVP-UI-02). */
+  hud(): MatchHud | null {
+    return this.match?.hud(this.world) ?? null;
   }
 
   /** Advances exactly one 120 Hz tick and returns the events it raised. */
@@ -163,7 +202,7 @@ export class Simulation {
     buf[4] = m?.countdownTicks ?? 0;
     buf[5] = m?.ticksLeft ?? 0;
     buf[6] = m?.result ? (m.result.winner === 'human' ? 1 : 2) : 0;
-    buf[7] = m?.result ? (m.result.reason === 'kill' ? 1 : 2) : 0;
+    buf[7] = m?.result ? END_REASON_CODES.indexOf(m.result.reason) : 0;
     buf[8] = LIGHT_STATES.indexOf(this.room?.lightState() ?? 'off');
     buf[9] = props.length;
     const firstHuman = bodies[0]?.human;
@@ -228,6 +267,12 @@ export interface MatchSetup {
   readonly agents: readonly AgentSpec[];
   /** Match rules (countdown, clock, win and loss). Left out: a free sandbox with no clock. */
   readonly config?: MatchConfig;
+  /**
+   * Opt in to the AI: perception, emotion, the human and fly AIs and the glass spill. Agents
+   * whose controller is 'ai' are then driven by it; left out, such agents keep whatever Command
+   * was set (the older tests rely on that).
+   */
+  readonly ai?: AiOptions | true;
 }
 
 /** Builds a match with every sim system in place. Async because Rapier WASM must load first. */
@@ -239,22 +284,48 @@ export async function createMatch(setup: MatchSetup): Promise<Simulation> {
   // Heads move with the bodies; every system collides with them like with the room.
   const heads = createHeadBoxes(world);
   boxes.push(...heads);
-  const hands = createHandsSystem(boxes, undefined, heads);
-  const flight = createFlightSystem(boxes, undefined, setup.map.food);
-  const match = setup.config ? createMatchSystem(flight, setup.config) : undefined;
+  // Own copies of the hand and body params: rage (MVP-MATCH-05) rewrites them while it lasts.
+  const handParams = { ...DEFAULT_HAND_PARAMS };
+  const bodyParams = { ...DEFAULT_BODY_PARAMS };
+  const hands = createHandsSystem(boxes, handParams, heads, bodyParams);
+  // Live food list: the glass spill (MVP-MAP-05) removes and adds entries while the match runs.
+  const food: FoodPoint[] = setup.map.food.map((f) => ({ id: f.id, position: f.position }));
+  const flight = createFlightSystem(boxes, undefined, food);
+  const match = setup.config
+    ? createMatchSystem(flight, setup.config, {
+        hands,
+        onRage: (active) => {
+          applyRageToHands(handParams, DEFAULT_HAND_PARAMS, active);
+          applyRageToBody(bodyParams, DEFAULT_BODY_PARAMS, active);
+        },
+      })
+    : undefined;
   const propsSystem = createPropsSystem(props, setup.map, boxes, () => hands.all().map(handPusher));
   const room = createRoomSystem(setup.map, hands, propsSystem);
+  const ai: AiParts | undefined = setup.ai
+    ? createAi({
+        map: setup.map,
+        world,
+        boxes,
+        hands,
+        flight,
+        propsSystem,
+        room,
+        food,
+        match,
+        ...(setup.ai === true ? {} : { options: setup.ai }),
+      })
+    : undefined;
   return new Simulation(
     world,
     [
-      ...(match ? [match] : []),
-      createHumanAiSystem(),
-      createFlyAiSystem(),
+      ...(match ? [match, match.observer] : []),
       hands,
       flight,
       createHitSystem(flight, hands, boxes),
       propsSystem,
       room,
+      ...(ai ? ai.systems : []),
     ],
     {
       props,
@@ -264,6 +335,7 @@ export async function createMatch(setup: MatchSetup): Promise<Simulation> {
       room,
       switchIds: setup.map.switches.map((s) => s.id),
       ...(match ? { match } : {}),
+      ...(ai ? { ai } : {}),
     },
   );
 }

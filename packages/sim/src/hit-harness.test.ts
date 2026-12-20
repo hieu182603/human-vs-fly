@@ -2,7 +2,7 @@
  * Hit detection harness (spec MVP-HIT, Gate 0). Runs the real hands, flight and hit systems in
  * the bedroom gray box, substep by substep, headless in Node.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   CommandKind,
   SUBSTEPS_PER_TICK,
@@ -40,6 +40,7 @@ import {
 } from '@hvf/hands';
 import { createHitSystem, fingerGapAt, flyHitRadius, minEscapeGap, type HitSystem } from '@hvf/hit';
 import { BEDROOM_GRAYBOX, toStaticBoxes } from '@hvf/maps';
+import { applyRageToHands } from './rage.ts';
 
 const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
 /** Human seated on the bed edge next to the left nightstand (top at y = 0.55). */
@@ -62,7 +63,18 @@ interface Rig {
  */
 const EXACT: HandParams = { ...DEFAULT_HAND_PARAMS, deviationAtFullPower: 0 };
 
-function rig(fly: V3, handParams: HandParams = EXACT, seed = 1): Rig {
+/**
+ * The same hands in the rage state (MVP-MATCH-05): the rules harnesses below run once with the
+ * normal hands and once with these, and must pass every threshold in both.
+ */
+const RAGE_EXACT: HandParams = (() => {
+  const p = { ...EXACT };
+  applyRageToHands(p, EXACT, true);
+  return p;
+})();
+let activeParams: HandParams = EXACT;
+
+function rig(fly: V3, handParams: HandParams = activeParams, seed = 1): Rig {
   const world = createWorld(seed, [
     { role: 'human', controller: 'ai', spawn: [HUMAN.x, HUMAN.y, HUMAN.z] },
     { role: 'fly', controller: 'ai', spawn: [fly.x, fly.y, fly.z] },
@@ -136,137 +148,149 @@ function runStrike(
 const killed = (events: SimEvent[]): boolean => events.some((e) => e.type === 'HitConfirmed');
 const flyPos = (r: Rig): V3 => vFromArray(r.world.agents[1]?.position ?? [0, 0, 0]);
 
-describe('MVP-HIT-01 strike pins the fly on a hard surface', () => {
-  it('a palm pressing a landed fly on the nightstand at 3 m/s kills it in 500 of 500 cases', () => {
-    const rng = new SeededRng(101);
-    let kills = 0;
-    for (let n = 0; n < 500; n++) {
-      const fly = v3(-1.08 + rng.nextFloat() * 0.1, TOP + FLY_R, -1.68 + rng.nextFloat() * 0.08);
-      const r = rig(fly);
-      expect(r.flight.get(1)?.mode).toBe('landed');
-      const aim = v3(
-        fly.x + (rng.nextFloat() - 0.5) * 0.03,
-        TOP,
-        fly.z + (rng.nextFloat() - 0.5) * 0.03,
-      );
-      placeAtHover(r, aim, true);
-      strike(r, aim, 0); // power 0 = 3 m/s peak
-      const events = runStrike(r);
-      const impact = events.find((e) => e.type === 'HandImpact');
-      expect(impact?.type === 'HandImpact' ? impact.speed : 0).toBeCloseTo(3, 4);
-      if (killed(events)) kills++;
-    }
-    expect(kills).toBe(500);
-  });
-});
-
-describe('MVP-HIT-02 soft surfaces and open air only stun', () => {
-  it('0 kills in 500 strikes on a fly sitting on the blanket at 3 m/s', () => {
-    const rng = new SeededRng(202);
-    let kills = 0;
-    let stunned = 0;
-    for (let n = 0; n < 500; n++) {
-      const fly = v3(-0.55 + rng.nextFloat() * 0.1, 0.54 + FLY_R, -0.95 + rng.nextFloat() * 0.1);
-      const r = rig(fly);
-      expect(r.flight.get(1)?.surfaceId).toBe('blanket');
-      const aim = v3(
-        fly.x + (rng.nextFloat() - 0.5) * 0.03,
-        0.54,
-        fly.z + (rng.nextFloat() - 0.5) * 0.03,
-      );
-      placeAtHover(r, aim, true);
-      strike(r, aim, 0);
-      const events = runStrike(r);
-      if (killed(events)) kills++;
-      if (events.some((e) => e.type === 'FlyStunned' && e.cause === 'soft')) stunned++;
-    }
-    expect(kills).toBe(0);
-    expect(stunned).toBe(500);
+describe.each([
+  { name: 'normal', params: EXACT },
+  { name: 'rage', params: RAGE_EXACT },
+])('hands in $name state', ({ params }) => {
+  beforeEach(() => {
+    activeParams = params;
   });
 
-  it('0 kills in 500 strikes at full range of power on a fly hovering in open air', () => {
-    const rng = new SeededRng(303);
-    let kills = 0;
-    let knocked = 0;
-    for (let n = 0; n < 500; n++) {
-      const fly = v3(
-        -1.0 + rng.nextFloat() * 0.1,
-        0.95 + rng.nextFloat() * 0.1,
-        -1.05 + rng.nextFloat() * 0.1,
-      );
-      const r = rig(fly);
-      expect(r.flight.get(1)?.mode).toBe('flying');
-      placeAtHover(r, fly, false);
-      strike(r, fly, rng.nextFloat());
-      const events = runStrike(r);
-      if (killed(events)) kills++;
-      if (events.some((e) => e.type === 'FlyStunned' && e.cause === 'air')) knocked++;
-      expect(events.some((e) => e.type === 'FlyStunned' && e.cause !== 'air')).toBe(false);
-    }
-    expect(kills).toBe(0);
-    // Since M2 the air ahead of a slow hand blows some flies clear before contact (MVP-HIT-06).
-    expect(knocked).toBeGreaterThan(400);
+  describe('MVP-HIT-01 strike pins the fly on a hard surface', () => {
+    it('a palm pressing a landed fly on the nightstand at 3 m/s kills it in 500 of 500 cases', () => {
+      const rng = new SeededRng(101);
+      let kills = 0;
+      for (let n = 0; n < 500; n++) {
+        const fly = v3(-1.08 + rng.nextFloat() * 0.1, TOP + FLY_R, -1.68 + rng.nextFloat() * 0.08);
+        const r = rig(fly);
+        expect(r.flight.get(1)?.mode).toBe('landed');
+        const aim = v3(
+          fly.x + (rng.nextFloat() - 0.5) * 0.03,
+          TOP,
+          fly.z + (rng.nextFloat() - 0.5) * 0.03,
+        );
+        placeAtHover(r, aim, true);
+        strike(r, aim, 0); // power 0 = 3 m/s peak
+        const events = runStrike(r);
+        const impact = events.find((e) => e.type === 'HandImpact');
+        expect(impact?.type === 'HandImpact' ? impact.speed : 0).toBeCloseTo(
+          activeParams.strikeSpeedMin,
+          4,
+        );
+        if (killed(events)) kills++;
+      }
+      expect(kills).toBe(500);
+    });
   });
-});
 
-describe('MVP-HIT-05 finger gaps', () => {
-  it('500 slaps with the fly between two fingers: alive exactly when the gap is wider than 9 mm', () => {
-    const rng = new SeededRng(505);
-    const threshold = minEscapeGap();
-    let alive = 0;
-    let dead = 0;
-    let checked = 0;
-    while (checked < 500) {
-      const power = rng.nextFloat();
-      const aim = v3(
-        -1.04 + (rng.nextFloat() - 0.5) * 0.02,
-        TOP,
-        -1.6 + (rng.nextFloat() - 0.5) * 0.02,
-      );
-      // Predict the final pose: palm flat on the nightstand, fingers toward -Z.
-      const spread =
-        DEFAULT_HAND_PARAMS.spreadAtRest +
-        (DEFAULT_HAND_PARAMS.spreadAtFullPower - DEFAULT_HAND_PARAMS.spreadAtRest) * power;
-      const pose = {
-        palm: v3(aim.x, TOP + 0.012, aim.z),
-        facing: v3(0, -1, 0),
-        fingers: v3(0, 0, -1),
-        side: 'left' as const,
-        spread,
-      };
-      const pairs = [
-        ['index', 'middle'],
-        ['middle', 'ring'],
-        ['ring', 'little'],
-      ] as const;
-      const pair = pairs[Math.floor(rng.nextFloat() * 3)] ?? pairs[0];
-      const u = 0.053 + rng.nextFloat() * 0.06;
-      const a = fingerAxis(pair[0], spread);
-      const b = fingerAxis(pair[1], spread);
-      const wa = a.w + ((u - a.u) / a.du) * a.dw;
-      const wb = b.w + ((u - b.u) / b.du) * b.dw;
-      // Put the fly in the open part of the gap: off-centre only as far as it still fits.
-      const slack = Math.max(0, (wa - wb - 2 * 0.009 - threshold) / 2) * 0.8;
-      const w = (wa + wb) / 2 + (rng.nextFloat() * 2 - 1) * slack;
-      const fly = v3(pose.palm.x + w, TOP + FLY_R, pose.palm.z - u);
-      const predicted = fingerGapAt(pose, fly);
-      if (!predicted || Math.abs(predicted.gap - threshold) < 1e-4) continue;
+  describe('MVP-HIT-02 soft surfaces and open air only stun', () => {
+    it('0 kills in 500 strikes on a fly sitting on the blanket at 3 m/s', () => {
+      const rng = new SeededRng(202);
+      let kills = 0;
+      let stunned = 0;
+      for (let n = 0; n < 500; n++) {
+        const fly = v3(-0.55 + rng.nextFloat() * 0.1, 0.54 + FLY_R, -0.95 + rng.nextFloat() * 0.1);
+        const r = rig(fly);
+        expect(r.flight.get(1)?.surfaceId).toBe('blanket');
+        const aim = v3(
+          fly.x + (rng.nextFloat() - 0.5) * 0.03,
+          0.54,
+          fly.z + (rng.nextFloat() - 0.5) * 0.03,
+        );
+        placeAtHover(r, aim, true);
+        strike(r, aim, 0);
+        const events = runStrike(r);
+        if (killed(events)) kills++;
+        if (events.some((e) => e.type === 'FlyStunned' && e.cause === 'soft')) stunned++;
+      }
+      expect(kills).toBe(0);
+      expect(stunned).toBe(500);
+    });
 
-      const r = rig(fly);
-      placeAtHover(r, aim, true);
-      strike(r, aim, power);
-      const events = runStrike(r);
-      // Expected result from the final hand pose, with the same data the hit system reads.
-      const gap = fingerGapAt(r.hand, fly);
-      if (!gap || Math.abs(gap.gap - threshold) < 1e-4) continue;
-      checked++;
-      const shouldLive = gap.gap > threshold;
-      expect(killed(events), `gap ${(gap.gap * 1000).toFixed(2)} mm`).toBe(!shouldLive);
-      if (shouldLive) alive++;
-      else dead++;
-    }
-    expect(alive).toBeGreaterThan(50);
-    expect(dead).toBeGreaterThan(50);
+    it('0 kills in 500 strikes at full range of power on a fly hovering in open air', () => {
+      const rng = new SeededRng(303);
+      let kills = 0;
+      let knocked = 0;
+      for (let n = 0; n < 500; n++) {
+        const fly = v3(
+          -1.0 + rng.nextFloat() * 0.1,
+          0.95 + rng.nextFloat() * 0.1,
+          -1.05 + rng.nextFloat() * 0.1,
+        );
+        const r = rig(fly);
+        expect(r.flight.get(1)?.mode).toBe('flying');
+        placeAtHover(r, fly, false);
+        strike(r, fly, rng.nextFloat());
+        const events = runStrike(r);
+        if (killed(events)) kills++;
+        if (events.some((e) => e.type === 'FlyStunned' && e.cause === 'air')) knocked++;
+        expect(events.some((e) => e.type === 'FlyStunned' && e.cause !== 'air')).toBe(false);
+      }
+      expect(kills).toBe(0);
+      // Since M2 the air ahead of a slow hand blows some flies clear before contact (MVP-HIT-06).
+      expect(knocked).toBeGreaterThan(400);
+    });
+  });
+
+  describe('MVP-HIT-05 finger gaps', () => {
+    it('500 slaps with the fly between two fingers: alive exactly when the gap is wider than 9 mm', () => {
+      const rng = new SeededRng(505);
+      const threshold = minEscapeGap();
+      let alive = 0;
+      let dead = 0;
+      let checked = 0;
+      while (checked < 500) {
+        const power = rng.nextFloat();
+        const aim = v3(
+          -1.04 + (rng.nextFloat() - 0.5) * 0.02,
+          TOP,
+          -1.6 + (rng.nextFloat() - 0.5) * 0.02,
+        );
+        // Predict the final pose: palm flat on the nightstand, fingers toward -Z.
+        const spread =
+          activeParams.spreadAtRest +
+          (activeParams.spreadAtFullPower - activeParams.spreadAtRest) * power;
+        const pose = {
+          palm: v3(aim.x, TOP + 0.012, aim.z),
+          facing: v3(0, -1, 0),
+          fingers: v3(0, 0, -1),
+          side: 'left' as const,
+          spread,
+        };
+        const pairs = [
+          ['index', 'middle'],
+          ['middle', 'ring'],
+          ['ring', 'little'],
+        ] as const;
+        const pair = pairs[Math.floor(rng.nextFloat() * 3)] ?? pairs[0];
+        const u = 0.053 + rng.nextFloat() * 0.06;
+        const a = fingerAxis(pair[0], spread);
+        const b = fingerAxis(pair[1], spread);
+        const wa = a.w + ((u - a.u) / a.du) * a.dw;
+        const wb = b.w + ((u - b.u) / b.du) * b.dw;
+        // Put the fly in the open part of the gap: off-centre only as far as it still fits.
+        const slack = Math.max(0, (wa - wb - 2 * 0.009 - threshold) / 2) * 0.8;
+        const w = (wa + wb) / 2 + (rng.nextFloat() * 2 - 1) * slack;
+        const fly = v3(pose.palm.x + w, TOP + FLY_R, pose.palm.z - u);
+        const predicted = fingerGapAt(pose, fly);
+        if (!predicted || Math.abs(predicted.gap - threshold) < 1e-4) continue;
+
+        const r = rig(fly);
+        placeAtHover(r, aim, true);
+        strike(r, aim, power);
+        const events = runStrike(r);
+        // Expected result from the final hand pose, with the same data the hit system reads.
+        const gap = fingerGapAt(r.hand, fly);
+        if (!gap || Math.abs(gap.gap - threshold) < 1e-4) continue;
+        checked++;
+        const shouldLive = gap.gap > threshold;
+        expect(killed(events), `gap ${(gap.gap * 1000).toFixed(2)} mm`).toBe(!shouldLive);
+        if (shouldLive) alive++;
+        else dead++;
+      }
+      expect(alive).toBeGreaterThan(50);
+      expect(dead).toBeGreaterThan(50);
+    });
   });
 });
 

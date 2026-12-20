@@ -1,5 +1,6 @@
 import type { AgentSpec, SimEvent } from '@hvf/core';
-import type { PlayerRole } from './match.ts';
+import type { Difficulty } from './difficulty.ts';
+import type { MatchHud, MatchSummary, PlayerRole } from './match.ts';
 
 /**
  * Messages between the main thread and the sim Web Worker (TDD 3.2). Plain postMessage with
@@ -15,6 +16,7 @@ export type ToWorker =
       readonly mapId: string;
       readonly playerRole: PlayerRole;
       readonly durationSeconds: number;
+      readonly difficulty?: Difficulty;
     }
   /** Free test room with agents placed by hand and no clock (strike tests from Phase 0). */
   | {
@@ -28,6 +30,8 @@ export type ToWorker =
   | { readonly type: 'command'; readonly agent: number; readonly command: Int16Array }
   | { readonly type: 'pause' }
   | { readonly type: 'resume' }
+  /** The Rage cinematic finished or was skipped: the frozen world may run again (MVP-MATCH-05). */
+  | { readonly type: 'cinematicDone' }
   /** Determinism self-test (MVP-TECH-01): run the scripted match headless and report the hash. */
   | { readonly type: 'selftest'; readonly seed: number; readonly ticks: number };
 
@@ -43,6 +47,10 @@ export type FromWorker =
       readonly pose: Float32Array;
     }
   | { readonly type: 'events'; readonly events: readonly SimEvent[] }
+  /** HUD numbers after each batch of ticks (match mode only). */
+  | { readonly type: 'hud'; readonly hud: MatchHud }
+  /** Sent once when the match ends: everything the results screen needs. */
+  | { readonly type: 'result'; readonly summary: MatchSummary }
   | {
       readonly type: 'selftest';
       readonly seed: number;

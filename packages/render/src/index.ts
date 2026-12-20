@@ -2,3 +2,5 @@ export * from './interpolate.ts';
 export * from './renderer.ts';
 export * from './actors.ts';
 export * from './camera.ts';
+export * from './lighting.ts';
+export * from './surfaces.ts';

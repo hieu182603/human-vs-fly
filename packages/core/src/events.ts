@@ -114,8 +114,39 @@ export type SimEvent =
       readonly type: 'MatchEnded';
       readonly tick: number;
       readonly winner: 'human' | 'fly';
-      /** kill: the fly died; timeout: the match clock ran out (MVP-MATCH-02). */
-      readonly reason: 'kill' | 'timeout';
+      /**
+       * kill: the fly died; timeout: the match clock ran out; forfeit: the 45 s rage ended with
+       * the fly alive and the human gave up (MVP-MATCH-02).
+       */
+      readonly reason: 'kill' | 'timeout' | 'forfeit';
+    }
+  /** A strike ended without touching a fly (MVP-MATCH-03 miss count, MVP-AIH-05 +4 Annoyance). */
+  | {
+      readonly type: 'StrikeMissed';
+      readonly tick: number;
+      readonly human: AgentId;
+      readonly hand: 'left' | 'right';
+    }
+  /**
+   * The human's Annoyance changed (MVP-AIH-05). delta is signed and already scaled by the
+   * difficulty factor; total is the value after the change, 0..100. The match rules read it for
+   * the fly's score and the HUD.
+   */
+  | {
+      readonly type: 'AnnoyanceChanged';
+      readonly tick: number;
+      readonly human: AgentId;
+      readonly delta: number;
+      readonly total: number;
+    }
+  /** MVP-MATCH-05: the Rage cinematic is over and the 45 s rage clock starts. */
+  | { readonly type: 'RageStarted'; readonly tick: number; readonly human: AgentId }
+  /** MVP-MATCH-05: the rage clock ran out (exhausted) or the fly died during it (killed). */
+  | {
+      readonly type: 'RageEnded';
+      readonly tick: number;
+      readonly human: AgentId;
+      readonly outcome: 'exhausted' | 'killed';
     }
   | {
       readonly type: 'HandImpact';
@@ -135,6 +166,11 @@ export class EventQueue {
 
   push(event: SimEvent): void {
     this.items.push(event);
+  }
+
+  /** Events raised so far this tick, without draining (rules that observe other systems). */
+  peek(): readonly SimEvent[] {
+    return this.items;
   }
 
   drain(): SimEvent[] {

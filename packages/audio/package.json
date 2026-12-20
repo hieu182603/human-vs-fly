@@ -5,7 +5,9 @@
   "description": "Web Audio: HRTF buzz, material-dependent hit sounds, mix buses.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./music": "./src/music.ts",
+    "./direction": "./src/direction.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkLicenses, parseLicenseTable } from './licenses.ts';
+import { checkLicenses, checkShippedBudgets, parseLicenseTable } from './licenses.ts';
 
 const HEADER = `| Asset | Đường dẫn trong repo | Nguồn | License | Ngày tải | Ghi chú |
 | ----- | -------------------- | ----- | ------- | -------- | ------- |
@@ -46,5 +46,23 @@ describe('MVP-MAP-07 asset license check', () => {
       'assets/textures/oak.ktx2',
     ]);
     expect(checkLicenses(root)).toEqual([]);
+  });
+});
+
+describe('MVP-MAP-07 shipped file sizes', () => {
+  it('flags a shipped file over its limit and ignores raw source files in assets/', () => {
+    const root = repo('', []);
+    const big = (rel: string, bytes: number): void => {
+      mkdirSync(join(root, rel, '..'), { recursive: true });
+      writeFileSync(join(root, rel), Buffer.alloc(bytes));
+    };
+    big('apps/web/public/music/menu.mp3', 3 * 1024 * 1024);
+    big('apps/web/public/music/ok.mp3', 1024 * 1024);
+    big('apps/web/public/models/fly.glb', 9 * 1024 * 1024);
+    big('assets/raw/huge.glb', 70 * 1024 * 1024);
+    expect(checkShippedBudgets(root)).toEqual([
+      'apps/web/public/models/fly.glb: 9.0 MB is over the 8 MB limit for this file type',
+      'apps/web/public/music/menu.mp3: 3.0 MB is over the 2 MB limit for this file type',
+    ]);
   });
 });

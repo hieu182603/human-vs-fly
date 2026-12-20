@@ -17,11 +17,18 @@ export interface Surface {
   /** Hard surfaces let a strike pinch the fly; soft ones (blanket) absorb it. */
   readonly hardness: 'hard' | 'soft';
   readonly landable: boolean;
+  /**
+   * How well a fly stands out against this surface, 0..1 (1: a dark fly on white linen, 0: invisible).
+   * Perception uses it for the human's chance to see a fly (MVP-AIH-01). 0.8 when left out.
+   */
+  readonly contrast?: number;
 }
 
 export interface FoodSource {
   readonly id: string;
   readonly position: Vec3;
+  /** Id of the prop this food sits in (the glass); when that prop spills the source moves to the floor (MVP-MAP-05). */
+  readonly prop?: string;
 }
 
 export interface DarkZone {
@@ -57,6 +64,32 @@ export interface PropDef {
 
 export type RoomLight = 'ceiling' | 'nightlight';
 
+/**
+ * A place the fly can hide (MVP-MAP-04): it lands on `surface` at `position`, facing `normal`, and
+ * reaches it through the open-air points of `entry` in order (the last one is where the final
+ * approach to the landing point starts). `light` is how bright it is there, 0..1.
+ */
+export interface HideSpot {
+  readonly id: string;
+  readonly surface: string;
+  readonly position: Vec3;
+  readonly normal: Vec3;
+  readonly entry: readonly Vec3[];
+  readonly light: number;
+}
+
+/** A point on the floor the human can walk through (MVP-AIH-06); y is the floor height. */
+export interface NavNode {
+  readonly id: string;
+  readonly position: Vec3;
+}
+
+/** The walkable graph of a map: nodes and the pairs of node ids a person can walk between. */
+export interface HumanNav {
+  readonly nodes: readonly NavNode[];
+  readonly edges: readonly (readonly [string, string])[];
+}
+
 /** A light switch the human can reach with a hand (MVP-HAND-09). */
 export interface LightSwitch {
   readonly id: string;
@@ -75,6 +108,10 @@ export interface MapDefinition {
   readonly switches: readonly LightSwitch[];
   /** Waypoints the human may walk along. */
   readonly humanRoute: readonly Vec3[];
+  /** Hiding places of the fly (MVP-MAP-04). */
+  readonly hideSpots: readonly HideSpot[];
+  /** Walkable graph the human AI follows when it searches and chases (MVP-AIH-06). */
+  readonly humanNav: HumanNav;
   /** Human agent position at match start (the seat point on the bed edge, MVP-FLOW-04). */
   readonly humanStart: Vec3;
   /** Where the human's face is while lying asleep at match start. */
@@ -169,6 +206,97 @@ export function validateMap(map: MapDefinition): string[] {
       if (boxDistance(s.box, p) < FLY_SPAWN_CLEARANCE)
         errors.push(`flySpawns[${i}]: inside or touching ${s.id}`);
   });
+  errors.push(...validateHideSpots(map), ...validateNav(map));
+  for (const s of map.surfaces) {
+    if (s.hardness !== 'hard' && s.hardness !== 'soft')
+      errors.push(`surface ${s.id}: hardness must be hard or soft`);
+    if (s.contrast !== undefined && (s.contrast < 0 || s.contrast > 1))
+      errors.push(`surface ${s.id}: contrast must be 0..1`);
+  }
+  for (const f of map.food) {
+    if (f.prop !== undefined && !map.props.some((p) => p.id === f.prop))
+      errors.push(`food ${f.id}: unknown prop ${f.prop}`);
+  }
+  return errors;
+}
+
+/** How far a hide spot or its entry may be from a box face and still count as touching it, metres. */
+const FACE_TOLERANCE = 0.02;
+
+/** Distance from the point to the face of a box the unit axis normal points out of (large when off the face). */
+function faceDistance(b: Aabb, p: Vec3, n: Vec3): number {
+  for (let i = 0; i < 3; i++) {
+    const ni = n[i] as number;
+    if (ni === 0) continue;
+    const plane = ni > 0 ? (b.max[i] as number) : (b.min[i] as number);
+    const off = ((p[i] as number) - plane) * (ni > 0 ? 1 : -1);
+    for (let j = 0; j < 3; j++) {
+      if (j === i) continue;
+      const v = p[j] as number;
+      if (v < (b.min[j] as number) - FACE_TOLERANCE || v > (b.max[j] as number) + FACE_TOLERANCE)
+        return Infinity;
+    }
+    return off;
+  }
+  return Infinity;
+}
+
+/** Hiding places (MVP-MAP-04): on a real surface face, with an entry in the open and a light level. */
+function validateHideSpots(map: MapDefinition): string[] {
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  for (const h of map.hideSpots) {
+    if (seen.has(h.id)) errors.push(`duplicate hide spot id: ${h.id}`);
+    seen.add(h.id);
+    const s = map.surfaces.find((x) => x.id === h.surface);
+    if (!s) {
+      errors.push(`hide spot ${h.id}: unknown surface ${h.surface}`);
+      continue;
+    }
+    if (!s.landable) errors.push(`hide spot ${h.id}: surface ${h.surface} is not landable`);
+    const axes = h.normal.filter((v) => v !== 0);
+    if (axes.length !== 1 || Math.abs(axes[0] as number) !== 1)
+      errors.push(`hide spot ${h.id}: normal must be a unit axis`);
+    else {
+      const d = faceDistance(s.box, h.position, h.normal);
+      if (!(d >= 0 && d <= FACE_TOLERANCE))
+        errors.push(`hide spot ${h.id}: position is not on the face of ${h.surface}`);
+    }
+    if (h.light < 0 || h.light > 1) errors.push(`hide spot ${h.id}: light must be 0..1`);
+    if (h.entry.length === 0) errors.push(`hide spot ${h.id}: needs an entry`);
+    for (const p of [h.position, ...h.entry])
+      if (!inside(p, map.bounds)) errors.push(`hide spot ${h.id}: point outside bounds`);
+    for (const p of h.entry)
+      for (const o of map.surfaces)
+        if (boxDistance(o.box, p) < 0.005) errors.push(`hide spot ${h.id}: entry inside ${o.id}`);
+  }
+  return errors;
+}
+
+/** The walking graph (MVP-AIH-06): nodes in bounds, edges between known nodes, one connected piece. */
+function validateNav(map: MapDefinition): string[] {
+  const errors: string[] = [];
+  const nodes = map.humanNav.nodes;
+  const ids = new Set(nodes.map((n) => n.id));
+  if (ids.size !== nodes.length) errors.push('humanNav: duplicate node id');
+  for (const n of nodes)
+    if (!inside(n.position, map.bounds)) errors.push(`humanNav: node ${n.id} outside bounds`);
+  for (const [a, b] of map.humanNav.edges)
+    if (!ids.has(a) || !ids.has(b)) errors.push(`humanNav: edge ${a}-${b} has an unknown node`);
+  if (nodes.length > 0 && errors.length === 0) {
+    const reach = new Set<string>([(nodes[0] as NavNode).id]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [a, b] of map.humanNav.edges) {
+        if (reach.has(a) !== reach.has(b)) {
+          reach.add(a);
+          reach.add(b);
+          grew = true;
+        }
+      }
+    }
+    if (reach.size !== nodes.length) errors.push('humanNav: the graph is not connected');
+  }
   return errors;
 }
 
@@ -213,6 +341,14 @@ export const GRAYBOX_ROOM: MapDefinition = {
     [0, 0, 1],
     [1.2, 0, 1],
   ],
+  hideSpots: [],
+  humanNav: {
+    nodes: [
+      { id: 'a', position: [0, 0, 1] },
+      { id: 'b', position: [1.2, 0, 1] },
+    ],
+    edges: [['a', 'b']],
+  },
   humanStart: [0, 0.5, 1],
   humanFace: [0, 1.2, 1],
   flySpawns: [
@@ -228,8 +364,9 @@ const box = (
   min: Vec3,
   max: Vec3,
   hardness: 'hard' | 'soft',
+  contrast = 0.8,
   landable = true,
-): Surface => ({ id, box: { min, max }, hardness, landable });
+): Surface => ({ id, box: { min, max }, hardness, landable, contrast });
 
 /**
  * Phase 0 bedroom gray box: the MVP room (spec MVP-MAP-01, 3.5 x 2.7 x 4 m) built from plain
@@ -242,27 +379,30 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
   name: 'Phòng ngủ (khối xám)',
   bounds: { min: [-1.75, 0, -2], max: [1.75, 2.7, 2] },
   surfaces: [
-    box('floor', [-1.75, -0.05, -2], [1.75, 0, 2], 'hard'),
-    box('ceiling', [-1.75, 2.7, -2], [1.75, 2.75, 2], 'hard'),
-    box('wall-north', [-1.8, 0, -2.05], [1.8, 2.7, -2], 'hard'),
-    box('wall-south', [-1.8, 0, 2], [1.8, 2.7, 2.05], 'hard'),
-    box('wall-west', [-1.8, 0, -2], [-1.75, 2.7, 2], 'hard'),
-    box('wall-east', [1.75, 0, -2], [1.8, 2.7, 2], 'hard'),
-    box('headboard', [-0.85, 0, -2], [0.85, 1.05, -1.94], 'hard'),
-    box('mattress', [-0.8, 0.2, -1.94], [0.8, 0.5, 0.06], 'soft'),
-    box('blanket', [-0.8, 0.5, -1.2], [0.8, 0.54, 0.06], 'soft'),
-    box('pillow', [-0.7, 0.5, -1.9], [0.7, 0.62, -1.5], 'soft'),
-    box('nightstand-left', [-1.4, 0, -2], [-0.9, 0.55, -1.55], 'hard'),
-    box('nightstand-right', [0.9, 0, -2], [1.4, 0.55, -1.55], 'hard'),
-    box('lamp-base', [1.2, 0.55, -1.93], [1.3, 0.85, -1.83], 'hard'),
-    box('lamp-shade', [1.13, 0.85, -2], [1.37, 1.03, -1.76], 'hard'),
-    box('soda-glass', [-1.21, 0.55, -1.81], [-1.15, 0.67, -1.75], 'hard'),
-    box('phone', [0.98, 0.55, -1.76], [1.06, 0.558, -1.6], 'hard'),
-    box('wardrobe', [-1.75, 0, 0.6], [-1.15, 2.1, 1.8], 'hard'),
-    box('curtain', [1.68, 0.3, -0.8], [1.75, 2.4, 0.8], 'soft'),
-    box('ceiling-lamp', [-0.2, 2.55, -0.2], [0.2, 2.7, 0.2], 'hard'),
+    box('floor', [-1.75, -0.05, -2], [1.75, 0, 2], 'hard', 0.6),
+    box('ceiling', [-1.75, 2.7, -2], [1.75, 2.75, 2], 'hard', 0.85),
+    box('wall-north', [-1.8, 0, -2.05], [1.8, 2.7, -2], 'hard', 0.8),
+    box('wall-south', [-1.8, 0, 2], [1.8, 2.7, 2.05], 'hard', 0.8),
+    box('wall-west', [-1.8, 0, -2], [-1.75, 2.7, 2], 'hard', 0.8),
+    box('wall-east', [1.75, 0, -2], [1.8, 2.7, 2], 'hard', 0.8),
+    box('headboard', [-0.85, 0, -2], [0.85, 1.05, -1.94], 'hard', 0.5),
+    box('mattress', [-0.8, 0.2, -1.94], [0.8, 0.5, 0.06], 'soft', 0.8),
+    box('blanket', [-0.8, 0.5, -1.2], [0.8, 0.54, 0.06], 'soft', 0.7),
+    // A ridge of the blanket: its foot-side face is a fold the fly can hide in.
+    box('blanket-fold', [-0.5, 0.54, -0.7], [0.5, 0.6, -0.5], 'soft', 0.7),
+    box('pillow', [-0.7, 0.5, -1.9], [0.7, 0.62, -1.5], 'soft', 1),
+    box('nightstand-left', [-1.4, 0, -2], [-0.9, 0.55, -1.55], 'hard', 0.5),
+    box('nightstand-right', [0.9, 0, -2], [1.4, 0.55, -1.55], 'hard', 0.5),
+    box('lamp-base', [1.2, 0.55, -1.93], [1.3, 0.85, -1.83], 'hard', 0.5),
+    box('lamp-shade', [1.13, 0.85, -2], [1.37, 1.03, -1.76], 'hard', 0.9),
+    box('soda-glass', [-1.21, 0.55, -1.81], [-1.15, 0.67, -1.75], 'hard', 0.6),
+    box('phone', [0.98, 0.55, -1.76], [1.06, 0.558, -1.6], 'hard', 0.3),
+    box('wardrobe', [-1.75, 0, 0.6], [-1.15, 2.1, 1.8], 'hard', 0.4),
+    // The curtain hangs 6 cm off the east wall, so a fly can hide in the gap behind it.
+    box('curtain', [1.61, 0.3, -0.8], [1.69, 2.4, 0.8], 'soft', 0.5),
+    box('ceiling-lamp', [-0.2, 2.55, -0.2], [0.2, 2.7, 0.2], 'hard', 0.9),
   ],
-  food: [{ id: 'soda', position: [-1.18, 0.68, -1.78] }],
+  food: [{ id: 'soda', position: [-1.18, 0.68, -1.78], prop: 'glass' }],
   darkZones: [
     { id: 'under-bed', box: { min: [-0.8, 0, -1.94], max: [0.8, 0.2, 0.06] }, light: 0.05 },
   ],
@@ -308,6 +448,92 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
     [0.75, 0, -1.3],
     [0.75, 0, 1.5],
   ],
+  // MVP-MAP-04: five hiding places. Each has an entry through open air and a landing on a face.
+  hideSpots: [
+    {
+      id: 'under-bed',
+      surface: 'mattress',
+      position: [0.1, 0.2, -0.9],
+      normal: [0, -1, 0],
+      entry: [
+        [1.0, 0.1, -0.9],
+        [0.1, 0.1, -0.9],
+      ],
+      light: 0.05,
+    },
+    {
+      id: 'behind-curtain',
+      surface: 'wall-east',
+      position: [1.75, 1.2, 0],
+      normal: [-1, 0, 0],
+      entry: [
+        [1.45, 2.55, 0],
+        [1.72, 2.55, 0],
+        [1.72, 1.2, 0],
+      ],
+      light: 0.2,
+    },
+    {
+      id: 'blanket-fold',
+      surface: 'blanket-fold',
+      position: [0, 0.57, -0.5],
+      normal: [0, 0, 1],
+      entry: [
+        [0, 0.9, 0.8],
+        [0, 0.57, -0.3],
+      ],
+      light: 0.5,
+    },
+    {
+      id: 'ceiling',
+      surface: 'ceiling',
+      position: [0.9, 2.7, -0.9],
+      normal: [0, -1, 0],
+      entry: [
+        [0.9, 2.2, -0.9],
+        [0.9, 2.55, -0.9],
+      ],
+      light: 0.3,
+    },
+    {
+      id: 'lamp-shade',
+      surface: 'lamp-shade',
+      position: [1.16, 0.85, -1.85],
+      normal: [0, -1, 0],
+      entry: [
+        [1.1, 0.72, -1.7],
+        [1.16, 0.72, -1.85],
+      ],
+      light: 0.6,
+    },
+  ],
+  // MVP-AIH-06: the floor the human can walk. Nodes keep 0.28 m clear of furniture and walls.
+  humanNav: {
+    nodes: [
+      { id: 'bed-head', position: [1.15, 0, -1.3] },
+      { id: 'right-mid', position: [1.15, 0, -0.5] },
+      { id: 'right-foot', position: [1.15, 0, 0.5] },
+      { id: 'foot-right', position: [0.9, 0, 1.3] },
+      { id: 'foot-mid', position: [0, 0, 1.3] },
+      { id: 'door', position: [-0.6, 0, 1.5] },
+      { id: 'foot-left', position: [-0.7, 0, 0.9] },
+      { id: 'left-foot', position: [-0.95, 0, 0.35] },
+      { id: 'left-mid', position: [-1.28, 0, 0.25] },
+      { id: 'left-head', position: [-1.28, 0, -1] },
+    ],
+    edges: [
+      ['bed-head', 'right-mid'],
+      ['right-mid', 'right-foot'],
+      ['right-foot', 'foot-right'],
+      ['foot-right', 'foot-mid'],
+      ['foot-mid', 'door'],
+      ['door', 'foot-left'],
+      ['foot-mid', 'foot-left'],
+      ['foot-left', 'left-foot'],
+      ['left-foot', 'left-mid'],
+      ['left-mid', 'left-head'],
+    ],
+  },
   humanStart: [0.75, 0.5, -1.3],
   // Lying on the back, head on the pillow (seat point + @hvf/hands lyingEye).
   humanFace: [0.35, 0.72, -1.68],

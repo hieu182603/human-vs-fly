@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { startMatch } from './flow.ts';
 
 test('MVP-TECH-01: the browser worker gives the same scripted-match hash as Node', async ({
   page,
@@ -16,7 +17,7 @@ test('fly role: after the countdown the fly climbs with Space', async ({ page })
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?seed=1');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-  await page.getByRole('button', { name: 'Chơi vai ruồi' }).click();
+  await startMatch(page, 'Ruồi');
   await expect(page.locator('body')).toHaveAttribute('data-match-phase', 'playing', {
     timeout: 15_000,
   });

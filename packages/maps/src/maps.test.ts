@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sweepSphere, v3 } from '@hvf/core';
 import {
   BEDROOM_GRAYBOX,
   FLY_SPAWN_COUNT,
@@ -85,5 +86,157 @@ describe('MVP-FLOW-04 match start points', () => {
     expect(validateMap({ ...BEDROOM_GRAYBOX, flySpawns: [[0.2, 1.2, 1.4]] })).toContain(
       'flySpawns: exactly 4 points are required',
     );
+  });
+});
+
+describe('MVP-MAP-01 layout', () => {
+  const ids = new Set(BEDROOM_GRAYBOX.surfaces.map((s) => s.id));
+  const size = (axis: number): number =>
+    (BEDROOM_GRAYBOX.bounds.max[axis] as number) - (BEDROOM_GRAYBOX.bounds.min[axis] as number);
+
+  it('is about 3.5 x 4 x 2.7 m', () => {
+    expect(size(0)).toBeGreaterThan(3.2);
+    expect(size(0)).toBeLessThan(4);
+    expect(size(2)).toBeGreaterThan(3.8);
+    expect(size(2)).toBeLessThan(4.2);
+    expect(size(1)).toBeCloseTo(2.7, 1);
+  });
+
+  it('holds every piece of furniture the spec lists', () => {
+    for (const id of [
+      'mattress',
+      'nightstand-left',
+      'nightstand-right',
+      'lamp-shade',
+      'soda-glass',
+      'phone',
+      'wardrobe',
+      'curtain',
+      'ceiling',
+    ])
+      expect(ids.has(id), id).toBe(true);
+    expect(BEDROOM_GRAYBOX.switches.map((s) => s.light).sort()).toEqual(['ceiling', 'nightlight']);
+  });
+
+  it('declares everything the spec says a map JSON declares', () => {
+    for (const key of [
+      'surfaces',
+      'food',
+      'darkZones',
+      'hideSpots',
+      'props',
+      'humanNav',
+      'humanStart',
+      'flySpawns',
+    ] as const)
+      expect(BEDROOM_GRAYBOX[key], key).toBeDefined();
+    expect(BEDROOM_GRAYBOX.darkZones.length).toBeGreaterThan(0);
+    expect(BEDROOM_GRAYBOX.props.length).toBeGreaterThan(0);
+  });
+
+  it('survives a JSON round trip unchanged and still validates', () => {
+    const copy = JSON.parse(JSON.stringify(BEDROOM_GRAYBOX)) as MapDefinition;
+    expect(copy).toEqual(BEDROOM_GRAYBOX);
+    expect(validateMap(copy)).toEqual([]);
+  });
+
+  it('gives every surface a hardness and a contrast between 0 and 1', () => {
+    for (const s of BEDROOM_GRAYBOX.surfaces) {
+      expect(['hard', 'soft']).toContain(s.hardness);
+      expect(s.contrast ?? 0.8).toBeGreaterThanOrEqual(0);
+      expect(s.contrast ?? 0.8).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe('MVP-MAP-04 hiding places', () => {
+  it('has the five places of the spec, each on a surface the fly can land on', () => {
+    const spots = BEDROOM_GRAYBOX.hideSpots;
+    expect(spots.map((h) => h.id).sort()).toEqual(
+      ['behind-curtain', 'blanket-fold', 'ceiling', 'lamp-shade', 'under-bed'].sort(),
+    );
+    for (const h of spots) {
+      const surface = BEDROOM_GRAYBOX.surfaces.find((s) => s.id === h.surface);
+      expect(surface?.landable, h.id).toBe(true);
+      expect(h.light).toBeGreaterThanOrEqual(0);
+      expect(h.light).toBeLessThanOrEqual(1);
+      expect(h.entry.length, h.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('the declared entries and the landing spot are clear of every surface', () => {
+    const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
+    for (const h of BEDROOM_GRAYBOX.hideSpots) {
+      const path = [...h.entry, h.position];
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1] as readonly [number, number, number];
+        const b = path[i] as readonly [number, number, number];
+        const hit = sweepSphere(
+          boxes,
+          v3(a[0], a[1], a[2]),
+          v3(b[0] - a[0], b[1] - a[1], b[2] - a[2]),
+          0.004,
+          (box) => box.id !== h.surface,
+        );
+        expect(hit, `${h.id} leg ${i}`).toBeNull();
+      }
+    }
+  });
+
+  it('rejects a hide spot that is not on its surface or has no way in', () => {
+    const spot = BEDROOM_GRAYBOX.hideSpots[0];
+    if (!spot) throw new Error('no spot');
+    const floating: MapDefinition = {
+      ...BEDROOM_GRAYBOX,
+      hideSpots: [{ ...spot, position: [0.1, 1.5, -0.9] }],
+    };
+    expect(validateMap(floating).join('\n')).toMatch(/under-bed/);
+    const noEntry: MapDefinition = {
+      ...BEDROOM_GRAYBOX,
+      hideSpots: [{ ...spot, entry: [] }],
+    };
+    expect(validateMap(noEntry).join('\n')).toMatch(/entry/);
+  });
+});
+
+describe('human walking graph (MVP-AIH-06)', () => {
+  it('is connected, in bounds and clear of furniture', () => {
+    const nav = BEDROOM_GRAYBOX.humanNav;
+    expect(nav.nodes.length).toBeGreaterThanOrEqual(8);
+    const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
+    for (const n of nav.nodes) {
+      const p = n.position;
+      for (const b of boxes) {
+        if (b.min[1] > 1.2 || b.max[1] < 0.05) continue;
+        const inside =
+          p[0] > b.min[0] - 0.2 &&
+          p[0] < b.max[0] + 0.2 &&
+          p[2] > b.min[2] - 0.2 &&
+          p[2] < b.max[2] + 0.2;
+        expect(inside, `${n.id} against ${b.id}`).toBe(false);
+      }
+    }
+    const broken: MapDefinition = {
+      ...BEDROOM_GRAYBOX,
+      humanNav: { ...nav, edges: nav.edges.slice(0, 3) },
+    };
+    expect(validateMap(broken).join('\n')).toMatch(/connected/);
+  });
+});
+
+describe('MVP-MAP-05 food and annoyance points', () => {
+  it('has a soda glass as food and marks which prop it sits in', () => {
+    const glass = BEDROOM_GRAYBOX.food.find((f) => f.prop !== undefined);
+    expect(glass).toBeDefined();
+    const prop = BEDROOM_GRAYBOX.props.find((p) => p.id === glass?.prop);
+    expect(prop?.kind).toBe('glass');
+  });
+
+  it('rejects food that names a prop the map does not have', () => {
+    const bad: MapDefinition = {
+      ...BEDROOM_GRAYBOX,
+      food: [{ id: 'soda', position: [0, 1, 0], prop: 'nothing' }],
+    };
+    expect(validateMap(bad).length).toBeGreaterThan(0);
   });
 });

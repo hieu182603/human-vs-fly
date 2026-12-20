@@ -35,5 +35,6 @@ export function humanPoint(
  * The Node test and the Playwright test in Chromium both compare against it, so Node and the
  * browser are proven to produce the same state on every tick (MVP-TECH-01). When a change to the
  * sim legitimately changes the result, update the hash here in the same commit.
+ * Last change: the M3 map edits (curtain moved off the wall, blanket-fold surface, contrast values).
  */
-export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 2103754588 } as const;
+export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 4032785116 } as const;

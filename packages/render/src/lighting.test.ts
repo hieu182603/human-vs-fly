@@ -1,0 +1,106 @@
+import * as THREE from 'three/webgpu';
+import { describe, expect, it } from 'vitest';
+import { BEDROOM_GRAYBOX } from '@hvf/maps';
+import {
+  LIGHT_LEVELS,
+  LIGHT_STATE_ORDER,
+  LightFlickerGuard,
+  LightRig,
+  lightLevelTotal,
+  surfaceLook,
+} from './index.ts';
+
+describe('MVP-MAP-02 three light states', () => {
+  it('gets brighter from dark to nightlight to ceiling light', () => {
+    const totals = LIGHT_STATE_ORDER.map((s) => lightLevelTotal(LIGHT_LEVELS[s]));
+    expect(totals[0]).toBeLessThan(totals[1] as number);
+    expect(totals[1]).toBeLessThan(totals[2] as number);
+  });
+
+  it('lights the right lamp in each state and no other', () => {
+    expect(LIGHT_LEVELS.off.lamp).toBe(0);
+    expect(LIGHT_LEVELS.off.ceiling).toBe(0);
+    expect(LIGHT_LEVELS.nightlight.lamp).toBeGreaterThan(0);
+    expect(LIGHT_LEVELS.nightlight.ceiling).toBe(0);
+    expect(LIGHT_LEVELS.ceiling.ceiling).toBeGreaterThan(0);
+    expect(LIGHT_LEVELS.ceiling.lamp).toBe(0);
+  });
+
+  it('switches by changing numbers only: no light added or removed, so no shader rebuild', () => {
+    const scene = new THREE.Scene();
+    const rig = new LightRig(scene);
+    const lights = (): THREE.Object3D[] => scene.children.filter((c) => (c as THREE.Light).isLight);
+    const before = lights();
+    expect(before).toHaveLength(4);
+    const background = scene.background;
+    const t0 = performance.now();
+    for (let i = 0; i < 300; i++)
+      rig.apply(LIGHT_STATE_ORDER[i % 3] as 'off' | 'nightlight' | 'ceiling');
+    const perSwitchMs = (performance.now() - t0) / 300;
+    expect(lights()).toEqual(before);
+    expect(scene.background).toBe(background);
+    // A switch is a handful of assignments, far below a 16 ms frame.
+    expect(perSwitchMs).toBeLessThan(1);
+    rig.apply('ceiling');
+    expect(rig.ceiling.intensity).toBe(LIGHT_LEVELS.ceiling.ceiling);
+    expect(rig.lamp.intensity).toBe(0);
+    expect(rig.state).toBe('ceiling');
+  });
+});
+
+describe('LightFlickerGuard (no more than 3 changes a second)', () => {
+  it('shows the first change at once and holds back a quick second one', () => {
+    const g = new LightFlickerGuard('off');
+    expect(g.update('ceiling', 10)).toBe('ceiling');
+    expect(g.update('off', 10.1)).toBe('ceiling');
+    expect(g.update('off', 10.2)).toBe('ceiling');
+    expect(g.update('off', 10 + 1 / 3)).toBe('off');
+  });
+
+  it('never shows more than 3 changes in any second, even when flicked every frame', () => {
+    const g = new LightFlickerGuard('off');
+    const changes: number[] = [];
+    let last = 'off';
+    const states = ['off', 'nightlight', 'ceiling'] as const;
+    for (let i = 0; i < 60 * 20; i++) {
+      const t = i / 60;
+      const shown = g.update(states[(i >> 1) % 3] as 'off' | 'nightlight' | 'ceiling', t);
+      if (shown !== last) {
+        changes.push(t);
+        last = shown;
+      }
+    }
+    for (let i = 0; i < changes.length; i++) {
+      const inWindow = changes.filter(
+        (c) => c >= (changes[i] as number) && c < (changes[i] as number) + 1,
+      );
+      expect(inWindow.length).toBeLessThanOrEqual(3);
+    }
+    expect(changes.length).toBeGreaterThan(30);
+  });
+
+  it('always ends on the state the sim asked for', () => {
+    const g = new LightFlickerGuard('off');
+    g.update('nightlight', 0);
+    g.update('ceiling', 0.05);
+    expect(g.update('ceiling', 1)).toBe('ceiling');
+  });
+});
+
+describe('MVP-MAP-03 hard and soft surfaces look different', () => {
+  it('gives every surface a look, and soft surfaces are fully rough cloth', () => {
+    for (const s of BEDROOM_GRAYBOX.surfaces) {
+      const look = surfaceLook(s);
+      expect(look.color).toBeGreaterThanOrEqual(0);
+      if (s.hardness === 'soft') expect(look.roughness).toBe(1);
+      else expect(look.roughness).toBeLessThan(1);
+    }
+  });
+
+  it('colours the soft surfaces differently from the hard ones around them', () => {
+    const look = (id: string) =>
+      surfaceLook(BEDROOM_GRAYBOX.surfaces.find((s) => s.id === id) as never);
+    expect(look('blanket').color).not.toBe(look('nightstand-right').color);
+    expect(look('pillow').color).not.toBe(look('headboard').color);
+  });
+});

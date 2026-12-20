@@ -1,37 +1,66 @@
-import { AI_TICK_DIVISOR, type Command, type SimSystem } from '@hvf/core';
-import type { PerceptionSnapshot } from '@hvf/perception';
+import {
+  AI_TICK_DIVISOR,
+  encodeCommand,
+  type AgentId,
+  type SimSystem,
+  type StateHasher,
+} from '@hvf/core';
+import type { MapKnowledge, PerceptionSnapshot } from '@hvf/perception';
+import { createFlyBrain, type FlyAiParams, type FlyBrain } from './brain.ts';
+
+export * from './brain.ts';
+
+export interface FlyAiSystemOptions {
+  readonly knowledge: MapKnowledge;
+  /** Where the latest PerceptionSnapshot of an agent comes from. */
+  readonly perception: { snapshot(agent: AgentId): PerceptionSnapshot | undefined };
+  readonly params?: FlyAiParams;
+}
+
+export interface FlyAiSystem extends SimSystem {
+  /** The brain of an AI-controlled fly, for the log and the tests. */
+  brain(agent: AgentId): FlyBrain | undefined;
+}
 
 /**
- * Fly AI (GDD 2.5): utility selection over needs (hunger, safety, stamina) and what it perceives
- * of the human. Reads only PerceptionSnapshot, writes only Command.
+ * AI system (phase `ai`, every AI_TICK_DIVISOR ticks = 20 Hz). For every fly agent whose
+ * controller is `ai` it reads that agent's PerceptionSnapshot and writes its Command, the same
+ * Command a player's device would write (AGENTS.md rules 3 and 4).
  */
-export const FLY_BEHAVIOURS = ['forage', 'taunt', 'dodge', 'hide', 'rest'] as const;
-export type FlyBehaviour = (typeof FLY_BEHAVIOURS)[number];
-
-export interface FlyNeeds {
-  /** Each need is 0..1. */
-  readonly hunger: number;
-  readonly safety: number;
-  readonly stamina: number;
-}
-
-export function clampNeeds(n: FlyNeeds): FlyNeeds {
-  const c = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
-  return { hunger: c(n.hunger), safety: c(n.safety), stamina: c(n.stamina) };
-}
-
-/** Picks the highest score; ties go to the earliest behaviour in FLY_BEHAVIOURS so the choice is deterministic. */
-export function pickBehaviour(scores: Readonly<Record<FlyBehaviour, number>>): FlyBehaviour {
-  let best: FlyBehaviour = FLY_BEHAVIOURS[0];
-  for (const b of FLY_BEHAVIOURS) if (scores[b] > scores[best]) best = b;
-  return best;
-}
-
-export interface FlyBrain {
-  think(perception: PerceptionSnapshot, needs: FlyNeeds): Command;
-}
-
-/** AI system, every AI_TICK_DIVISOR ticks. STUB: behaviour arrives in M3. */
-export function createFlyAiSystem(): SimSystem {
-  return { id: 'ai-fly', phase: 'ai', tickDivisor: AI_TICK_DIVISOR, step: () => {} };
+export function createFlyAiSystem(opts: FlyAiSystemOptions): FlyAiSystem {
+  const brains = new Map<AgentId, FlyBrain>();
+  const buffer = new Int16Array(16);
+  return {
+    id: 'ai-fly',
+    phase: 'ai',
+    tickDivisor: AI_TICK_DIVISOR,
+    init(world) {
+      for (const a of world.agents) {
+        if (a.role !== 'fly' || a.controller !== 'ai') continue;
+        brains.set(
+          a.id,
+          createFlyBrain({
+            knowledge: opts.knowledge,
+            seed: world.seed + a.id * 104729,
+            ...(opts.params ? { params: opts.params } : {}),
+          }),
+        );
+      }
+    },
+    step(world) {
+      for (const [id, brain] of brains) {
+        const a = world.agents[id];
+        const snap = opts.perception.snapshot(id);
+        if (!a || !snap) continue;
+        a.command.set(encodeCommand(brain.think(snap), buffer));
+      }
+    },
+    brain: (agent) => brains.get(agent),
+    hashState(h: StateHasher) {
+      for (const [id, brain] of [...brains.entries()].sort((x, y) => x[0] - y[0])) {
+        h.u32(id);
+        brain.hashState(h);
+      }
+    },
+  };
 }

@@ -1,0 +1,133 @@
+import {
+  SNAPSHOT_AGENT_STRIDE,
+  SNAPSHOT_HEADER,
+  poseCounts,
+  readPoseBody,
+  readPoseFly,
+  v3,
+  type SimEvent,
+  type V3,
+} from '@hvf/core';
+import {
+  voiceStateForPosture,
+  velocityFrom,
+  type AudioEngine,
+  type BuzzInput,
+  type VoiceState,
+} from '@hvf/audio';
+
+/** FLY_MODES index of a dead fly (@hvf/flight). */
+const FLY_DEAD = 4;
+
+/** What the host needs from the engine, so tests can pass a recording stand-in. */
+export type AudioLike = Pick<
+  AudioEngine,
+  | 'started'
+  | 'unlock'
+  | 'setListener'
+  | 'updateBuzz'
+  | 'setVoicePosition'
+  | 'setVoiceState'
+  | 'setPaused'
+  | 'onEvent'
+  | 'update'
+>;
+
+export interface AudioFrame {
+  readonly dtSeconds: number;
+  /** Interpolated agent snapshot and pose buffer the renderer is drawing. */
+  readonly agents: Float32Array;
+  readonly pose: Float32Array;
+  /** Camera (the ears): position and the direction it faces. */
+  readonly ear: V3;
+  readonly forward: V3;
+  /** Head of the first human, for the voice. */
+  readonly humanHead: V3;
+  readonly inMatch: boolean;
+  readonly paused: boolean;
+}
+
+/** Fly state for the buzz from the buffers; undefined when there is no fly. */
+export function flyAudioInput(
+  agents: Float32Array,
+  pose: Float32Array,
+  prev: V3 | undefined,
+  dtSeconds: number,
+): { input: BuzzInput; position: V3 } | undefined {
+  if (pose.length === 0 || poseCounts(pose).flies === 0) return undefined;
+  const f = readPoseFly(pose, 0);
+  const n = agents[1] ?? 0;
+  for (let i = 0; i < n; i++) {
+    const o = SNAPSHOT_HEADER + i * SNAPSHOT_AGENT_STRIDE;
+    if (agents[o] !== f.agent) continue;
+    const position = v3(agents[o + 2] ?? 0, agents[o + 3] ?? 0, agents[o + 4] ?? 0);
+    return {
+      position,
+      input: {
+        position,
+        velocity: prev ? velocityFrom(prev, position, dtSeconds) : v3(0, 0, 0),
+        loudness: f.loudness,
+        alive: f.mode !== FLY_DEAD,
+      },
+    };
+  }
+  return undefined;
+}
+
+/** Voice state for the human: asleep while lying down, calm otherwise (emotion levels: M3). */
+export function humanVoiceState(pose: Float32Array, level?: VoiceState): VoiceState {
+  if (pose.length === 0 || poseCounts(pose).bodies === 0) return 'calm';
+  return voiceStateForPosture(readPoseBody(pose, 0).to, level);
+}
+
+/**
+ * Connects the audio engine to the page (MVP-AUD-01..04): unlocks on the first click, key or
+ * touch, then every frame moves the buzz onto the fly, the ears onto the camera and runs the
+ * voice and ambience. Sim events become impact sounds.
+ */
+export class AudioHost {
+  private prevFly: V3 | undefined;
+  private lastPaused = false;
+
+  private readonly engine: AudioLike;
+
+  constructor(engine: AudioLike) {
+    this.engine = engine;
+  }
+
+  /** Registers the first-gesture unlock. Call once at start-up. */
+  listenForGesture(target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>): void {
+    const unlock = (): void => {
+      void this.engine.unlock().then(
+        () => {
+          for (const type of ['pointerdown', 'keydown', 'touchstart'])
+            target.removeEventListener(type, unlock);
+        },
+        () => undefined,
+      );
+    };
+    for (const type of ['pointerdown', 'keydown', 'touchstart'])
+      target.addEventListener(type, unlock);
+  }
+
+  onEvents(events: readonly SimEvent[]): void {
+    for (const e of events) this.engine.onEvent(e);
+  }
+
+  frame(f: AudioFrame): void {
+    if (!this.engine.started) return;
+    if (f.paused !== this.lastPaused) {
+      this.lastPaused = f.paused;
+      this.engine.setPaused(f.paused);
+    }
+    this.engine.setListener(f.ear, f.forward);
+    const fly = flyAudioInput(f.agents, f.pose, this.prevFly, f.dtSeconds);
+    this.prevFly = fly?.position;
+    // The buzz only plays in a match; the menu background has the room tone alone.
+    if (fly && f.inMatch) this.engine.updateBuzz(fly.input);
+    else if (fly) this.engine.updateBuzz({ ...fly.input, loudness: 0 });
+    this.engine.setVoicePosition(f.humanHead);
+    this.engine.setVoiceState(humanVoiceState(f.pose));
+    this.engine.update(f.dtSeconds);
+  }
+}

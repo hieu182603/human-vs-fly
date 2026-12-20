@@ -49,3 +49,22 @@ export function dsqrt(x: number): number {
 export function clamp(x: number, min: number, max: number): number {
   return x < min ? min : x > max ? max : x;
 }
+
+/**
+ * Arc tangent on [-1, 1]: odd polynomial, max error about 1e-5 rad. Only + - * / are used, so
+ * the result is identical in every engine.
+ */
+function atanCore(x: number): number {
+  const x2 = x * x;
+  return x * (0.999866 + x2 * (-0.3302995 + x2 * (0.180141 + x2 * (-0.085133 + x2 * 0.0208351))));
+}
+
+/** Deterministic atan2(y, x), radians in [-PI, PI]. Error about 1e-5 rad (AI headings, not physics). */
+export function datan2(y: number, x: number): number {
+  if (x === 0 && y === 0) return 0;
+  const ax = x < 0 ? -x : x;
+  const ay = y < 0 ? -y : y;
+  const r = ay <= ax ? atanCore(ay / ax) : HALF_PI - atanCore(ax / ay);
+  const a = x < 0 ? PI - r : r;
+  return y < 0 ? -a : a;
+}
