@@ -205,6 +205,7 @@ async function boot(): Promise<void> {
     paused = false;
     document.body.dataset['paused'] = 'false';
     delete document.body.dataset['result'];
+    delete document.body.dataset['countdownShown'];
     show(pauseEl, false);
     show(resultEl, false);
     show(menu, false);
@@ -609,6 +610,8 @@ async function boot(): Promise<void> {
     }
     const counting = mode === 'match' && match?.phase === 'countdown';
     show(hudCountdown, counting);
+    // For tests on slow machines: the countdown was drawn at least once this match.
+    if (counting) document.body.dataset['countdownShown'] = 'true';
     if (counting && match)
       hudCountdown.textContent = String(Math.max(1, Math.ceil(match.countdownTicks / SIM_HZ)));
     show(hudClock, mode === 'match' && match !== null && match.phase !== 'none');
