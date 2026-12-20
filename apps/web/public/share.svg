@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="title">
+  <title id="title">Human vs Fly Simulator</title>
+  <rect width="1200" height="630" fill="#121927"/>
+  <circle cx="906" cy="305" r="221" fill="#f7c553"/>
+  <path d="M690 534 Q1160 602 1050 375 T813 396 T780 255" stroke="#ecf0fa" stroke-dasharray="15 16" stroke-width="6" fill="none"/>
+  <g transform="translate(931 285) rotate(32)" fill="#121927" stroke="#121927" stroke-width="11" stroke-linecap="round">
+    <path d="M-65-68L-28-12M65-68L28-12M-95 100L-25 42M95 100L25 42M-94 2H94" fill="none"/>
+    <ellipse cy="30" rx="43" ry="86"/>
+    <g fill="#f4f6fc"><ellipse cx="-45" cy="50" rx="43" ry="91" transform="rotate(27)"/><ellipse cx="45" cy="50" rx="43" ry="91" transform="rotate(-27)"/></g>
+    <circle cy="-49" r="56"/>
+    <g fill="#f35842" stroke="none"><ellipse cx="-34" cy="-65" rx="22" ry="28"/><ellipse cx="34" cy="-65" rx="22" ry="28"/></g>
+  </g>
+  <g font-family="Arial, sans-serif" font-weight="900" fill="#f5f3ec">
+    <text x="74" y="253" font-size="138" letter-spacing="-7">HUMAN</text>
+    <text x="78" y="415" font-size="168" letter-spacing="-8"><tspan fill="#f7c553">vs</tspan> FLY</text>
+    <text x="89" y="505" font-size="45" letter-spacing="17">SIMULATOR</text>
+  </g>
+</svg>

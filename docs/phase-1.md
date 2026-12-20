@@ -274,12 +274,15 @@ Cùng 180 giây và cùng seed trước và sau. `ai-match.test.ts` chạy 200 t
 
 Khoảng tin cậy Wilson 95% của Thường là 40,2–53,9%. Dễ bằng Thường, cả hai cao hơn Khó. Cả hai lượt 600 trận đều không lỗi và không có trận dở dang. Tỉ lệ hạ ruồi khi vào Rage chưa đạt khoảng đề xuất 25–50%. Mức thắng của người thật còn cần playtest. Tham số thay đổi ghi ở mục 13 của `mvp-spec.md`.
 
+### Bổ sung phát hành M7
+
+`apps/web/index.html` có mô tả tiếng Việt, `og:title` và `og:image`. Ảnh `./share.svg` là **ảnh tạm**, đi kèm bản dựng để dùng dưới đường dẫn con. Khi có host, thay bằng ảnh chia sẻ chính thức và URL tuyệt đối. `sim-bench.test.ts` đọc trang và kiểm tệp ảnh tồn tại. Kiểm bản dựng bằng `node tools/sim-bench/src/release-cli.ts apps/web/dist`.
+
 ### Chưa làm trong M7 (cần người hoặc máy thật)
 
 - Playtest, chỉnh số độ khó và số trận cuối cùng (MVP-MATCH-04): bot chỉ cho cận dưới, không thay người chơi.
 - Đo fps, p99 khung hình trên laptop mục tiêu và điện thoại thật (MVP-PERF-01, MVP-PERF-02), cả WebGPU và WebGL 2.
 - Thời gian tải 20 giây ở 20 Mbps (MVP-PERF-03) và heap trình duyệt sau 10 trận (MVP-TECH-03): cần Playwright trên CI hoặc đo tay.
 - Chơi đủ một trận trên web riêng và khung nhúng itch.io, so số phiên bản và hash (MVP-REL-01); hosting và tên miền chưa chọn.
-- `index.html` hiện chưa có meta description và og:image, nên `release-cli.ts` sẽ báo lỗi cho đến khi `apps/web` thêm.
 - `tools/sim-bench` chưa có `package.json` vì luật stack khoá cần mục mới trong `tech-stack.json` (`layers`); do đó `pnpm -r typecheck` chưa bao gồm nó (chạy `npx tsc -p tools/sim-bench/tsconfig.json`) và chưa có script `pnpm` ở gốc. Chờ chủ dự án đồng ý.
 - Chưa gắn vào CI: cần chủ dự án đồng ý thêm bước.

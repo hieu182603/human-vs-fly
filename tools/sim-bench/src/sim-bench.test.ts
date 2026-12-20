@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -149,6 +149,17 @@ describe('MVP-TECH-03 stability harness', () => {
 });
 
 describe('MVP-REL-01 static release check', () => {
+  it('ships a local share card, title and Vietnamese description in the web entry', () => {
+    const web = new URL('../../../apps/web/', import.meta.url);
+    const html = readFileSync(new URL('index.html', web), 'utf8');
+    const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
+    expect(title).toBeTruthy();
+    expect(html).toContain(`property="og:title" content="${title}"`);
+    expect(html).toMatch(/<meta\s+name="description"\s+content="[^"]*ruồi[^"]+"/);
+    const card = html.match(/property="og:image"\s+content="(\.\/[^"]+)"/)?.[1];
+    if (!card) throw new Error('Missing relative share image');
+    expect(readFileSync(new URL('public/' + card, web), 'utf8')).toContain('<svg');
+  });
   const good =
     '<!doctype html><html><head><title>HvF</title>' +
     '<meta name="description" content="A game">' +
