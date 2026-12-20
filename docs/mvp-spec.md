@@ -1,8 +1,8 @@
 # Spec MVP: Human vs Fly Simulator, bản hoàn chỉnh với phòng ngủ
 
-Bản 0.1, ngày 20/12/2026. Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
+Bản 0.2, ngày 20/12/2026 (D-01 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
 
-MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, tiếng Việt và tiếng Anh, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (chờ chủ dự án đồng ý, D-01).
+MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, tiếng Việt và tiếng Anh, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (đã chốt ngày 20/12/2026, D-01).
 
 ## 0. Cách đọc spec
 
@@ -716,9 +716,9 @@ Playwright chỉ chạy Chromium trên CI; Firefox và Safari kiểm bằng chec
 
 ## 12. Ánh xạ spec vào lộ trình
 
-Nếu chủ dự án đồng ý D-01, MVP mất khoảng 38 tuần: Phase 0 và M1 đến M5 giữ nguyên, thêm M6 (tuần 30–35) cho lớp sản phẩm hoàn chỉnh, M7 là M6 cũ dời sang tuần 36–38.
+Chủ dự án đã chốt D-01 ngày 20/12/2026: MVP mất khoảng 38 tuần. Phase 0 và M1 đến M5 giữ nguyên, thêm M6 (tuần 30–35) cho lớp sản phẩm hoàn chỉnh, M7 là M6 cũ dời sang tuần 36–38.
 
-M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài đặt 2 tuần; độ khó và điểm 1 tuần; lưu và ngôn ngữ 1 tuần; hướng dẫn và trợ năng 0,5 tuần. Phần lớn việc này vốn nằm ở Alpha và Phase 4, nên Alpha ngắn lại khoảng 5 tuần và bản 1.0 khoảng tuần 71 (trước là 70).
+M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài đặt 2 tuần; độ khó và điểm 1 tuần; lưu và ngôn ngữ 1 tuần; hướng dẫn và trợ năng 0,5 tuần. Phần lớn việc này vốn nằm ở Alpha và Phase 4, nên Alpha ngắn lại khoảng 5 tuần và bản 1.0 khoảng tuần 71 (trước là 70). Các phase sau: Alpha tuần 39–49, Beta và demo tuần 50–61, phát hành 1.0 tuần 62–71, multiplayer tuần 72–87; tài liệu kế hoạch mục 4 đã cập nhật.
 
 | Mốc      | Tuần  | Spec ID                                                                                                                                        |
 | -------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -733,16 +733,16 @@ M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài �
 
 ## 13. Quyết định còn mở
 
-Spec đang dùng 7 lựa chọn chủ dự án chưa quyết; D-01 đổi thời gian MVP nên cần trả lời trước.
+D-01 đã chốt ngày 20/12/2026; còn 6 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
 
-| Mã   | Câu hỏi                                                                                                     | Đề xuất                                                |
-| ---- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| D-01 | MVP là bản hoàn chỉnh (menu, cài đặt, 3 độ khó, điểm, lưu, 4 cinematic, 2 ngôn ngữ), MVP từ 32 lên 38 tuần? | Đồng ý; bản 1.0 khoảng tuần 71                         |
-| D-02 | Người chơi vai người có thua khi ở mức Cuồng nộ cộng dồn 45 giây không?                                     | Có, kèm cảnh báo 15 giây và cách hạ giận               |
-| D-03 | Ngôn ngữ của MVP                                                                                            | Tiếng Việt và tiếng Anh                                |
-| D-04 | Độ dài trận                                                                                                 | Mặc định 5 phút, chọn được 3 và 8 phút                 |
-| D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | itch.io trước, web riêng thêm sau                      |
-| D-06 | Nhạc nền                                                                                                    | Không có ở MVP, chỉ âm nền ban đêm                     |
-| D-07 | Analytics và báo lỗi                                                                                        | Không gửi gì về server; playtest dùng nhật ký xuất tay |
+| Mã   | Câu hỏi                                                                                                     | Đề xuất                                                    |
+| ---- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| D-01 | MVP là bản hoàn chỉnh (menu, cài đặt, 3 độ khó, điểm, lưu, 4 cinematic, 2 ngôn ngữ), MVP từ 32 lên 38 tuần? | Đã chốt 20/12/2026: đồng ý 38 tuần, bản 1.0 khoảng tuần 71 |
+| D-02 | Người chơi vai người có thua khi ở mức Cuồng nộ cộng dồn 45 giây không?                                     | Có, kèm cảnh báo 15 giây và cách hạ giận                   |
+| D-03 | Ngôn ngữ của MVP                                                                                            | Tiếng Việt và tiếng Anh                                    |
+| D-04 | Độ dài trận                                                                                                 | Mặc định 5 phút, chọn được 3 và 8 phút                     |
+| D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | itch.io trước, web riêng thêm sau                          |
+| D-06 | Nhạc nền                                                                                                    | Không có ở MVP, chỉ âm nền ban đêm                         |
+| D-07 | Analytics và báo lỗi                                                                                        | Không gửi gì về server; playtest dùng nhật ký xuất tay     |
 
 Nhật ký thay đổi con số (điền khi chỉnh ở Gate 0 và M7): chưa có.
