@@ -9,12 +9,15 @@ import {
   type V3,
 } from '@hvf/core';
 import {
+  VOICE_STATES,
   voiceStateForPosture,
   velocityFrom,
   type AudioEngine,
   type BuzzInput,
   type VoiceState,
 } from '@hvf/audio';
+
+import { annoyanceLevelIndex } from '@hvf/sim/rules';
 
 /** FLY_MODES index of a dead fly (@hvf/flight). */
 const FLY_DEAD = 4;
@@ -44,6 +47,7 @@ export interface AudioFrame {
   /** Head of the first human, for the voice. */
   readonly humanHead: V3;
   readonly inMatch: boolean;
+  readonly humanPlayer?: boolean;
   readonly paused: boolean;
 }
 
@@ -74,10 +78,17 @@ export function flyAudioInput(
   return undefined;
 }
 
-/** Voice state for the human: asleep while lying down, calm otherwise (emotion levels: M3). */
-export function humanVoiceState(pose: Float32Array, level?: VoiceState): VoiceState {
+/** A covered human goes back to sleep even after Rage. A player starts awake in bed. */
+export function humanVoiceState(
+  pose: Float32Array,
+  level?: VoiceState,
+  humanPlayer = false,
+): VoiceState {
   if (pose.length === 0 || poseCounts(pose).bodies === 0) return 'calm';
-  return voiceStateForPosture(readPoseBody(pose, 0).to, level);
+  const body = readPoseBody(pose, 0);
+  if (body.covered) return 'sleeping';
+  if (humanPlayer) return level ?? 'calm';
+  return voiceStateForPosture(body.to, level);
 }
 
 /**
@@ -88,6 +99,7 @@ export function humanVoiceState(pose: Float32Array, level?: VoiceState): VoiceSt
 export class AudioHost {
   private prevFly: V3 | undefined;
   private lastPaused = false;
+  private level: VoiceState = 'calm';
 
   private readonly engine: AudioLike;
 
@@ -111,7 +123,19 @@ export class AudioHost {
   }
 
   onEvents(events: readonly SimEvent[]): void {
-    for (const e of events) this.engine.onEvent(e);
+    for (const e of events) {
+      if (e.type === 'MatchStarted') this.resetMatch();
+      if (e.type === 'AnnoyanceChanged' && e.human === 0) {
+        // Index zero is sleep. The remaining states follow the five HUD thresholds.
+        this.level = VOICE_STATES[1 + annoyanceLevelIndex(e.total)] ?? 'calm';
+      }
+      this.engine.onEvent(e);
+    }
+  }
+
+  resetMatch(): void {
+    this.level = 'calm';
+    this.prevFly = undefined;
   }
 
   frame(f: AudioFrame): void {
@@ -127,7 +151,9 @@ export class AudioHost {
     if (fly && f.inMatch) this.engine.updateBuzz(fly.input);
     else if (fly) this.engine.updateBuzz({ ...fly.input, loudness: 0 });
     this.engine.setVoicePosition(f.humanHead);
-    this.engine.setVoiceState(humanVoiceState(f.pose));
+    this.engine.setVoiceState(
+      humanVoiceState(f.pose, f.inMatch ? this.level : 'calm', f.humanPlayer),
+    );
     this.engine.update(f.dtSeconds);
   }
 }

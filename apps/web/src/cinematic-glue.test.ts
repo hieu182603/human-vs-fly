@@ -502,6 +502,40 @@ describe('AudioHost (MVP-AUD-01, AUD-04 glue)', () => {
     expect(flyAudioInput(frameArgs.agents, new Float32Array(0), undefined, 1)).toBeUndefined();
   });
 
+  it('tracks all six voice states from the sim total, including cooling down and a new match', () => {
+    const e = recorder(true);
+    const host = new AudioHost(e);
+    const pose = new Float32Array(poseLength(0, 0, 1, 0));
+    pose[2] = 1;
+    const frame = () => host.frame({ ...frameArgs, pose });
+    frame();
+    pose.set([0, 1, 1, 1, 0, 0, 0], 11);
+    let previous = 0;
+    for (const total of [19, 20, 40, 60, 80, 39]) {
+      host.onEvents([
+        { type: 'AnnoyanceChanged', human: 0, tick: 1, total, delta: total - previous },
+      ]);
+      previous = total;
+      frame();
+    }
+    host.onEvents([{ type: 'MatchStarted', tick: 2 }]);
+    frame();
+    expect(e.log.filter((s) => s.startsWith('voice:'))).toEqual([
+      'voice:sleeping',
+      'voice:calm',
+      'voice:irritated',
+      'voice:annoyed',
+      'voice:angry',
+      'voice:rage',
+      'voice:irritated',
+      'voice:calm',
+    ]);
+    pose.set([0, 0, 0, 1, 0, 0, 0], 11);
+    expect(humanVoiceState(pose, 'calm', true)).toBe('calm');
+    pose[17] = 1;
+    expect(humanVoiceState(pose, 'rage', true)).toBe('sleeping');
+  });
+
   it('keeps the menu background silent: the buzz is muted outside a match', () => {
     const pose = new Float32Array(poseLength(0, 1, 0, 0));
     pose[1] = 1;

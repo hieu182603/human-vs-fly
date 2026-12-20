@@ -134,7 +134,7 @@ Nón nhìn người 80 độ (lõi 20 độ), ruồi mù nón 30 độ phía sau
 | MVP-AUD-03  | Hơi thở, ngáy (khi nằm), thở dài, lầm bầm, gầm gừ, gầm thét theo 6 mức (đang ngủ, bình thường, bực mình, khó chịu, tức giận, cuồng nộ); nhịp thở 12, 14, 18, 24, 32, 44 lần mỗi phút; kêu đau khi đau tay hoặc tự tát; không có lời nói                                                        | `audio.test.ts`: 6 bộ khác nhau, nhịp thở tăng dần và đúng bảng, ngáy chỉ khi ngủ, mức cao có gầm gừ                                                                                                                          |
 | MVP-AUD-04  | 5 bus (Tổng, Nhạc, Hiệu ứng, Âm nền, Giao diện) chỉnh dB và tắt riêng; âm nền đêm gồm quạt, tiếng kim đồng hồ mỗi giây, xe xa 18 đến 40 giây một lần; không tạo AudioContext trước lần bấm, phím hoặc chạm đầu tiên; tạm dừng thì tắt dần 0,35 giây rồi dừng bộ lập lịch                       | `audio.test.ts`: không có AudioContext và không âm nào trước cử chỉ đầu, bus chỉnh riêng, tắt dần khi dừng, đồng hồ 599 đến 601 tiếng trong 10 phút, xe cách nhau 18 đến 40 giây; `cinematic-glue.test.ts`: unlock đúng 1 lần |
 
-Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và clip trong worker), `cinematic-playback.ts` (phát clip, camera, nhãn mm), `audio-host.ts` (cử chỉ đầu, tai nghe là camera, vo ve theo ruồi, giọng người theo tư thế), thông điệp `clip` và `cinematic-setting` ở `cinematic-messages.ts` (không đụng giao thức của `@hvf/sim`).
+Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và clip trong worker), `cinematic-playback.ts` (phát clip, camera, nhãn mm), `audio-host.ts` (cử chỉ đầu, tai nghe là camera, vo ve theo ruồi, giọng người theo tư thế và cảm xúc), thông điệp `clip` và `cinematic-setting` ở `cinematic-messages.ts` (không đụng giao thức của `@hvf/sim`).
 
 ### Chênh so với TDD 3.8, cần chủ dự án biết
 
@@ -147,13 +147,16 @@ Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và c
 - `cinematic-glue.test.ts` kiểm dừng ngay giữa nhóm tick, phát tiếp, tắt phim, ưu tiên cú hạ gục, camera theo đầu và các góc máy. Rage dùng 2 giây trước sự kiện ở tốc độ 0,5, tối đa 10 giây thực. Epic Fail chiếu từ 2,5 giây trước tới 1 giây sau sự kiện ở góc rộng. Mặt nhân vật đỏ dần rồi về màu cũ khi hết clip (`lighting.test.ts`). Nhân vật hiện là hình khối, chưa có nét mặt chi tiết.
 - Tạo bộ chấm bằng `node tools/sim-bench/src/near-cli.ts generate test-results/near-miss-review --matches 500` vào thư mục mới. Chỉ đưa `review.html` cho người chấm. Trang chạy ngoại tuyến, có hai góc nhìn, tua chậm và xuất `labels.json`. Chạy `node tools/sim-bench/src/near-cli.ts score test-results/near-miss-review test-results/near-miss-review/labels.json` để đối chiếu với kết quả máy trong `predictions.json`. Mẫu gồm 25 lần báo Near Miss và 25 cú hụt gần không báo, trộn theo seed. `near.test.ts` kiểm cắt khung, tách nhãn, từ chối thiếu nhãn và ngưỡng 45/50.
 
+### Bổ sung giọng người M4
+
+`AudioHost` dùng tổng `AnnoyanceChanged` theo cùng các ngưỡng 20, 40, 60, 80 với HUD rồi gọi `AudioEngine.setVoiceState`. `cinematic-glue.test.ts` kiểm đủ sáu trạng thái từ ngủ đến cuồng nộ, giảm bực, người chơi đang thức trên giường, trùm chăn và đặt lại khi bắt đầu trận. Vẫn là âm tổng hợp.
+
 ### Chưa làm trong M4
 
 - Cần người gắn nhãn độc lập cho 50 clip Near Miss. Chưa kết luận độ chính xác 90%.
 - Chưa chấm độ chính xác của Epic Fail trên bộ clip riêng.
 
 - Âm thanh là tổng hợp bằng Web Audio, nghe còn thô; thay bằng bản thu thật (có dòng license) khi chủ dự án có. Nghe thử bằng tai nghe (checklist MVP-AUD-01) cần người.
-- Mức cảm xúc của người (bực mình, tức giận) chưa có trong pose nên giọng chỉ phân biệt ngủ và bình thường; `AudioEngine.setVoiceState` đã sẵn cho M3 nối vào.
 - Chất liệu bề mặt đang khai báo trong `@hvf/audio` (`SURFACE_MATERIALS`) theo tên bề mặt; nên chuyển thành trường `material` của `Surface` trong `@hvf/maps` (M3). Test báo lỗi khi map có bề mặt chưa khai.
 - `assets/Nhặng xanh.glb` và `assets/Ruồi nhà.glb` (mỗi file 70 MB) chưa có dòng trong `assets/LICENSES.md`, nên `pnpm assets:check` đang báo lỗi. Chủ dự án cần ghi nguồn, license, ngày; file này không vào `apps/web/public` thì không bị tính dung lượng.
 - Chưa có test Playwright cho Kill Cam và âm thanh (không chạy được Chromium của Playwright trên máy làm việc); đã chạy bản build trong trình duyệt WebGPU, không có lỗi console.

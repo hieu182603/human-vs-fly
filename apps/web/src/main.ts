@@ -371,6 +371,7 @@ async function boot(): Promise<void> {
   }
 
   function begin(m: Exclude<Mode, 'menu'>): void {
+    audio.resetMatch();
     mode = m;
     ended = false;
     paused = false;
@@ -1069,6 +1070,7 @@ async function boot(): Promise<void> {
       forward: v3(-(m[8] ?? 0), -(m[9] ?? 0), -(m[10] ?? 1)),
       humanHead: v3(head[0], head[1], head[2]),
       inMatch: inGame,
+      humanPlayer: inGame && role === 'human',
       paused,
     });
 
