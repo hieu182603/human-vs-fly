@@ -18,7 +18,7 @@ import {
 import { moveFocus } from './pad-nav.ts';
 import { SETTING_ITEMS } from './settings-schema.ts';
 
-const SRC = join(__dirname, '..');
+const SRC = join(import.meta.dirname, '..');
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];

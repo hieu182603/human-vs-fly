@@ -13,6 +13,7 @@ import {
   vDist,
   vMad,
   vSub,
+  type PoseBody,
   type StaticBox,
   type V3,
 } from '@hvf/core';
@@ -141,4 +142,43 @@ export function shotCamera(
   const hand = nearestHandPoint(frame.pose, fly);
   const lean = hand ? vClampLen(vSub(hand.point, fly), 0.08) : v3(0, 0, 0);
   return { eye, target: vMad(fly, lean, 0.5) };
+}
+
+/**
+ * Rage starts close to the face and pulls back to reveal the chase. Epic Fail keeps the
+ * shoulders, hands and nearby breakage in view. The page reconstructs the head from the
+ * recorded posture, so this package needs no dependency on the human skeleton or simulation.
+ */
+export function humanShotCamera(
+  kind: 'rage' | 'epic-fail',
+  boxes: readonly StaticBox[],
+  head: V3,
+  body: Pick<PoseBody, 'from' | 'to' | 'progress' | 'yaw'>,
+  progress: number,
+): ShotCamera {
+  const p = Math.max(0, Math.min(1, progress));
+  const ease = p * p * (3 - 2 * p);
+  const lying =
+    (body.from === 'lying' ? 1 - body.progress : 0) + (body.to === 'lying' ? body.progress : 0);
+  const wide = kind === 'epic-fail';
+  const radius = wide ? 1.85 : 0.34 + 1.05 * ease;
+  const drop = (1 - lying) * (wide ? 0.36 : 0.24 * ease);
+  const target = vAdd(head, v3(0, -drop, 0));
+  const angle = Math.PI - body.yaw + (wide ? 0.65 : 0.18) + 0.25 * ease;
+  const elevation = (wide ? 0.38 : 0.12) + lying * 0.95;
+  // Prefer the face. Against a wall or a lamp, look from the nearest clear side instead.
+  let eye = target;
+  let best = -1;
+  for (const offset of [0, 1, -1, 2, -2, 3, -3, 4]) {
+    const wanted = vAdd(target, orbitOffset(angle + (offset * Math.PI) / 4, elevation, radius));
+    const reached = clearPath(boxes, target, wanted, 0.03);
+    const distance = vDist(target, reached);
+    const score = distance * (1 - 0.1 * Math.abs(offset));
+    if (score > best) {
+      best = score;
+      eye = reached;
+    }
+    if (distance >= radius - 1e-6) break;
+  }
+  return { eye, target };
 }

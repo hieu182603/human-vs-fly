@@ -21,42 +21,40 @@ import { WorkerCinematics } from './cinematics-host.ts';
  * batch of ticks. The worker owns the clock; systems only see tick numbers.
  */
 interface WorkerScope {
-  postMessage(message: FromWorker, transfer: Transferable[]): void;
-  onmessage: ((e: MessageEvent<ToWorker>) => void) | null;
+  postMessage(message: FromWorker | ClipMessage, transfer: Transferable[]): void;
+  onmessage: ((e: MessageEvent<ToWorker | CinematicSettingMessage>) => void) | null;
 }
 const scope = self as unknown as WorkerScope;
-const post = (msg: FromWorker, transfer: Transferable[] = []): void =>
+const post = (msg: FromWorker | ClipMessage, transfer: Transferable[] = []): void =>
   scope.postMessage(msg, transfer);
 
-/** Replay recorder and clip cutter (MVP-TECH-02); reads the sim, never changes it. */
+/** The match owns one recorder and director for all cinematic types (MVP-CINE-05). */
 let cinematics: WorkerCinematics | undefined;
 let cinematicSetting: CinematicSettingValue = 'all';
-const postClip = (m: ClipMessage): void =>
-  (scope as unknown as { postMessage(m: ClipMessage, t: Transferable[]): void }).postMessage(
-    m,
-    clipBuffers(m.clip),
-  );
+// A user pause and the wait for a clip acknowledgement are independent.
+let paused = false;
 
 let sim: Simulation | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
 let generation = 0;
-const stepper = new FixedStepper();
+let stepper = new FixedStepper();
 let last = 0;
 let resultSent = false;
 
+function resume(): void {
+  if (timer || paused || !sim || !cinematics || cinematics.playing) return;
+  last = performance.now();
+  timer = setInterval(loop, 4);
+}
+
 function loop(): void {
-  if (!sim) return;
+  if (!sim || !cinematics || paused || cinematics.playing) return;
   const now = performance.now();
   const ticks = stepper.advance(now - last);
   last = now;
   if (ticks === 0) return;
-  for (let i = 0; i < ticks; i++) {
-    const events = sim.step();
-    // Clips go out before the events of the same tick, so the page knows a cinematic is coming
-    // before it hears the match ended.
-    cinematics?.afterTick(sim, events);
-    if (events.length > 0) post({ type: 'events', events });
-  }
+  cinematics.advance(sim, ticks, (events) => post({ type: 'events', events }));
+  if (cinematics.playing) stop();
   const hud = sim.hud();
   if (hud) post({ type: 'hud', hud });
   const summary = sim.summary();
@@ -79,9 +77,9 @@ function stop(): void {
 
 scope.onmessage = (e) => {
   const msg = e.data;
-  const extra = msg as ToWorker | CinematicSettingMessage;
-  if (extra.type === 'cinematic-setting') {
-    cinematicSetting = extra.setting;
+  if (msg.type === 'cinematic-setting') {
+    cinematicSetting = msg.setting;
+    cinematics?.setSetting(msg.setting);
     return;
   }
   switch (msg.type) {
@@ -93,6 +91,8 @@ scope.onmessage = (e) => {
       }
       stop();
       resultSent = false;
+      paused = false;
+      stepper = new FixedStepper();
       sim = undefined;
       cinematics = undefined;
       const mine = ++generation;
@@ -122,10 +122,11 @@ scope.onmessage = (e) => {
           cinematics = new WorkerCinematics({
             matchSeconds: msg.mode === 'match' ? msg.durationSeconds : 300,
             setting: cinematicSetting,
-            onClip: (clip) => postClip({ type: 'clip', clip }),
+            onClip: (clip) => post({ type: 'clip', seed: msg.seed, clip }, clipBuffers(clip)),
           });
-          last = performance.now();
-          timer = setInterval(loop, 4);
+          // Keep tick zero so even a first-tick hit has a before and an after frame.
+          cinematics.afterTick(s, []);
+          resume();
           post({ type: 'ready', simHz: 120, seed: msg.seed });
         })
         .catch((err: unknown) =>
@@ -134,19 +135,21 @@ scope.onmessage = (e) => {
       break;
     }
     case 'command':
-      sim?.setCommand(msg.agent, msg.command);
+      if (!paused && !cinematics?.playing) sim?.setCommand(msg.agent, msg.command);
       break;
     case 'cinematicDone':
-      sim?.endCinematic();
+      if (sim && cinematics?.playing) {
+        cinematics.finish(sim);
+        resume();
+      }
       break;
     case 'pause':
+      paused = true;
       stop();
       break;
     case 'resume':
-      if (!timer && sim) {
-        last = performance.now();
-        timer = setInterval(loop, 4);
-      }
+      paused = false;
+      resume();
       break;
     case 'selftest':
       runScriptedMatch(msg.seed, msg.ticks)

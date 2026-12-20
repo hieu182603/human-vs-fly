@@ -4,6 +4,7 @@ import { BEDROOM_GRAYBOX } from '@hvf/maps';
 import {
   addMapDebugBoxes,
   createBlanketView,
+  createActorViews,
   LIGHT_LEVELS,
   LIGHT_STATE_ORDER,
   LightFlickerGuard,
@@ -13,6 +14,24 @@ import {
 } from './index.ts';
 
 describe('MVP-MAP-02 three light states', () => {
+  it('shows a flushed face in a Rage shot and restores it on exit', () => {
+    const scene = new THREE.Scene();
+    const actors = createActorViews(scene);
+    actors.update(new Float32Array([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1]), new Float32Array(0));
+    const head = scene.getObjectByName('human-head');
+    if (!(head instanceof THREE.Mesh) || !(head.material instanceof THREE.MeshStandardMaterial))
+      throw new Error('missing face');
+    const base = head.material.color.clone();
+    actors.setHeadVisible(false);
+    expect(head.visible).toBe(false);
+    actors.setHeadVisible(true);
+    actors.setFlush(1);
+    expect(head.visible).toBe(true);
+    expect(head.material.color.g).toBeLessThan(base.g);
+    actors.setFlush(0);
+    expect(head.material.color).toEqual(base);
+  });
+
   it('extends the bedding over the sleeper and restores the original mesh on replay', () => {
     const room = addMapDebugBoxes(new THREE.Scene(), BEDROOM_GRAYBOX);
     const cover = createBlanketView(room);

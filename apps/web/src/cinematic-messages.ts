@@ -7,6 +7,7 @@ import type { Clip, CinematicSettingValue } from '@hvf/cinematic';
  */
 export interface ClipMessage {
   readonly type: 'clip';
+  readonly seed: number;
   readonly clip: Clip;
 }
 

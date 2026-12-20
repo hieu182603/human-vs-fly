@@ -111,7 +111,7 @@ Ghép vào trận: `packages/sim/src/ai.ts` (Perception, cảm xúc, hai AI) và
 - `sleep.test.ts` kiểm người ngủ trở mình qua Command, vai đổi vị trí rồi trở lại. Đúng tick bỏ cuộc, người chơi và AI nhận Command nằm lại trên giường, tắt cả hai đèn và kéo chăn. Chuyển cảnh thẳng về giường khi kết thúc, chưa có hoạt ảnh bước về giường. `lighting.test.ts` kiểm chăn phủ và trả về chỗ cũ.
 - `hand-landing.test.ts` kiểm hạ cánh trên lòng bàn tay, đi theo tay và rời tay. `perception.test.ts` kiểm tiếp xúc da.
 - Hướng mắt theo yaw và pitch của camera, độc lập với đích bàn tay và hỗ trợ ngắm. `player-gaze.test.ts`, `core.test.ts` và `touch.test.ts` kiểm cảm nhận, Command 32 byte và tương thích bản ghi cũ.
-- Bộ 50 clip Near Miss của M4 giờ đã có thể thu từ trận bot, chưa làm.
+- Bộ thu clip từ bot và quy trình chấm độc lập được ghi ở M4.
 
 ### Con số khởi đầu mới (chỉnh ở M7)
 
@@ -141,11 +141,17 @@ Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và c
 - TDD ghi "vòng đệm Command cộng snapshot mỗi 0,5 giây, cinematic chạy trong Simulation riêng". Sim chưa có cách lưu và khôi phục toàn bộ trạng thái (bay, tay, AI, Rapier), nên cinematic phát lại khung hình đã ghi của mỗi tick thay vì mô phỏng lại. Kết quả khớp tuyệt đối với trận gốc và không tốn CPU thêm, nhưng nếu sau này cần "tua lại và đổi góc nhìn vật lý" thì phải làm khung lưu trạng thái trong sim.
 - Ánh sáng 3 trạng thái là bộ đèn đặt tay, chưa phải lightmap bake: bake cần phòng ngủ dựng xong trong Blender (việc của chủ dự án). Việc Perception đọc độ sáng từng vùng vẫn là của M3.
 
+### Bổ sung M4 và M6
+
+- Worker lập lịch cả bốn clip từ replay thật, tính cả tốc độ chậm và khung cuối vào chung ngân sách 10%. Đặt trước thời gian cho Kill Cam và Rage. Bỏ qua vẫn tính cả clip. Đổi cài đặt không cấp lại ngân sách. `rules.test.ts` và `cinematic.test.ts` kiểm tổng thời gian và hồi chiêu.
+- `cinematic-glue.test.ts` kiểm dừng ngay giữa nhóm tick, phát tiếp, tắt phim, ưu tiên cú hạ gục, camera theo đầu và các góc máy. Rage dùng 2 giây trước sự kiện ở tốc độ 0,5, tối đa 10 giây thực. Epic Fail chiếu từ 2,5 giây trước tới 1 giây sau sự kiện ở góc rộng. Mặt nhân vật đỏ dần rồi về màu cũ khi hết clip (`lighting.test.ts`). Nhân vật hiện là hình khối, chưa có nét mặt chi tiết.
+- Tạo bộ chấm bằng `node tools/sim-bench/src/near-cli.ts generate test-results/near-miss-review --matches 500` vào thư mục mới. Chỉ đưa `review.html` cho người chấm. Trang chạy ngoại tuyến, có hai góc nhìn, tua chậm và xuất `labels.json`. Chạy `node tools/sim-bench/src/near-cli.ts score test-results/near-miss-review test-results/near-miss-review/labels.json` để đối chiếu với kết quả máy trong `predictions.json`. Mẫu gồm 25 lần báo Near Miss và 25 cú hụt gần không báo, trộn theo seed. `near.test.ts` kiểm cắt khung, tách nhãn, từ chối thiếu nhãn và ngưỡng 45/50.
+
 ### Chưa làm trong M4
 
-- Bộ 50 clip gắn nhãn cho Near Miss (đúng từ 90%): cần clip thật từ trận AI chơi, sau M3. Hiện chỉ test được việc kích hoạt và nhãn mm, chưa đo độ chính xác.
-- Epic Fail và Rage (MVP-CINE-03, 04): thuộc M6; `SHOT_TEMPLATES` đã khai báo cửa sổ cắt nhưng chưa dựng góc máy. Chỉ có Kill Cam và Near Miss.
-- Ngân sách 10% thời lượng trận được tính riêng ở hai nơi (worker cho Kill Cam và Near Miss, trang cho Rage và Epic Fail của M6), chưa cộng chung.
+- Cần người gắn nhãn độc lập cho 50 clip Near Miss. Chưa kết luận độ chính xác 90%.
+- Chưa chấm độ chính xác của Epic Fail trên bộ clip riêng.
+
 - Âm thanh là tổng hợp bằng Web Audio, nghe còn thô; thay bằng bản thu thật (có dòng license) khi chủ dự án có. Nghe thử bằng tai nghe (checklist MVP-AUD-01) cần người.
 - Mức cảm xúc của người (bực mình, tức giận) chưa có trong pose nên giọng chỉ phân biệt ngủ và bình thường; `AudioEngine.setVoiceState` đã sẵn cho M3 nối vào.
 - Chất liệu bề mặt đang khai báo trong `@hvf/audio` (`SURFACE_MATERIALS`) theo tên bề mặt; nên chuyển thành trường `material` của `Surface` trong `@hvf/maps` (M3). Test báo lỗi khi map có bề mặt chưa khai.
@@ -205,7 +211,7 @@ Phần sim (backend) làm trước và có test xác định; phần giao diện
 - Không dùng React 19 như spec: React chưa có trong `tech-stack.json` (luật 1), nên giao diện viết bằng TypeScript và DOM thuần. Cần chủ dự án quyết định có thêm React hay không.
 - Chưa có file font nhúng (chưa có giấy phép và tài sản); đang dùng font hệ thống.
 - Chưa có file nhạc nào (`MUSIC_TRACKS` rỗng); luật chuyển bài và hạ nhạc đã có test nhưng chưa nghe được.
-- Cinematic Rage chưa có trình phát: `playCinematic` trong `main.ts` trả về ngay, nên thế giới chỉ đóng băng một khoảnh khắc trước khi chạy tiếp. Epic Fail ghép cặp được trong sim nhưng chưa có đoạn clip riêng.
+- Trình phát Rage và Epic Fail và cách tính thời lượng chung đã ghi tại phần bổ sung M4.
 - Giới hạn lấy đà khi Rage phía thiết bị vẫn cần đối chiếu với cấu hình. `RageEntered` và `AnnoyanceChanged` đã phát trong trận bot, AI dùng hệ số nhiễu x1,5.
 - Thanh đói của ruồi không có trong sim, HUD ruồi hiện số bữa ăn thay thế.
 

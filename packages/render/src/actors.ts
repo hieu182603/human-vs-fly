@@ -19,6 +19,8 @@ export interface ActorViews {
   update(agents: Float32Array, pose: Float32Array): void;
   /** Hide the head in first person so the camera is not inside it. */
   setHeadVisible(visible: boolean): void;
+  /** Animate a flush on the placeholder face, independently of the hands. */
+  setFlush(amount: number): void;
   /** A faint sphere around the fly so it can be found while testing. */
   setFlyHalo(visible: boolean): void;
   /**
@@ -37,6 +39,8 @@ const CAPSULES = POSE_HAND_CAPSULES;
 
 export function createActorViews(scene: THREE.Scene): ActorViews {
   const skin = new THREE.MeshStandardMaterial({ color: 0xd9a27e, roughness: 0.7 });
+  const face = skin.clone();
+  const flush = new THREE.Color(0xe04624);
   const shirt = new THREE.MeshStandardMaterial({ color: 0x4a6a8a, roughness: 0.9 });
   const flyMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.5 });
   const wingMat = new THREE.MeshStandardMaterial({
@@ -64,7 +68,8 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
       const group = new THREE.Group();
       const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.55, 0.22), shirt);
       torso.position.set(0, 0.3, 0.05);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), skin);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), face);
+      head.name = 'human-head';
       head.position.set(0, 0.74, 0.05);
       group.add(torso, head);
       scene.add(group);
@@ -163,6 +168,10 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
     },
     setHeadVisible(visible) {
       headVisible = visible;
+      for (const h of humans.values()) h.head.visible = visible;
+    },
+    setFlush(amount) {
+      face.color.copy(skin.color).lerp(flush, Math.max(0, Math.min(amount, 1)));
     },
     setHumanBody(id, head, chest, hips) {
       const h = humans.get(id);

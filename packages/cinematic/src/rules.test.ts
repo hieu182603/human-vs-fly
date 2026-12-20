@@ -60,6 +60,25 @@ describe('MVP-CINE-05 limits and settings', () => {
     expect(played).toBeGreaterThan(0);
   });
 
+  it('reserves the only Rage and terminal kill even after switching settings on the shortest match', () => {
+    const p = planner('all', 180);
+    const optional = p.offer(fail(100))?.play;
+    expect(optional).toBeDefined();
+    expect(p.offer(near(200))?.play).toBeNull();
+    p.setSetting('off');
+    expect(p.offer(kill(300))?.play).toBeNull();
+    p.setSetting('all');
+    expect(p.offer(near(500))?.play).toBeNull();
+    const r = p.offer(rage(600))?.play;
+    const k = p.offer(kill(700))?.play;
+    expect(r?.kind).toBe('rage');
+    expect(k?.kind).toBe('kill-cam');
+    expect(p.usedBudgetTicks).toBe(
+      (optional?.durationTicks ?? 0) + (r?.durationTicks ?? 0) + (k?.durationTicks ?? 0),
+    );
+    expect(p.usedBudgetTicks).toBeLessThanOrEqual(p.budgetTicks);
+  });
+
   it('Kill Cam always plays and has no limit, even when the budget is spent', () => {
     const p = planner('all', 180);
     for (let i = 0; i < 20; i++) p.offer(near(i * RULE_COOLDOWN_TICKS));
@@ -81,7 +100,7 @@ describe('MVP-CINE-04 Rage', () => {
     const p = planner();
     const first = p.offer(rage(500));
     expect(first?.play).toMatchObject({ kind: 'rage', tick: 500 });
-    expect(first?.play?.durationTicks).toBe(RULE_SECONDS.rage * SIM_HZ);
+    expect(first?.play?.durationTicks).toBe(Math.round(RULE_SECONDS.rage * SIM_HZ));
     expect(first?.resumeRageNow).toBe(false);
     expect(p.offer(rage(9000))).toBeNull();
   });

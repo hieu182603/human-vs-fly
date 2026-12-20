@@ -26,6 +26,7 @@ import {
   agentPosition,
   cutClip,
   formatMillimetres,
+  humanShotCamera,
   planShot,
   shotCamera,
   type ReplayFrame,
@@ -76,7 +77,7 @@ describe('CinematicDirector (MVP-CINE-01, 02, 05)', () => {
     const r = new CinematicDirector(MATCH).onEvent(hit(5000));
     expect(r?.fromTick).toBe(5000 - 2.5 * SIM_HZ);
     expect(r?.readyTick).toBe(5001);
-    expect(r?.flyId).toBe(1);
+    expect(r?.subjectId).toBe(1);
   });
 
   it('plays a Near Miss with its distance in millimetres, at most once per 60 s', () => {
@@ -102,10 +103,44 @@ describe('CinematicDirector (MVP-CINE-01, 02, 05)', () => {
     expect(off.onEvent(hit(12))).toBeNull();
   });
 
-  it('leaves Rage and Epic Fail to the host (M6): no clip, no budget used', () => {
+  it('cuts Rage immediately from past frames, once, and Epic Fail only after the sim pairs events', () => {
     const d = new CinematicDirector(MATCH);
-    expect(d.onEvent({ type: 'RageEntered', tick: 50, human: 0 })).toBeNull();
-    expect(d.onEvent({ type: 'EpicFail', tick: 60, human: 0, reason: 'self-slap' })).toBeNull();
+    const rage = d.onEvent({ type: 'RageEntered', tick: 600, human: 3 });
+    expect(rage).toMatchObject({ kind: 'rage', subjectId: 3, fromTick: 360, readyTick: 601 });
+    expect(d.onEvent({ type: 'RageEntered', tick: 7800, human: 3 })).toBeNull();
+    expect(d.onEvent({ type: 'StrikeMissed', tick: 8200, human: 3, hand: 'left' })).toBeNull();
+    expect(
+      d.onEvent({ type: 'SelfSlap', tick: 8210, human: 3, hand: 'left', speed: 3 }),
+    ).toBeNull();
+    expect(
+      d.onEvent({ type: 'EpicFail', tick: 8210, human: 3, reason: 'self-slap' }),
+    ).toMatchObject({ kind: 'epic-fail', subjectId: 3, fromTick: 7910, readyTick: 8331 });
+  });
+
+  it('bills all four real replays against one budget, including the event frame and slow motion', () => {
+    const d = new CinematicDirector(MATCH);
+    const rec = new ReplayRecorder();
+    for (let t = 1; t <= 1200; t++) {
+      const f = frame(t, 1);
+      rec.record(t, f.agents, f.pose);
+    }
+    const events: SimEvent[] = [
+      miss(350),
+      { type: 'EpicFail', tick: 500, human: 0, reason: 'breakage' },
+      { type: 'RageEntered', tick: 800, human: 0 },
+      hit(1100),
+    ];
+    let billed = 0;
+    for (const event of events) {
+      const req = d.onEvent(event);
+      const clip = req && cutClip(rec, req);
+      if (!clip) throw new Error('Expected a replay for ' + event.type);
+      const player = new ClipPlayer(clip);
+      if (event.type === 'RageEntered') expect(player.realSeconds).toBeCloseTo(4, 1);
+      billed += Math.ceil(player.realSeconds * SIM_HZ - 1e-8);
+      expect(d.usedBudgetTicks).toBe(billed);
+    }
+    expect(billed).toBeLessThanOrEqual(d.budgetTicks);
   });
 
   it('formats millimetres with one decimal and a comma', () => {
@@ -203,6 +238,35 @@ describe('shot planning (MVP-CINE-01)', () => {
   });
 });
 
+describe('MVP-CINE-03/04 human cameras', () => {
+  const body = { from: 'standing', to: 'standing', progress: 1, yaw: 0 } as const;
+  const head = v3(0, 1.6, 0);
+
+  it('opens on the face, then pulls back; Epic Fail always has the wider view', () => {
+    const open = humanShotCamera('rage', [], head, body, 0);
+    const end = humanShotCamera('rage', [], head, body, 1);
+    const fail = humanShotCamera('epic-fail', [], head, body, 0);
+    expect(open.target).toEqual(head);
+    expect(open.eye.z).toBeLessThan(head.z);
+    expect(vDist(open.eye, head)).toBeLessThan(0.4);
+    expect(vDist(end.eye, end.target)).toBeGreaterThan(1.2);
+    expect(vDist(fail.eye, fail.target)).toBeGreaterThan(1.7);
+    expect(fail.target.y).toBeLessThan(head.y);
+    const lying = humanShotCamera('rage', [], head, { ...body, to: 'lying' }, 0);
+    expect(lying.eye.y).toBeGreaterThan(head.y + 0.2);
+  });
+
+  it('keeps an unobstructed line to the human next to a wall', () => {
+    const room = toStaticBoxes(BEDROOM_GRAYBOX);
+    for (const kind of ['rage', 'epic-fail'] as const) {
+      const camera = humanShotCamera(kind, room, v3(-0.55, 1.6, -1.82), body, 1);
+      expect(vDist(camera.eye, camera.target)).toBeGreaterThan(1);
+      expect(room.some((b) => pointBoxDistance(b, camera.eye) === 0)).toBe(false);
+      expect(sweepSphere(room, camera.eye, vSub(camera.target, camera.eye), 0)).toBeNull();
+    }
+  });
+});
+
 describe('ClipPlayer (slow motion, skip)', () => {
   function clipOf(n: number, kind: 'kill-cam' | 'near-miss') {
     const rec = new ReplayRecorder(400);
@@ -215,7 +279,7 @@ describe('ClipPlayer (slow motion, skip)', () => {
       eventTick: n,
       fromTick: 1,
       readyTick: n,
-      flyId: 1,
+      subjectId: 1,
     });
     if (!clip) throw new Error('no clip');
     return clip;
@@ -235,6 +299,15 @@ describe('ClipPlayer (slow motion, skip)', () => {
     expect(p.sample().progress).toBe(1);
   });
 
+  it('caps even a longer Rage replay at ten real seconds', () => {
+    const f = frame(0, 1);
+    const frames = Array.from({ length: 1201 }, (_, tick) => ({ tick, ...f }));
+    const p = new ClipPlayer({ kind: 'rage', subjectId: 0, frames, eventTick: 1200 });
+    expect(p.realSeconds).toBe(10);
+    p.advance(10);
+    expect(p.done).toBe(true);
+  });
+
   it('skip() ends it at once, on any key', () => {
     const p = new ClipPlayer(clipOf(50, 'near-miss'));
     expect(p.done).toBe(false);
@@ -245,7 +318,7 @@ describe('ClipPlayer (slow motion, skip)', () => {
   it('returns null when the ring holds none of the window', () => {
     const rec = new ReplayRecorder(10);
     expect(
-      cutClip(rec, { kind: 'kill-cam', eventTick: 5, fromTick: 0, readyTick: 5, flyId: 1 }),
+      cutClip(rec, { kind: 'kill-cam', eventTick: 5, fromTick: 0, readyTick: 5, subjectId: 1 }),
     ).toBeNull();
   });
 });
@@ -360,7 +433,7 @@ describe('MVP-TECH-02: cinematics never touch the match', () => {
             eventTick: e.tick,
             fromTick: e.tick - 300,
             readyTick: e.tick,
-            flyId: e.victim,
+            subjectId: e.victim,
           });
           expect(clip).not.toBeNull();
           for (const f of clip?.frames ?? []) {

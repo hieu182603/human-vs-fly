@@ -1,17 +1,32 @@
 import { SIM_HZ, type SimEvent, type SimEventType } from '@hvf/core';
-import { CinematicPlanner, type PlannerOptions } from './rules.ts';
+import {
+  CinematicPlanner,
+  MAX_RAGE_SECONDS,
+  SHOT_TEMPLATES,
+  clipReadyTick,
+  type CinematicSettingValue,
+  type PlannerOptions,
+  type RuleKind,
+} from './rules.ts';
 import type { ReplayFrame, ReplayRecorder } from './recorder.ts';
 
 export * from './recorder.ts';
 export * from './shot.ts';
-export { CINEMATIC_SETTING_VALUES, type CinematicSettingValue } from './rules.ts';
+export {
+  CINEMATIC_SETTING_VALUES,
+  SHOT_TEMPLATES,
+  clipReadyTick,
+  kindOf,
+  type CinematicSettingValue,
+  type ShotTemplate,
+} from './rules.ts';
 
 /**
  * Camera director (GDD 2.6, TDD 3.8). Every cinematic is rebuilt from the match replay buffer;
  * nothing pre-recorded replaces a result. The director decides WHAT plays (from sim events, the
  * rate limit and the player's setting); the player turns a clip into frames over real time.
  */
-export type CinematicKind = 'kill-cam' | 'near-miss' | 'epic-fail' | 'rage';
+export type CinematicKind = RuleKind;
 
 export const CINEMATIC_TRIGGER: Readonly<Record<CinematicKind, SimEventType>> = {
   'kill-cam': 'HitConfirmed',
@@ -37,24 +52,6 @@ export class CinematicRateLimiter {
   }
 }
 
-/** What each template cuts from the replay and how fast it plays. */
-export interface ShotTemplate {
-  /** Seconds of match time before the event that are replayed. */
-  readonly beforeSeconds: number;
-  /** Seconds after the event. */
-  readonly afterSeconds: number;
-  /** Playback speed against real time (0.25 is four times slower). */
-  readonly speed: number;
-}
-
-/** Windows of the shots; Epic Fail and Rage are declared for the clip cutter but built in M6. */
-export const SHOT_TEMPLATES: Readonly<Record<CinematicKind, ShotTemplate>> = {
-  'kill-cam': { beforeSeconds: 2.5, afterSeconds: 0, speed: 0.4 },
-  'near-miss': { beforeSeconds: 0.5, afterSeconds: 0.5, speed: 0.25 },
-  'epic-fail': { beforeSeconds: 2.5, afterSeconds: 1, speed: 0.5 },
-  rage: { beforeSeconds: 2, afterSeconds: 1, speed: 0.6 },
-};
-
 /** A decision to cut a clip: the clip can be cut once the match reaches readyTick. */
 export interface ClipRequest {
   readonly kind: CinematicKind;
@@ -62,18 +59,13 @@ export interface ClipRequest {
   readonly fromTick: number;
   /** The tick when the whole window exists (event tick plus the "after" part). */
   readonly readyTick: number;
-  /** Agent id of the fly the shot follows. */
-  readonly flyId: number;
+  /** Fly for Kill Cam and Near Miss, human for Rage and Epic Fail. */
+  readonly subjectId: number;
   /** Near Miss: the distance shown on screen, millimetres. */
   readonly distanceMm?: number;
 }
 
-/**
- * Turns sim events into clip requests for the two shots this package builds: Kill Cam and Near
- * Miss. WHETHER one may play (setting, 60 s limit, 10% budget) is decided by CinematicPlanner
- * (rules.ts); this adds WHAT to cut. Epic Fail and Rage (MVP-CINE-03, 04) are M6's: the host
- * feeds them to its own planner, and this director never sees them.
- */
+/** All four shots are selected by the same per-match planner in the sim worker. */
 export class CinematicDirector {
   private readonly planner: CinematicPlanner;
 
@@ -81,13 +73,28 @@ export class CinematicDirector {
     this.planner = new CinematicPlanner(options);
   }
 
+  get usedBudgetTicks(): number {
+    return this.planner.usedBudgetTicks;
+  }
+
+  get budgetTicks(): number {
+    return this.planner.budgetTicks;
+  }
+
+  setSetting(setting: CinematicSettingValue): void {
+    this.planner.setSetting(setting);
+  }
+
   onEvent(event: SimEvent): ClipRequest | null {
-    let flyId: number;
+    let subjectId: number;
     let distanceMm: number | undefined;
-    if (event.type === 'HitConfirmed') flyId = event.victim;
+    if (event.type === 'HitConfirmed') subjectId = event.victim;
     else if (event.type === 'NearMiss') {
-      flyId = event.fly;
+      subjectId = event.fly;
       distanceMm = Math.round(event.distanceM * 10000) / 10;
+    } else if (event.type === 'RageEntered' || event.type === 'EpicFail') {
+      // Only the match observer decides whether a miss and harm form an Epic Fail.
+      subjectId = event.human;
     } else return null;
     const play = this.planner.offer(event)?.play;
     if (!play) return null;
@@ -96,9 +103,8 @@ export class CinematicDirector {
       kind: play.kind,
       eventTick: event.tick,
       fromTick: Math.max(0, event.tick - Math.round(t.beforeSeconds * SIM_HZ)),
-      // +1: the frame recorded after the tick that raised the event shows its result.
-      readyTick: event.tick + 1 + Math.round(t.afterSeconds * SIM_HZ),
-      flyId,
+      readyTick: clipReadyTick(play.kind, event.tick),
+      subjectId,
       ...(distanceMm === undefined ? {} : { distanceMm }),
     };
   }
@@ -108,7 +114,7 @@ export class CinematicDirector {
 export interface Clip {
   readonly kind: CinematicKind;
   readonly eventTick: number;
-  readonly flyId: number;
+  readonly subjectId: number;
   readonly frames: readonly ReplayFrame[];
   readonly distanceMm?: number;
 }
@@ -120,7 +126,7 @@ export function cutClip(recorder: ReplayRecorder, req: ClipRequest): Clip | null
   return {
     kind: req.kind,
     eventTick: req.eventTick,
-    flyId: req.flyId,
+    subjectId: req.subjectId,
     frames,
     ...(req.distanceMm === undefined ? {} : { distanceMm: req.distanceMm }),
   };
@@ -153,7 +159,12 @@ export class ClipPlayer {
 
   constructor(clip: Clip) {
     this.clip = clip;
-    this.speed = SHOT_TEMPLATES[clip.kind].speed;
+    const speed = SHOT_TEMPLATES[clip.kind].speed;
+    // Even a longer externally supplied Rage clip must finish within the host timeout.
+    this.speed =
+      clip.kind === 'rage'
+        ? Math.max(speed, (clip.frames.length - 1) / (MAX_RAGE_SECONDS * SIM_HZ))
+        : speed;
   }
 
   get done(): boolean {

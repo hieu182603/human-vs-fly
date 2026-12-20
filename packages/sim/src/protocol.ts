@@ -30,7 +30,7 @@ export type ToWorker =
   | { readonly type: 'command'; readonly agent: number; readonly command: Int16Array }
   | { readonly type: 'pause' }
   | { readonly type: 'resume' }
-  /** The Rage cinematic finished or was skipped: the frozen world may run again (MVP-MATCH-05). */
+  /** A replay ended or was skipped. Also starts the Rage clock after its intro (MVP-MATCH-05). */
   | { readonly type: 'cinematicDone' }
   /** Determinism self-test (MVP-TECH-01): run the scripted match headless and report the hash. */
   | { readonly type: 'selftest'; readonly seed: number; readonly ticks: number };

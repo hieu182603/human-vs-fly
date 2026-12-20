@@ -118,6 +118,181 @@ describe('WorkerCinematics (MVP-TECH-02 in the worker)', () => {
     };
   }
 
+  it('stops the batch at Rage and starts its clock on acknowledgement', async () => {
+    const sim = await killMatch(13);
+    const clips: Clip[] = [];
+    const cin = new WorkerCinematics({
+      matchSeconds: 300,
+      setting: 'all',
+      onClip: (clip) => clips.push(clip),
+    });
+    const events: SimEvent[] = [];
+    const run = (ticks: number): void => cin.advance(sim, ticks, (batch) => events.push(...batch));
+    run(300);
+    sim.world.events.push({ type: 'RageEntered', tick: sim.world.tick, human: 0 });
+    run(8);
+    expect(clips.map((c) => c.kind)).toEqual(['rage']);
+    expect(clips[0]?.frames.at(-1)?.tick).toBe(301);
+    expect(sim.world.tick).toBe(301);
+    expect(sim.hud()?.ragePhase).toBe('pending');
+    const hash = sim.hash();
+    run(1200);
+    expect(sim.hash()).toBe(hash);
+    cin.finish(sim);
+    run(1);
+    expect(sim.hud()?.ragePhase).toBe('active');
+    expect(sim.hud()?.rageTicksLeft).toBe(5400);
+    expect(events.filter((e) => e.type === 'RageStarted')).toHaveLength(1);
+  });
+
+  it('starts Rage immediately without a clip when disabled or lacking frames', async () => {
+    for (const setting of ['all', 'kill-cam', 'off'] as const) {
+      const sim = await killMatch(6);
+      const clips: Clip[] = [];
+      const cin = new WorkerCinematics({
+        matchSeconds: 300,
+        setting: 'all',
+        onClip: (clip) => clips.push(clip),
+      });
+      cin.setSetting(setting);
+      if (setting !== 'all') cin.afterTick(sim, []);
+      sim.world.events.push({ type: 'RageEntered', tick: sim.world.tick, human: 0 });
+      cin.advance(sim, 2, () => {});
+      expect(clips).toEqual([]);
+      expect(cin.playing).toBe(false);
+      expect(sim.hud()?.ragePhase).toBe('active');
+    }
+  });
+
+  it('pairs a missed strike with hand pain, records one extra second and freezes on Epic Fail', async () => {
+    const sim = await killMatch(10);
+    const clips: Clip[] = [];
+    const cin = new WorkerCinematics({
+      matchSeconds: 300,
+      setting: 'all',
+      onClip: (clip) => clips.push(clip),
+    });
+    const run = (ticks: number): void => cin.advance(sim, ticks, () => {});
+    run(360);
+    sim.world.events.push({ type: 'StrikeMissed', hand: 'right', human: 0, tick: 360 });
+    sim.world.events.push({ type: 'HandPain', hand: 'right', human: 0, tick: 360 });
+    run(120);
+    expect(clips).toHaveLength(0);
+    run(8);
+    expect(sim.world.tick).toBe(481);
+    expect(clips[0]).toMatchObject({ kind: 'epic-fail', subjectId: 0, eventTick: 360 });
+    expect(clips[0]?.frames.at(0)?.tick).toBe(60);
+    expect(clips[0]?.frames.at(-1)?.tick).toBe(481);
+    const left = sim.hud()?.ticksLeft;
+    run(8);
+    expect(sim.hud()?.ticksLeft).toBe(left);
+    cin.finish(sim);
+    run(1);
+    expect(sim.world.tick).toBe(482);
+  });
+
+  it('prioritizes Kill Cam over simultaneous Rage and queued replays', async () => {
+    const sim = await killMatch(9);
+    const clips: Clip[] = [];
+    const cin = new WorkerCinematics({
+      matchSeconds: 300,
+      setting: 'all',
+      onClip: (clip) => clips.push(clip),
+    });
+    const run = (ticks: number): void => cin.advance(sim, ticks, () => {});
+    run(320);
+    sim.world.events.push({ type: 'NearMiss', tick: 320, fly: 1, distanceM: 0.004 });
+    run(60);
+    sim.world.events.push({ type: 'RageEntered', tick: 380, human: 0 });
+    sim.world.events.push({
+      type: 'HitConfirmed',
+      tick: 380,
+      attacker: 0,
+      victim: 1,
+      rule: 'clap',
+    });
+    run(8);
+    expect(clips.map((c) => c.kind)).toEqual(['kill-cam']);
+    expect(sim.world.tick).toBe(381);
+    cin.finish(sim);
+    run(3);
+    expect(sim.hud()?.ragePhase).toBe('active');
+    expect(clips).toHaveLength(1);
+  });
+
+  it('shares a single 10% budget across all four shots, including after settings changes', async () => {
+    const sim = await killMatch(14);
+    const clips: Clip[] = [];
+    const cin = new WorkerCinematics({
+      matchSeconds: 300,
+      setting: 'all',
+      onClip: (clip) => clips.push(clip),
+    });
+    const run = (ticks: number): void => cin.advance(sim, ticks, () => {});
+    const near = (): void => {
+      sim.world.events.push({ type: 'NearMiss', tick: sim.world.tick, fly: 1, distanceM: 0.003 });
+      run(61);
+      cin.finish(sim);
+    };
+    const fail = (): void => {
+      sim.world.events.push({
+        type: 'EpicFail',
+        tick: sim.world.tick,
+        human: 0,
+        reason: 'breakage',
+      });
+      run(121);
+      cin.finish(sim);
+    };
+    run(360);
+    near();
+    fail();
+    cin.setSetting('off');
+    cin.setSetting('all');
+    run(7200); // both cooldowns have expired
+    near();
+    sim.world.events.push({ type: 'RageEntered', tick: sim.world.tick, human: 0 });
+    run(1);
+    cin.finish(sim);
+    // A second Epic Fail would put the total over 30 s with the reserved Kill Cam.
+    fail();
+    sim.world.events.push({
+      type: 'HitConfirmed',
+      tick: sim.world.tick,
+      attacker: 0,
+      victim: 1,
+      rule: 'clap',
+    });
+    run(1);
+    expect(clips.map((c) => c.kind)).toEqual([
+      'near-miss',
+      'epic-fail',
+      'near-miss',
+      'rage',
+      'kill-cam',
+    ]);
+  });
+
+  it('cancels a pending replay when the setting changes mid-match', () => {
+    const src = fakeSource();
+    const clips: Clip[] = [];
+    const cin = new WorkerCinematics({
+      matchSeconds: 300,
+      setting: 'all',
+      onClip: (clip) => clips.push(clip),
+    });
+    for (let t = 0; t <= 150; t++) {
+      src.tickTo(t);
+      if (t === 102) cin.setSetting('off');
+      if (t === 103) cin.setSetting('all');
+      cin.afterTick(
+        src,
+        t === 50 ? [{ type: 'NearMiss', tick: 49, fly: 1, distanceM: 0.003 }] : [],
+      );
+    }
+    expect(clips).toEqual([]);
+  });
+
   it('waits for the half second after a Near Miss before cutting its clip', () => {
     const src = fakeSource();
     const clips: Clip[] = [];
@@ -152,7 +327,7 @@ function syntheticClip(kind: 'kill-cam' | 'near-miss', n = 241): Clip {
   return {
     kind,
     eventTick: 1000 + n - 1,
-    flyId: 1,
+    subjectId: 1,
     frames,
     ...(kind === 'near-miss' ? { distanceMm: 3.2 } : {}),
   };
@@ -160,6 +335,30 @@ function syntheticClip(kind: 'kill-cam' | 'near-miss', n = 241): Clip {
 
 describe('CinematicPlayback (main thread)', () => {
   const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
+
+  for (const kind of ['rage', 'epic-fail'] as const)
+    it(
+      'moves the camera around the human head for ' + kind + ' and finishes within ten seconds',
+      () => {
+        const base = syntheticClip('kill-cam', kind === 'rage' ? 241 : 421);
+        const frames = base.frames.map((frame) => {
+          const pose = new Float32Array(poseLength(0, 0, 1, 0));
+          pose[2] = 1;
+          pose.set([0, 1, 1, 1, 0, 0, 0], 11);
+          return { ...frame, pose };
+        });
+        const player = new CinematicPlayback(boxes);
+        player.start({ ...base, kind, subjectId: 0, frames });
+        const first = player.frame(1 / 60);
+        expect(first).not.toBeNull();
+        expect(first?.camera.target.y).toBeCloseTo(1.2, 0);
+        expect(first?.camera.target.z).toBeCloseTo(0.08, 0);
+        const second = player.frame(1);
+        expect(second?.camera.eye).not.toEqual(first?.camera.eye);
+        for (let n = 0; n < 540; n++) player.frame(1 / 60);
+        expect(player.active).toBe(false);
+      },
+    );
 
   it('plays slowly, aims the camera at the fly and ends by itself', () => {
     const p = new CinematicPlayback(boxes);

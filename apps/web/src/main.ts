@@ -61,7 +61,6 @@ import {
 } from './quality-presets.ts';
 import { createTouchUi } from './touch-ui.ts';
 import { buzzDirection } from '@hvf/audio/direction';
-import { CinematicPlanner, type CinematicPlan } from '@hvf/cinematic/rules';
 import {
   emptyPlayLog,
   frameStats,
@@ -87,7 +86,7 @@ import { createScreens, type MatchChoice, type ScreensHost } from './ui/screens.
 import './ui/styles.css';
 import { AudioEngine } from '@hvf/audio';
 import { AudioHost } from './audio-host.ts';
-import type { ClipMessage } from './cinematic-messages.ts';
+import type { ClipMessage, CinematicSettingMessage } from './cinematic-messages.ts';
 import { CinematicPlayback, createCinematicOverlay } from './cinematic-playback.ts';
 import {
   DEFAULT_MATCH_SECONDS,
@@ -249,7 +248,7 @@ async function boot(): Promise<void> {
   document.body.dataset['backend'] = view.backend;
 
   const worker = new Worker(new URL('./worker/sim.worker.ts', import.meta.url), { type: 'module' });
-  const send = (msg: ToWorker, transfer: Transferable[] = []): void =>
+  const send = (msg: ToWorker | CinematicSettingMessage, transfer: Transferable[] = []): void =>
     worker.postMessage(msg, transfer);
   const input = new KeyboardMouse(canvas);
   const pad = new GamepadTracker();
@@ -303,16 +302,14 @@ async function boot(): Promise<void> {
   let cameraChoice: 'first' | 'third' | null = lastChoice.camera;
   let difficulty: Difficulty = lastChoice.difficulty;
   let lastHud: MatchHud | null = null;
-  let planner = new CinematicPlanner({ matchSeconds: duration, setting: 'all' });
   let subtitles = new SubtitleTracker();
   let currentLog: PlayLogMatch | null = null;
   let bindings = mergeBindings(settings().keyBindings);
   const settingsListeners: Array<(s: Settings) => void> = [];
-  /** Cinematic player hook (M4): resolves when the shot is over. Default: no shot, resume at once. */
-  const playCinematic: (plan: CinematicPlan) => Promise<void> = () => Promise.resolve();
 
   function applySettings(): void {
     const s = settings();
+    send({ type: 'cinematic-setting', setting: s.cinematics });
     document.documentElement.style.fontSize = `${uiFontPercent(s)}%`;
     document.body.dataset['reduceMotion'] = String(s.reduceMotion);
     document.body.dataset['cameraShake'] = String(s.cameraShake && !s.reduceMotion);
@@ -367,8 +364,7 @@ async function boot(): Promise<void> {
     // While Settings is open from the pause menu only its Back button leaves.
     if (flow.screen === 'settings') return;
     paused = p;
-    // A replay in progress keeps the live match stopped; finishCinematic resumes it.
-    if (p || !cinema.active) send({ type: p ? 'pause' : 'resume' });
+    send({ type: p ? 'pause' : 'resume' });
     go(p ? 'pause' : 'resume');
     document.body.dataset['paused'] = String(p);
     if (p && document.pointerLockElement) document.exitPointerLock();
@@ -390,7 +386,8 @@ async function boot(): Promise<void> {
     seed = newSeed();
     document.body.dataset['seed'] = String(seed);
     camera = cameraChoice ?? (role === 'human' ? settings().cameraHuman : settings().cameraFly);
-    planner = new CinematicPlanner({ matchSeconds: duration, setting: settings().cinematics });
+    clearCinematic();
+    send({ type: 'cinematic-setting', setting: settings().cinematics });
     subtitles = new SubtitleTracker();
     currentLog = {
       seed,
@@ -438,6 +435,7 @@ async function boot(): Promise<void> {
   }
 
   function toTitle(): void {
+    clearCinematic();
     mode = 'menu';
     ended = false;
     paused = false;
@@ -483,14 +481,13 @@ async function boot(): Promise<void> {
     show(hudClock, false);
   }
 
-  /** MVP-MATCH-05: the human reached Rage. The cinematic (if it plays) holds the sim frozen. */
-  function onRageEntered(ev: SimEvent): void {
-    const d = planner.offer(ev);
-    if (!d) return;
-    say(t('event.rage'), 2500);
-    const resume = (): void => send({ type: 'cinematicDone' });
-    if (d.play) void playCinematic(d.play).finally(resume);
-    else resume();
+  function clearCinematic(): void {
+    cinema.stop();
+    cinemaStopsSim = false;
+    deferredResult = undefined;
+    skipRequested = false;
+    delete document.body.dataset['cinematic'];
+    showCinemaText(null);
   }
 
   function describe(e: SimEvent): string | null {
@@ -549,25 +546,25 @@ async function boot(): Promise<void> {
     document.body.dataset['cinematic'] = clip.kind;
     // The live match waits while the replay plays (singleplayer): worker paused, clock stopped.
     cinemaStopsSim = true;
-    send({ type: 'pause' });
   }
 
   function finishCinematic(): void {
     cinemaStopsSim = false;
+    send({ type: 'cinematicDone' });
     delete document.body.dataset['cinematic'];
     if (deferredResult) {
       // Kill Cam first, then the result screen.
       const summary = deferredResult;
       deferredResult = undefined;
       onResult(summary);
-    } else if (!ended && !paused && mode !== 'menu') send({ type: 'resume' });
+    }
   }
 
   worker.onmessage = (e: MessageEvent<FromWorker | ClipMessage>) => {
     const msg = e.data;
     if (msg.type === 'clip') {
       // Only while a game is on: a clip that arrives after going back to the menu is dropped.
-      if (mode !== 'menu') startCinematic(msg.clip);
+      if (mode !== 'menu' && msg.seed === seed) startCinematic(msg.clip);
       return;
     }
     if (msg.type === 'snapshot') {
@@ -589,7 +586,7 @@ async function boot(): Promise<void> {
         }
         if (ev.type === 'HitConfirmed')
           document.body.dataset['hits'] = String(Number(document.body.dataset['hits'] ?? 0) + 1);
-        if (ev.type === 'RageEntered' && mode === 'match') onRageEntered(ev);
+        if (ev.type === 'RageEntered' && mode === 'match') say(t('event.rage'), 2500);
         if (ev.type === 'MatchEnded') onMatchEnded(ev);
       }
       audio.onEvents(msg.events);
@@ -805,7 +802,15 @@ async function boot(): Promise<void> {
       actors.update(agentsNow, poseNow);
       propViews.update(poseNow);
     } else if (cinemaStopsSim) finishCinematic();
-    showCinemaText(shot?.overlay ?? null);
+    actors.setFlush(shot?.flush ?? 0);
+    showCinemaText(
+      shot?.overlay ??
+        (shot && cinema.kind === 'epic-fail'
+          ? t('event.epicFail')
+          : shot && cinema.kind === 'rage'
+            ? t('hud.rage.pending')
+            : null),
+    );
     const counts =
       poseNow.length > 0 ? poseCounts(poseNow) : { hands: 0, flies: 0, bodies: 0, props: 0 };
     const fly = counts.flies > 0 ? readPoseFly(poseNow, 0) : null;
@@ -1010,7 +1015,7 @@ async function boot(): Promise<void> {
     }
 
     // HUD.
-    show(crosshair, inGame && role === 'human');
+    show(crosshair, inGame && !shot && role === 'human');
     show(chargeBar, inGame && role === 'human' && charge > 0);
     chargeFill.style.width = `${Math.round(charge * 100)}%`;
     show(staminaBar, inGame && role === 'fly' && fly !== null);
@@ -1037,7 +1042,7 @@ async function boot(): Promise<void> {
       hint = t(`hint.switch.${device}`, { light: switchName(sw.light) });
     else if (inGame && role === 'fly' && fly?.exhausted) hint = t('hint.fly.exhausted');
     hudHint.textContent = hint;
-    show(hudHint, hint !== '');
+    show(hudHint, !shot && hint !== '');
     hud.update(inGame && mode === 'match' ? { hud: lastHud, role, meals: fly?.meals ?? 0 } : null);
     // Buzz direction ring (MVP-A11Y-02): where the fly is, seen from the human's head.
     if (inGame && role === 'human' && next && (fly?.loudness ?? 0) > 0.05) {
@@ -1048,6 +1053,7 @@ async function boot(): Promise<void> {
     if (now > toastUntil) toast.textContent = '';
 
     if (shot) {
+      actors.setHeadVisible(true);
       cam.position.set(shot.camera.eye.x, shot.camera.eye.y, shot.camera.eye.z);
       cam.lookAt(shot.camera.target.x, shot.camera.target.y, shot.camera.target.z);
     }

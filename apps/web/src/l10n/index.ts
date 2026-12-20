@@ -1,4 +1,4 @@
-import vi from './vi.json';
+import vi from './vi.json' with { type: 'json' };
 
 /**
  * String table lookup (MVP-L10N-01). The MVP is Vietnamese only. Every text the player reads is a

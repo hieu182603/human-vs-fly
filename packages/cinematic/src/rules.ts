@@ -13,12 +13,41 @@ export type CinematicSettingValue = (typeof CINEMATIC_SETTING_VALUES)[number];
 export const RULE_COOLDOWN_TICKS = 60 * SIM_HZ;
 /** All cinematics together stay under this share of the match length (proposed). */
 export const CINEMATIC_BUDGET_SHARE = 0.1;
-/** How long each plays, seconds of match time it holds back (proposed; tuned with the shots). */
+
+/** Replay windows and playback speeds. Rage cannot wait for post-roll: the match is frozen. */
+export interface ShotTemplate {
+  readonly beforeSeconds: number;
+  readonly afterSeconds: number;
+  readonly speed: number;
+}
+
+export const SHOT_TEMPLATES: Readonly<Record<RuleKind, ShotTemplate>> = {
+  'kill-cam': { beforeSeconds: 2.5, afterSeconds: 0, speed: 0.4 },
+  'near-miss': { beforeSeconds: 0.5, afterSeconds: 0.5, speed: 0.25 },
+  'epic-fail': { beforeSeconds: 2.5, afterSeconds: 1, speed: 0.5 },
+  rage: { beforeSeconds: 2, afterSeconds: 0, speed: 0.5 },
+};
+
+export const MAX_RAGE_SECONDS = 10;
+
+/** The first frame showing a tick's outcome is recorded immediately after that tick. */
+export function clipReadyTick(kind: RuleKind, eventTick: number): number {
+  return eventTick + 1 + Math.round(SHOT_TEMPLATES[kind].afterSeconds * SIM_HZ);
+}
+
+/** Charge a full playback, rounding up to a whole tick, even if the player skips. */
+function playbackSeconds(kind: RuleKind): number {
+  const template = SHOT_TEMPLATES[kind];
+  const intervals = Math.round(template.beforeSeconds * SIM_HZ) + clipReadyTick(kind, 0);
+  const seconds = Math.ceil(intervals / template.speed) / SIM_HZ;
+  return kind === 'rage' ? Math.min(seconds, MAX_RAGE_SECONDS) : seconds;
+}
+
 export const RULE_SECONDS: Readonly<Record<RuleKind, number>> = {
-  'kill-cam': 3,
-  'near-miss': 2,
-  'epic-fail': 3,
-  rage: 4,
+  'kill-cam': playbackSeconds('kill-cam'),
+  'near-miss': playbackSeconds('near-miss'),
+  'epic-fail': playbackSeconds('epic-fail'),
+  rage: playbackSeconds('rage'),
 };
 
 export interface CinematicPlan {
@@ -70,11 +99,16 @@ export class CinematicPlanner {
   private rageDone = false;
   readonly budgetTicks: number;
 
-  private readonly opts: PlannerOptions;
+  private setting: CinematicSettingValue;
 
   constructor(opts: PlannerOptions) {
-    this.opts = opts;
+    this.setting = opts.setting;
     this.budgetTicks = Math.floor(opts.matchSeconds * SIM_HZ * CINEMATIC_BUDGET_SHARE);
+  }
+
+  /** Changes in the pause menu keep the same cooldowns, Rage flag and budget. */
+  setSetting(setting: CinematicSettingValue): void {
+    this.setting = setting;
   }
 
   get usedBudgetTicks(): number {
@@ -85,28 +119,28 @@ export class CinematicPlanner {
   offer(e: SimEvent): CinematicDecision | null {
     const kind = kindOf(e);
     if (!kind) return null;
+    const play = this.plan(kind, e.tick);
     if (kind === 'rage') {
-      // Once per match: later RageEntered events (there should be none) change nothing.
       if (this.rageDone) return null;
       this.rageDone = true;
-      if (this.opts.setting === 'all') this.usedTicks += Math.round(RULE_SECONDS.rage * SIM_HZ);
-      const allowed = this.opts.setting === 'all';
-      return {
-        play: allowed ? this.plan(kind, e.tick) : null,
-        resumeRageNow: !allowed,
-      };
+      if (this.setting !== 'all') return { play: null, resumeRageNow: true };
+    } else if (kind === 'kill-cam') {
+      if (this.setting === 'off') return { play: null, resumeRageNow: false };
+    } else {
+      if (this.setting !== 'all') return { play: null, resumeRageNow: false };
+      const last = this.last.get(kind);
+      if (last !== undefined && e.tick - last < RULE_COOLDOWN_TICKS)
+        return { play: null, resumeRageNow: false };
+      // One terminal kill and one possible Rage must still fit after every optional shot.
+      const reserved =
+        this.plan('kill-cam', e.tick).durationTicks +
+        (this.rageDone ? 0 : this.plan('rage', e.tick).durationTicks);
+      if (this.usedTicks + play.durationTicks + reserved > this.budgetTicks)
+        return { play: null, resumeRageNow: false };
+      this.last.set(kind, e.tick);
     }
-    if (this.opts.setting === 'off') return { play: null, resumeRageNow: false };
-    if (kind === 'kill-cam') return { play: this.plan(kind, e.tick), resumeRageNow: false };
-    if (this.opts.setting !== 'all') return { play: null, resumeRageNow: false };
-    const last = this.last.get(kind);
-    if (last !== undefined && e.tick - last < RULE_COOLDOWN_TICKS)
-      return { play: null, resumeRageNow: false };
-    const ticks = Math.round(RULE_SECONDS[kind] * SIM_HZ);
-    if (this.usedTicks + ticks > this.budgetTicks) return { play: null, resumeRageNow: false };
-    this.last.set(kind, e.tick);
-    this.usedTicks += ticks;
-    return { play: this.plan(kind, e.tick), resumeRageNow: false };
+    this.usedTicks += play.durationTicks;
+    return { play, resumeRageNow: false };
   }
 
   private plan(kind: RuleKind, tick: number): CinematicPlan {
