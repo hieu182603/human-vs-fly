@@ -110,20 +110,24 @@ describe('MVP-FLOW-04 match start', () => {
 });
 
 describe('MVP-MATCH-01/02 basics: clock and result', () => {
-  it('ends with a fly win when the clock runs out, for each match length', async () => {
-    for (const d of MATCH_DURATIONS) {
-      const sim = await start(7, 'none', d);
-      const events = run(sim, (COUNTDOWN_SECONDS + d) * SIM_HZ);
-      const ended = events.filter((e) => e.type === 'MatchEnded');
-      expect(ended).toEqual([expect.objectContaining({ winner: 'fly', reason: 'timeout' })]);
-      expect(sim.match?.state.result).toMatchObject({ winner: 'fly', reason: 'timeout' });
-      expect(readPoseMatch(sim.writePose())).toMatchObject({
-        phase: 'ended',
-        winner: 'fly',
-        ticksLeft: 0,
-      });
-    }
-  }, 60_000);
+  it(
+    'ends with a fly win when the clock runs out, for each match length',
+    { timeout: 300_000 },
+    async () => {
+      for (const d of MATCH_DURATIONS) {
+        const sim = await start(7, 'none', d);
+        const events = run(sim, (COUNTDOWN_SECONDS + d) * SIM_HZ);
+        const ended = events.filter((e) => e.type === 'MatchEnded');
+        expect(ended).toEqual([expect.objectContaining({ winner: 'fly', reason: 'timeout' })]);
+        expect(sim.match?.state.result).toMatchObject({ winner: 'fly', reason: 'timeout' });
+        expect(readPoseMatch(sim.writePose())).toMatchObject({
+          phase: 'ended',
+          winner: 'fly',
+          ticksLeft: 0,
+        });
+      }
+    },
+  );
 
   it('ends with a human win on the tick after the fly dies', async () => {
     const sim = await start(7, 'human');

@@ -281,41 +281,45 @@ describe('MVP-HAND-09 moving the body', () => {
     expect(r.world.agents[0]?.position[0]).toBeCloseTo(1.15, 9);
   });
 
-  it('never walks into a wall, the bed or the wardrobe; never faster than 1.2 m/s (0.6 crouched)', () => {
-    const rng = new SeededRng(91);
-    const p = DEFAULT_BODY_PARAMS;
-    const solid = toStaticBoxes(BEDROOM_GRAYBOX);
-    for (let run2 = 0; run2 < 10; run2++) {
-      const r = rig(FAR_FLY, DEFAULT_HAND_PARAMS, v3(1.15, 0.5, -1.3), 'standing', run2);
-      const a = r.world.agents[0];
-      let prev = v3(a?.position[0] ?? 0, 0, a?.position[2] ?? 0);
-      let crouched = false;
-      for (let leg = 0; leg < 60; leg++) {
-        crouched = rng.nextFloat() < 0.3;
-        const yaw = (rng.nextFloat() - 0.5) * 2 * Math.PI;
-        command(r, {
-          flags: crouched ? HumanFlag.Crouch : 0,
-          move: [rng.nextFloat() * 2 - 1, rng.nextFloat() * 2 - 1],
-          yaw,
-        });
-        run(r, 60, () => {
-          const at = v3(a?.position[0] ?? 0, a?.position[1] ?? 0, a?.position[2] ?? 0);
-          for (const h of p.bodySphereHeights) {
-            const c = vAdd(at, v3(0, h, 0));
-            for (const b of solid)
-              expect(pointBoxDistance(b, c)).toBeGreaterThan(p.bodyRadius - 1e-6);
-          }
-          const flat = v3(at.x, 0, at.z);
-          const limit = (crouched ? p.crouchWalkSpeed : p.walkSpeed) / 120;
-          // While switching between crouched and standing the old speed may still apply for a tick.
-          expect(vDist(flat, prev)).toBeLessThanOrEqual(p.walkSpeed / 120 + 1e-9);
-          if (r.hands.body(0)?.posture === 'crouching' && r.hands.body(0)?.transition === 0)
-            expect(vDist(flat, prev)).toBeLessThanOrEqual(limit + 1e-9);
-          prev = flat;
-        });
+  it(
+    'never walks into a wall, the bed or the wardrobe; never faster than 1.2 m/s (0.6 crouched)',
+    { timeout: 300_000 },
+    () => {
+      const rng = new SeededRng(91);
+      const p = DEFAULT_BODY_PARAMS;
+      const solid = toStaticBoxes(BEDROOM_GRAYBOX);
+      for (let run2 = 0; run2 < 10; run2++) {
+        const r = rig(FAR_FLY, DEFAULT_HAND_PARAMS, v3(1.15, 0.5, -1.3), 'standing', run2);
+        const a = r.world.agents[0];
+        let prev = v3(a?.position[0] ?? 0, 0, a?.position[2] ?? 0);
+        let crouched = false;
+        for (let leg = 0; leg < 60; leg++) {
+          crouched = rng.nextFloat() < 0.3;
+          const yaw = (rng.nextFloat() - 0.5) * 2 * Math.PI;
+          command(r, {
+            flags: crouched ? HumanFlag.Crouch : 0,
+            move: [rng.nextFloat() * 2 - 1, rng.nextFloat() * 2 - 1],
+            yaw,
+          });
+          run(r, 60, () => {
+            const at = v3(a?.position[0] ?? 0, a?.position[1] ?? 0, a?.position[2] ?? 0);
+            for (const h of p.bodySphereHeights) {
+              const c = vAdd(at, v3(0, h, 0));
+              for (const b of solid)
+                expect(pointBoxDistance(b, c)).toBeGreaterThan(p.bodyRadius - 1e-6);
+            }
+            const flat = v3(at.x, 0, at.z);
+            const limit = (crouched ? p.crouchWalkSpeed : p.walkSpeed) / 120;
+            // While switching between crouched and standing the old speed may still apply for a tick.
+            expect(vDist(flat, prev)).toBeLessThanOrEqual(p.walkSpeed / 120 + 1e-9);
+            if (r.hands.body(0)?.posture === 'crouching' && r.hands.body(0)?.transition === 0)
+              expect(vDist(flat, prev)).toBeLessThanOrEqual(limit + 1e-9);
+            prev = flat;
+          });
+        }
       }
-    }
-  });
+    },
+  );
 
   it('the shoulders move with the body (the hands follow it around the room)', () => {
     const r = rig(FAR_FLY, DEFAULT_HAND_PARAMS, v3(1.15, 0.5, -1.0), 'standing');

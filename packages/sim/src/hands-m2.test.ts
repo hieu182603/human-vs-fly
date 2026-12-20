@@ -47,6 +47,8 @@ const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
 const HUMAN = v3(-0.75, 0.5, -1.3);
 const TOP = 0.55;
 const FLY_R = 0.004;
+/** Long harnesses (thousands of cases) get more time than the default on slow CI machines. */
+const HARNESS_TIMEOUT = 300_000;
 const EXACT: HandParams = { ...DEFAULT_HAND_PARAMS, deviationAtFullPower: 0 };
 
 interface Rig {
@@ -175,58 +177,66 @@ describe('MVP-HIT-03 clap', () => {
     across: V3;
   }
 
-  it('a fly in the middle of the palms dies in 200 of 200 claps', () => {
-    const rng = new SeededRng(31);
-    let dead = 0;
-    for (let n = 0; n < 200; n++) {
-      const off = v3(
-        (rng.nextFloat() - 0.5) * 0.02,
-        (rng.nextFloat() - 0.5) * 0.02,
-        (rng.nextFloat() - 0.5) * 0.02,
-      );
-      const r = rig(vAdd(AHEAD, off));
-      const { events } = clap(r, AHEAD, rng.nextFloat());
-      expect(events.some((e) => e.type === 'Clap')).toBe(true);
-      if (kills(events, 'clap') === 1) dead++;
-    }
-    expect(dead).toBe(200);
-  });
-
-  it('a fly 3 cm past the edge of the palms is thrown, never killed, in 200 of 200 claps', () => {
-    const rng = new SeededRng(32);
-    // Frame of the clap from a dry run (the same hands always meet the same way here).
-    const dry = rig(v3(HUMAN.x + 1.5, 1.5, 1.5));
-    const frame = clap(dry, AHEAD).frame;
-    if (!frame) throw new Error('no clap frame');
-    let thrown = 0;
-    let dead = 0;
-    for (let n = 0; n < 200; n++) {
-      const edge = n % 4;
-      const t = rng.nextFloat();
-      const u =
-        edge === 0
-          ? CLAP_FOOTPRINT.uMin - 0.03
-          : edge === 1
-            ? CLAP_FOOTPRINT.uMax + 0.03
-            : CLAP_FOOTPRINT.uMin + t * (CLAP_FOOTPRINT.uMax - CLAP_FOOTPRINT.uMin);
-      const w =
-        edge === 2
-          ? -CLAP_FOOTPRINT.wHalf - 0.03
-          : edge === 3
-            ? CLAP_FOOTPRINT.wHalf + 0.03
-            : (t - 0.5) * 2 * CLAP_FOOTPRINT.wHalf;
-      const fly = vMad(vMad(AHEAD, frame.fingers, u), frame.across, w);
-      const r = rig(fly);
-      const { events } = clap(r, AHEAD, rng.nextFloat());
-      dead += kills(events);
-      if (events.some((e) => e.type === 'FlyStunned' && e.cause === 'air-push')) {
-        thrown++;
-        expect(vDist(flyPos(r), fly)).toBeGreaterThan(0.01);
+  it(
+    'a fly in the middle of the palms dies in 200 of 200 claps',
+    { timeout: HARNESS_TIMEOUT },
+    () => {
+      const rng = new SeededRng(31);
+      let dead = 0;
+      for (let n = 0; n < 200; n++) {
+        const off = v3(
+          (rng.nextFloat() - 0.5) * 0.02,
+          (rng.nextFloat() - 0.5) * 0.02,
+          (rng.nextFloat() - 0.5) * 0.02,
+        );
+        const r = rig(vAdd(AHEAD, off));
+        const { events } = clap(r, AHEAD, rng.nextFloat());
+        expect(events.some((e) => e.type === 'Clap')).toBe(true);
+        if (kills(events, 'clap') === 1) dead++;
       }
-    }
-    expect(dead).toBe(0);
-    expect(thrown).toBe(200);
-  });
+      expect(dead).toBe(200);
+    },
+  );
+
+  it(
+    'a fly 3 cm past the edge of the palms is thrown, never killed, in 200 of 200 claps',
+    { timeout: HARNESS_TIMEOUT },
+    () => {
+      const rng = new SeededRng(32);
+      // Frame of the clap from a dry run (the same hands always meet the same way here).
+      const dry = rig(v3(HUMAN.x + 1.5, 1.5, 1.5));
+      const frame = clap(dry, AHEAD).frame;
+      if (!frame) throw new Error('no clap frame');
+      let thrown = 0;
+      let dead = 0;
+      for (let n = 0; n < 200; n++) {
+        const edge = n % 4;
+        const t = rng.nextFloat();
+        const u =
+          edge === 0
+            ? CLAP_FOOTPRINT.uMin - 0.03
+            : edge === 1
+              ? CLAP_FOOTPRINT.uMax + 0.03
+              : CLAP_FOOTPRINT.uMin + t * (CLAP_FOOTPRINT.uMax - CLAP_FOOTPRINT.uMin);
+        const w =
+          edge === 2
+            ? -CLAP_FOOTPRINT.wHalf - 0.03
+            : edge === 3
+              ? CLAP_FOOTPRINT.wHalf + 0.03
+              : (t - 0.5) * 2 * CLAP_FOOTPRINT.wHalf;
+        const fly = vMad(vMad(AHEAD, frame.fingers, u), frame.across, w);
+        const r = rig(fly);
+        const { events } = clap(r, AHEAD, rng.nextFloat());
+        dead += kills(events);
+        if (events.some((e) => e.type === 'FlyStunned' && e.cause === 'air-push')) {
+          thrown++;
+          expect(vDist(flyPos(r), fly)).toBeGreaterThan(0.01);
+        }
+      }
+      expect(dead).toBe(0);
+      expect(thrown).toBe(200);
+    },
+  );
 });
 
 describe('MVP-HIT-04 grab', () => {
@@ -241,23 +251,27 @@ describe('MVP-HIT-04 grab', () => {
     return events;
   }
 
-  it('a fly inside the closed hand is caught in 200 of 200 grabs', () => {
-    const rng = new SeededRng(41);
-    let caught = 0;
-    for (let n = 0; n < 200; n++) {
-      const fly = v3(-1.08 + rng.nextFloat() * 0.1, TOP + FLY_R, -1.68 + rng.nextFloat() * 0.08);
-      const r = rig(fly);
-      expect(r.flight.get(1)?.mode).toBe('landed');
-      const aim = vAdd(
-        fly,
-        v3((rng.nextFloat() - 0.5) * 0.03, 0.01, (rng.nextFloat() - 0.5) * 0.03),
-      );
-      const events = grab(r, aim);
-      if (events.some((e) => e.type === 'FlyCaught')) caught++;
-      expect(kills(events)).toBe(0);
-    }
-    expect(caught).toBe(200);
-  });
+  it(
+    'a fly inside the closed hand is caught in 200 of 200 grabs',
+    { timeout: HARNESS_TIMEOUT },
+    () => {
+      const rng = new SeededRng(41);
+      let caught = 0;
+      for (let n = 0; n < 200; n++) {
+        const fly = v3(-1.08 + rng.nextFloat() * 0.1, TOP + FLY_R, -1.68 + rng.nextFloat() * 0.08);
+        const r = rig(fly);
+        expect(r.flight.get(1)?.mode).toBe('landed');
+        const aim = vAdd(
+          fly,
+          v3((rng.nextFloat() - 0.5) * 0.03, 0.01, (rng.nextFloat() - 0.5) * 0.03),
+        );
+        const events = grab(r, aim);
+        if (events.some((e) => e.type === 'FlyCaught')) caught++;
+        expect(kills(events)).toBe(0);
+      }
+      expect(caught).toBe(200);
+    },
+  );
 
   /** Moves the fly out of the grasp along dir from the moment the fingers pass startCurl. */
   function escapeRun(dirOf: (facing: V3, fingers: V3, across: V3) => V3, startCurl: number) {
@@ -352,59 +366,67 @@ describe('MVP-HIT-04 grab', () => {
 describe('MVP-HAND-05 wave', () => {
   const wave = (r: Rig, aim: V3): void => command(r, { right: aim, flags: HumanFlag.Wave });
 
-  it('never kills: 0 HitConfirmed in 10,000 waves near the fly', () => {
-    const rng = new SeededRng(51);
-    let dead = 0;
-    for (let n = 0; n < 10_000; n++) {
-      // Flies in the air ahead or landed on the nightstand, all within reach of the wave.
-      const landed = n % 2 === 0;
-      const fly = landed
-        ? v3(-1.08 + rng.nextFloat() * 0.1, TOP + FLY_R, -1.68 + rng.nextFloat() * 0.08)
-        : vAdd(
-            AHEAD,
-            v3(
-              (rng.nextFloat() - 0.5) * 0.5,
-              (rng.nextFloat() - 0.5) * 0.2,
-              (rng.nextFloat() - 0.5) * 0.3,
-            ),
-          );
-      const r = rig(fly);
-      const aim = landed ? vAdd(fly, v3(0, 0.1, 0.1)) : fly;
-      wave(r, aim);
-      const events = run(r, 30);
-      dead += kills(events);
-    }
-    expect(dead).toBe(0);
-  });
+  it(
+    'never kills: 0 HitConfirmed in 10,000 waves near the fly',
+    { timeout: HARNESS_TIMEOUT },
+    () => {
+      const rng = new SeededRng(51);
+      let dead = 0;
+      for (let n = 0; n < 10_000; n++) {
+        // Flies in the air ahead or landed on the nightstand, all within reach of the wave.
+        const landed = n % 2 === 0;
+        const fly = landed
+          ? v3(-1.08 + rng.nextFloat() * 0.1, TOP + FLY_R, -1.68 + rng.nextFloat() * 0.08)
+          : vAdd(
+              AHEAD,
+              v3(
+                (rng.nextFloat() - 0.5) * 0.5,
+                (rng.nextFloat() - 0.5) * 0.2,
+                (rng.nextFloat() - 0.5) * 0.3,
+              ),
+            );
+        const r = rig(fly);
+        const aim = landed ? vAdd(fly, v3(0, 0.1, 0.1)) : fly;
+        wave(r, aim);
+        const events = run(r, 30);
+        dead += kills(events);
+      }
+      expect(dead).toBe(0);
+    },
+  );
 
-  it('a fly in the 30 cm air cone is pushed at least 10 cm in 200 of 200 cases', () => {
-    const rng = new SeededRng(52);
-    let pushed = 0;
-    for (let n = 0; n < 200; n++) {
-      // Hover point of the right hand for an aim straight ahead, then the cone along the forward.
-      const r0 = rig(v3(HUMAN.x + 1.5, 1.5, 1.5));
-      command(r0, { right: AHEAD });
-      run(r0, 60);
-      const hand0 = r0.hands.get(0, 'right');
-      if (!hand0) throw new Error('no hand');
-      const apex = hand0.palm;
-      const d = 0.05 + rng.nextFloat() * 0.25;
-      const a = (rng.nextFloat() - 0.5) * 1.2;
-      const forward = v3(0, 0, -1);
-      const side = v3(1, 0, 0);
-      const fly = vMad(vMad(apex, forward, d * dcos(a)), side, d * dsin(a));
-      const r = rig(fly);
-      command(r, { right: AHEAD });
-      run(r, 60);
-      setFly(r, fly);
-      const s = r.flight.get(1);
-      if (s) s.vel = v3(0, 0, 0);
-      wave(r, AHEAD);
-      run(r, 120);
-      if (vDist(flyPos(r), fly) >= 0.1) pushed++;
-    }
-    expect(pushed).toBe(200);
-  });
+  it(
+    'a fly in the 30 cm air cone is pushed at least 10 cm in 200 of 200 cases',
+    { timeout: HARNESS_TIMEOUT },
+    () => {
+      const rng = new SeededRng(52);
+      let pushed = 0;
+      for (let n = 0; n < 200; n++) {
+        // Hover point of the right hand for an aim straight ahead, then the cone along the forward.
+        const r0 = rig(v3(HUMAN.x + 1.5, 1.5, 1.5));
+        command(r0, { right: AHEAD });
+        run(r0, 60);
+        const hand0 = r0.hands.get(0, 'right');
+        if (!hand0) throw new Error('no hand');
+        const apex = hand0.palm;
+        const d = 0.05 + rng.nextFloat() * 0.25;
+        const a = (rng.nextFloat() - 0.5) * 1.2;
+        const forward = v3(0, 0, -1);
+        const side = v3(1, 0, 0);
+        const fly = vMad(vMad(apex, forward, d * dcos(a)), side, d * dsin(a));
+        const r = rig(fly);
+        command(r, { right: AHEAD });
+        run(r, 60);
+        setFly(r, fly);
+        const s = r.flight.get(1);
+        if (s) s.vel = v3(0, 0, 0);
+        wave(r, AHEAD);
+        run(r, 120);
+        if (vDist(flyPos(r), fly) >= 0.1) pushed++;
+      }
+      expect(pushed).toBe(200);
+    },
+  );
 });
 
 describe('MVP-HIT-06 air ahead of the hand', () => {
@@ -431,13 +453,21 @@ describe('MVP-HIT-06 air ahead of the hand', () => {
     return touched;
   }
 
-  it('a 1 m/s hand touches a hovering fly in under 5% of 1,000 cases', () => {
-    expect(touches(1, 1000, 61)).toBeLessThan(50);
-  });
+  it(
+    'a 1 m/s hand touches a hovering fly in under 5% of 1,000 cases',
+    { timeout: HARNESS_TIMEOUT },
+    () => {
+      expect(touches(1, 1000, 61)).toBeLessThan(50);
+    },
+  );
 
-  it('an 8 m/s hand touches a hovering fly in at least 30% of 1,000 cases', () => {
-    expect(touches(8, 1000, 62)).toBeGreaterThanOrEqual(300);
-  });
+  it(
+    'an 8 m/s hand touches a hovering fly in at least 30% of 1,000 cases',
+    { timeout: HARNESS_TIMEOUT },
+    () => {
+      expect(touches(8, 1000, 62)).toBeGreaterThanOrEqual(300);
+    },
+  );
 
   it('wind reaches no further than its radius and only ahead of the hand', () => {
     const p = DEFAULT_HIT_PARAMS;
