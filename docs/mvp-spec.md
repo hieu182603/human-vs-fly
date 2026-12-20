@@ -1,6 +1,6 @@
 # Spec MVP: Human vs Fly Simulator, bản hoàn chỉnh với phòng ngủ
 
-Bản 0.7, ngày 20/12/2026 (D-01 đến D-06 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
+Bản 1.0, ngày 20/12/2026 (D-01 đến D-07 đã chốt). Bản đọc trên web, có sơ đồ: [Spec MVP (Claude Doc)](https://claude.ai/artifact/FDQMqpR5Hfe9dgotpATTWp). Tài liệu gốc: [GDD, TDD và lộ trình](https://claude.ai/artifact/NAGt1BReZ4idJNKxc5PhSn), [Kiến trúc](architecture.md). Khi file này và Claude Doc lệch nhau, sửa cả hai cùng lúc.
 
 MVP là một game hoàn chỉnh, phát hành được, chỉ có **một bản đồ: phòng ngủ ban đêm**. Người chơi chọn vai người tay không hoặc vai ruồi, AI điều khiển vai còn lại, chơi trên máy tính và điện thoại ngay trong trình duyệt. Có đủ menu, hướng dẫn, 3 độ khó, điểm, kết quả, cài đặt, lưu, giao diện tiếng Việt, 4 cinematic; chỉ thiếu bản đồ khác, multiplayer và nội dung mở khoá. Ước lượng **khoảng 38 tuần với 40 giờ mỗi tuần**, bản 1.0 khoảng tuần 71 (đã chốt ngày 20/12/2026, D-01).
 
@@ -58,7 +58,7 @@ MVP có mọi thứ của một sản phẩm trọn vẹn với một bản đ�
 | Thử thách hằng ngày, thành tích, bảng xếp hạng online | Cần server, sau 1.0                                   |
 | Tài khoản, lưu trên cloud                             | Không có server ở MVP                                 |
 | Thu tiền, quảng cáo                                   | Chốt ở Phase 3 (GDD 2.10)                             |
-| Analytics, telemetry gửi về server                    | Không có dịch vụ nào trong stack khoá (đề xuất, D-07) |
+| Analytics, telemetry gửi về server                    | Không có dịch vụ nào trong stack khoá (đã chốt D-07)  |
 | Nhạc có lời hát                                       | Dễ át tiếng vo ve; MVP chỉ dùng nhạc không lời (D-06) |
 | Preset Low cho Chromebook 4 GB                        | Beta (Gate 4)                                         |
 | Màn hình dọc trên điện thoại                          | Chỉ hỗ trợ màn hình ngang                             |
@@ -611,9 +611,9 @@ Dữ liệu chỉ nằm trên máy người chơi, không gửi gì về server;
 - Dữ liệu hỏng: khôi phục mặc định và báo cho người chơi, không treo game. Trình duyệt chặn IndexedDB: vẫn chơi được, không lưu, có báo.
 - Chấp nhận: Playwright lưu, tải lại trang, đọc lại; Vitest cho migrate và dữ liệu hỏng.
 
-#### MVP-DATA-01 Không thu thập dữ liệu (P0, đề xuất D-07)
+#### MVP-DATA-01 Không thu thập dữ liệu (P0, đã chốt D-07)
 
-- Không gửi gì về server sau khi tải xong asset; không cookie, không analytics, không theo dõi.
+- Không gửi gì về server sau khi tải xong asset; không cookie, không analytics, không theo dõi. Nhạc nền (MVP-AUD-05) cũng tải xong ở menu, trước khi vào trận.
 - Playtest dùng nhật ký trận lưu trên máy: người thử bấm Xuất nhật ký để tải file JSON (seed, cấu hình, sự kiện, frame time) và tự gửi.
 - Lỗi JavaScript được ghi vào nhật ký trên máy và hiện màn hình báo lỗi có nút Tải lại.
 - Chấp nhận: Playwright ghi lại mọi request mạng trong một trận 5 phút: 0 request sau khi vào trận.
@@ -751,7 +751,7 @@ M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài �
 
 ## 13. Quyết định còn mở
 
-D-01 đến D-06 đã chốt ngày 20/12/2026; còn 1 lựa chọn chủ dự án chưa quyết, spec đang dùng phương án đề xuất cho tới khi có câu trả lời.
+D-01 đến D-07 đã chốt ngày 20/12/2026; không còn quyết định nào mở. Câu hỏi mới phát sinh sẽ thêm vào bảng này từ mã D-08. Các con số ghi “đề xuất” trong spec vẫn chỉnh được ở Gate 0 hoặc M7.
 
 | Mã   | Câu hỏi                                                                                                     | Đề xuất                                                                                             |
 | ---- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -761,6 +761,6 @@ D-01 đến D-06 đã chốt ngày 20/12/2026; còn 1 lựa chọn chủ dự á
 | D-04 | Độ dài trận                                                                                                 | Đã chốt 20/12/2026: mặc định 5 phút, chọn được 3 và 8 phút                                          |
 | D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | Đã chốt 20/12/2026: cả web riêng và itch.io cùng lúc                                                |
 | D-06 | Nhạc nền                                                                                                    | Đã chốt 20/12/2026: có nhạc cả trong trận, nhạc tự nhỏ khi ruồi gần (MVP-AUD-05)                    |
-| D-07 | Analytics và báo lỗi                                                                                        | Không gửi gì về server; playtest dùng nhật ký xuất tay                                              |
+| D-07 | Analytics và báo lỗi                                                                                        | Đã chốt 20/12/2026: không gửi gì về server; playtest dùng nhật ký xuất tay (MVP-DATA-01)            |
 
 Nhật ký thay đổi con số (điền khi chỉnh ở Gate 0 và M7): chưa có.
