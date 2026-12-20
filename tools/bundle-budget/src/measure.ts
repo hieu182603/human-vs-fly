@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-/** Initial download budget from TDD 3.10 (engine + kitchen). Maps loaded later have their own budget. */
+/** Initial download budget from TDD 3.10 (engine + bedroom, the MVP map). Maps loaded later have their own budget. */
 export const INITIAL_DOWNLOAD_BUDGET_BYTES = 20 * 1024 * 1024;
 
 export interface FileSize {

@@ -135,7 +135,7 @@ Lấy từ TDD 3.10. Cột điện thoại là đề xuất ban đầu, chốt l
 | Tam giác trong khung                | < 1 triệu                | < 300 nghìn                  | < 400 nghìn                   |
 | Bộ nhớ texture GPU                  | < 400 MB                 | < 150 MB                     | < 200 MB                      |
 | JS heap                             | < 300 MB                 | < 200 MB                     | < 250 MB                      |
-| Tải ban đầu (engine + bếp)          | < 20 MB                  | < 20 MB                      | < 20 MB                       |
+| Tải ban đầu (engine + phòng ngủ)    | < 20 MB                  | < 20 MB                      | < 20 MB                       |
 | Mỗi bản đồ thêm                     | < 30 MB                  | < 30 MB                      | < 30 MB                       |
 | Mở trang → điều khiển được          | < 20 s ở 20 Mbps         | < 20 s                       | < 20 s                        |
 
@@ -155,7 +155,18 @@ Server Node chạy chính `@hvf/sim` (package `@hvf/server` sẽ tạo ở Phase
 
 Blender (nguồn `.blend` trong Git LFS) → export `.glb` → `tools/asset-pipeline` (dedup, prune, weld, Meshopt) → texture KTX2 bằng `toktx` (KTX-Software) → `apps/web/public/maps/<map>/`. Mỗi asset ghi nguồn và license vào `assets/LICENSES.md`.
 
-## 9. Quyết định đã ghi (ADR)
+## 9. Bản đồ MVP: phòng ngủ
+
+Chủ dự án chốt ngày 20/12/2026: bản đồ đầu tiên là phòng ngủ ban đêm, bếp chuyển sang Alpha (GDD mục 2.12). Ảnh hưởng tới kiến trúc:
+
+| Yếu tố phòng ngủ                          | Package chịu trách nhiệm                      | Việc cần làm                                                                                                                               |
+| ----------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 3 trạng thái đèn (tối, đèn ngủ, đèn trần) | `@hvf/maps`, `@hvf/perception`, `@hvf/render` | Schema map thêm trạng thái đèn và độ sáng từng vùng (M3); Perception dùng độ sáng hiện tại; render đổi lightmap đã bake (M4)               |
+| Người bắt đầu nằm ngủ                     | `@hvf/ai-human`                               | Trạng thái `asleep`, `drowsy`, `switching-light-on`, `sitting-up` (đã khai báo trong `HUMAN_AI_STATES`); khi ngủ chỉ nghe và cảm giác chạm |
+| Chăn, gối, nệm, rèm mềm                   | `@hvf/maps`, `@hvf/hit`                       | Bề mặt `hardness: 'soft'` (đã có trong schema): đập chỉ làm choáng                                                                         |
+| Ít đồ vỡ (đèn ngủ, cốc, điện thoại)       | `@hvf/props`                                  | Ít vật Rapier hơn, nhẹ hơn cho điện thoại                                                                                                  |
+
+## 10. Quyết định đã ghi (ADR)
 
 - [0001 Web stack: TypeScript, Vite, three.js](adr/0001-web-stack.md)
 - [0002 Sim trong Web Worker, fixed tick 120/480/20 Hz](adr/0002-sim-in-worker-fixed-tick.md)

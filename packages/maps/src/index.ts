@@ -77,7 +77,7 @@ export function validateMap(map: MapDefinition): string[] {
   return errors;
 }
 
-/** Gray-box test room for Phase 0 prototypes (4 x 2.7 x 3 m). Not the kitchen. */
+/** Gray-box test room for Phase 0 prototypes (4 x 2.7 x 3 m). Not the bedroom. */
 export const GRAYBOX_ROOM: MapDefinition = {
   id: 'graybox',
   name: 'Gray box',
@@ -119,5 +119,5 @@ export const GRAYBOX_ROOM: MapDefinition = {
   ],
 };
 
-/** Maps known to the build, by id. The kitchen joins in M4. */
+/** Maps known to the build, by id. The bedroom (MVP map) joins in M4; the kitchen follows in Alpha. */
 export const MAPS: Readonly<Record<string, MapDefinition>> = { [GRAYBOX_ROOM.id]: GRAYBOX_ROOM };

@@ -24,7 +24,15 @@ export function annoyanceToLevel(annoyance: number): EmotionLevel {
   return level;
 }
 
+/**
+ * High-level states (TDD 3.7). The first four come from the bedroom MVP map (GDD 2.12): the human
+ * starts asleep and only hears and feels until the light is on.
+ */
 export const HUMAN_AI_STATES = [
+  'asleep',
+  'drowsy',
+  'switching-light-on',
+  'sitting-up',
   'own-business',
   'watching',
   'lurking',
