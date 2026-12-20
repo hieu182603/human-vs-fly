@@ -21,14 +21,14 @@ Phần người đo ở Gate 0 (3/3 người thử đậu tường và trần tr
 | Camera thứ nhất, thứ ba | Người mặc định thứ nhất, ruồi mặc định thứ ba, V hoặc nhấn stick phải để đổi; camera thứ ba quét va chạm nên không nhìn xuyên tường                                                                                | `render.test.ts`: 1.000 vị trí ngẫu nhiên, không lần nào có bề mặt chắn giữa nhân vật và camera                    |
 | Nằm và ngồi dậy         | Người bắt đầu nằm, vai và mắt theo tư thế; Space hoặc A ngồi dậy trong 1,2 giây                                                                                                                                    | `hands.test.ts`, `match.test.ts`: nằm tới khi có lệnh, ngồi sau 1,2 giây, tay trong tầm với vai khi nằm            |
 | Luật trận cơ bản        | Hết giờ thì ruồi thắng, ruồi chết thì người thắng; 3, 5, 8 phút                                                                                                                                                    | `match.test.ts`: đủ 3 độ dài, kết quả không đổi sau khi trận kết thúc                                              |
-| Tạm dừng cơ bản         | Esc, mất Pointer Lock, ẩn tab hoặc Start tạm dừng sim; nút Tiếp tục                                                                                                                                                | Playwright `m1.spec.ts` (chỉ chạy trên CI)                                                                         |
+| Tạm dừng cơ bản         | Esc, mất Pointer Lock, ẩn tab hoặc Start tạm dừng sim; nút Tiếp tục                                                                                                                                                | Playwright `m1.spec.ts`                                                                                            |
 
 Sửa thêm một lỗi từ Phase 0: ruồi bò dọc sàn có thể chui vào trong tường ở góc phòng. Giờ bò bị chặn bởi mọi bề mặt khác trên đường (`flight.test.ts`, 10.000 tick ngẫu nhiên).
 
 ### Cách kiểm
 
 - Node: `pnpm test` chạy toàn bộ test trên; CI chạy lại mỗi lần push vào develop.
-- Trình duyệt: Playwright `phase0.spec.ts` và `m1.spec.ts` chỉ chạy trên CI vì máy làm việc không tải được Chromium của Playwright.
+- Trình duyệt dùng Chromium cài sẵn cho Playwright, xem phần kiểm thử bổ sung M6.
 - Tay cầm thật Xbox và PlayStation, cảm giác điều khiển: cần chủ dự án thử, chưa có.
 
 ### Chưa làm trong M1
@@ -60,7 +60,7 @@ Drag khi choáng 8/s (rơi tối đa khoảng 1,2 m/s); tốc độ tối đa kh
 | MVP-HAND-09      | Nằm, Space ngồi dậy, Space lần nữa đứng dậy cạnh giường; đứng thì WASD đi tối đa 1,2 m/s, giữ C cúi (0,6 m/s), thân quay theo camera; E bật tắt đèn khi vai cách công tắc không quá 0,7 m               | `body-m2.test.ts`: đi ngẫu nhiên 10 lượt x 30 giây không xuyên tường, giường, tủ, không vượt tốc độ; `room.test.ts`: công tắc theo tầm với 0,7 m ở 150+ vị trí |
 | MVP-HAND-08      | Tay là khối động học trong Rapier, đẩy đồ một chiều; đồ bị đẩy thì ruồi, tay và luật trúng thấy vị trí mới                                                                                              | `props-m2.test.ts`: tay quét cốc khỏi tủ, tay 10 m/s không xuyên qua cốc, chạm nhẹ không vỡ, cùng đường tay cùng hash Rapier mỗi tick                          |
 | MVP-MAP-06       | Đèn ngủ (vỡ thì tắt hẳn), cốc (đổ, vỡ), điện thoại (rơi xuống sàn tính thiệt hại, vẫn nằm đó); ngưỡng vỡ và thiệt hại trong data (cốc 50, đèn ngủ 150, điện thoại 200 theo spec); tối đa 8 vật          | `props-m2.test.ts`: để yên 10 giây không xê dịch quá 1 mm, cốc vỡ đúng một lần, điện thoại rơi tính đúng một lần; `room.test.ts`: đèn ngủ vỡ thì tắt ngay      |
-| Đèn 3 trạng thái | Sim giữ đèn trần và đèn ngủ; trạng thái đèn nằm trong pose buffer; bản chơi thử đổi độ sáng tạm (tối, đèn ngủ, đèn trần)                                                                                | `room.test.ts`, Playwright `m2.spec.ts` (E bật tắt đèn ngủ, chỉ chạy trên CI)                                                                                  |
+| Đèn 3 trạng thái | Sim giữ đèn trần và đèn ngủ; trạng thái đèn nằm trong pose buffer; bản chơi thử đổi độ sáng tạm (tối, đèn ngủ, đèn trần)                                                                                | `room.test.ts`, Playwright `m2.spec.ts` (E bật tắt đèn ngủ)                                                                                                    |
 
 Mã xác định trạng thái (golden hash) đổi sang 2103754588 vì sim có thêm gió, đồ vật Rapier và đèn. Thời gian choáng khi bị ném sửa từ 3 thành 4 giây cho đúng MVP-HAND-04.
 
@@ -111,7 +111,7 @@ Ghép vào trận: `packages/sim/src/ai.ts` (Perception, cảm xúc, hai AI) và
 - `sleep.test.ts` kiểm người ngủ trở mình qua Command, vai đổi vị trí rồi trở lại. Đúng tick bỏ cuộc, người chơi và AI nhận Command nằm lại trên giường, tắt cả hai đèn và kéo chăn. Chuyển cảnh thẳng về giường khi kết thúc, chưa có hoạt ảnh bước về giường. `lighting.test.ts` kiểm chăn phủ và trả về chỗ cũ.
 - `hand-landing.test.ts` kiểm hạ cánh trên lòng bàn tay, đi theo tay và rời tay. `perception.test.ts` kiểm tiếp xúc da.
 - Hướng mắt theo yaw và pitch của camera, độc lập với đích bàn tay và hỗ trợ ngắm. `player-gaze.test.ts`, `core.test.ts` và `touch.test.ts` kiểm cảm nhận, Command 32 byte và tương thích bản ghi cũ.
-- Bộ thu clip từ bot và quy trình chấm độc lập được ghi ở M4.
+- Đã thu 25 cảnh báo và 25 mẫu đối chứng sau 194 trận AI. Quy trình chấm độc lập ở M4.
 
 ### Con số khởi đầu mới (chỉnh ở M7)
 
@@ -151,6 +151,8 @@ Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và c
 
 `AudioHost` dùng tổng `AnnoyanceChanged` theo cùng các ngưỡng 20, 40, 60, 80 với HUD rồi gọi `AudioEngine.setVoiceState`. `cinematic-glue.test.ts` kiểm đủ sáu trạng thái từ ngủ đến cuồng nộ, giảm bực, người chơi đang thức trên giường, trùm chăn và đặt lại khi bắt đầu trận. Vẫn là âm tổng hợp.
 
+- `features.spec.ts` tạo cú đập thật trong sandbox, kiểm Kill Cam dừng tick và bỏ qua bằng phím K. Kiểm AudioContext chạy sau thao tác đầu tiên, không tạo trùng hay báo lỗi console.
+
 ### Chưa làm trong M4
 
 - Cần người gắn nhãn độc lập cho 50 clip Near Miss. Chưa kết luận độ chính xác 90%.
@@ -159,7 +161,6 @@ Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và c
 - Âm thanh là tổng hợp bằng Web Audio, nghe còn thô; thay bằng bản thu thật (có dòng license) khi chủ dự án có. Nghe thử bằng tai nghe (checklist MVP-AUD-01) cần người.
 - Chất liệu bề mặt đang khai báo trong `@hvf/audio` (`SURFACE_MATERIALS`) theo tên bề mặt; nên chuyển thành trường `material` của `Surface` trong `@hvf/maps` (M3). Test báo lỗi khi map có bề mặt chưa khai.
 - `assets/Nhặng xanh.glb` và `assets/Ruồi nhà.glb` (mỗi file 70 MB) chưa có dòng trong `assets/LICENSES.md`, nên `pnpm assets:check` đang báo lỗi. Chủ dự án cần ghi nguồn, license, ngày; file này không vào `apps/web/public` thì không bị tính dung lượng.
-- Chưa có test Playwright cho Kill Cam và âm thanh (không chạy được Chromium của Playwright trên máy làm việc); đã chạy bản build trong trình duyệt WebGPU, không có lỗi console.
 
 ### Con số khởi đầu mới (chỉnh ở M7)
 
@@ -182,6 +183,8 @@ Kill Cam 2,5 giây ở tốc độ 0,4; Near Miss 0,5 + 0,5 giây ở 0,25; bán
 - `view.setEffects` tắt riêng bóng đổ và hậu kỳ (ánh xạ tông màu). Mobile và Thấp tắt cả hai. `lighting.test.ts` kiểm bóng của người, tay và đồ vật và từng tổ hợp công tắc. `quality-presets.test.ts` kiểm preset.
 - Nhãn nút, biểu tượng và tên trợ năng của điều khiển cảm ứng qua `t()`. `ui-m6.test.ts` kiểm cả `touch-ui.ts`.
 
+- `features.spec.ts` giữ và nhả nút Xua tay bằng sự kiện chạm của Chromium, kiểm bit Wave trong Command 32 byte gửi vào worker. Sửa lỗi khoá chuột khiến nút không giữ được ngón.
+
 ### Chưa làm trong M5
 
 - Số đo 30 fps ổn định, p99 dưới 40 ms trong 5 phút trên một máy Android và một iPhone thật (phần chấp nhận của MVP-PERF-02): cần máy thật và chủ dự án đo, ghi vào biên bản. Hiện chưa có số nào.
@@ -189,8 +192,6 @@ Kill Cam 2,5 giây ở tốc độ 0,4; Near Miss 0,5 + 0,5 giây ở 0,25; bán
 - "Cùng chuỗi Command cho cùng state hash với desktop": đã chứng minh ở mức một Command (cùng byte); chưa có test chạy cả trận bằng cảm ứng giả lập, vì cần bản ghi replay của M6 và M7.
 
 - Câu hỏi cho chủ dự án. Khi người đứng, nên dùng thao tác nào để đi bộ trên cảm ứng mà vẫn điều khiển được hai tay? Chưa triển khai vì spec chưa quy định.
-
-- Playwright cho cảm ứng chưa viết (cần chạy trên CI, không chạy máy này).
 
 ### Con số khởi đầu mới (chỉnh ở M7)
 
@@ -208,24 +209,26 @@ Phần sim (backend) làm trước và có test xác định; phần giao diện
 | MVP-MATCH-04             | `difficulty.ts`: bảng Dễ, Thường, Khó (phản xạ, sai số, độ nhạy khó chịu, nhịp, hồi chiêu); chỉ nhân phần tăng khó chịu                                                                                      | `rules.test.ts` (bảng, sàn, `scaleAnnoyance`); tỉ lệ thắng 200 trận do `tools/sim-bench balance` đo                                                     |
 | MVP-MATCH-05 (Rage)      | `rage.ts` và `match.ts`: `RageEntered` làm đóng băng thế giới chờ cinematic (tối đa 10 giây), rồi 45 giây (5400 tick) tăng sức mạnh tay và thân; hết 45 giây thì ruồi thắng, giết trong Rage thì người thắng | `match-m6.test.ts` (vòng đời Rage, tăng chỉ số, khôi phục, hết giờ, hash xác định); `hit-harness.test.ts` chạy HIT-01, 02, 05 cả ở bình thường lẫn Rage |
 | MVP-MATCH-05 (điểm)      | `score.ts`: điểm người và ruồi từ sự kiện, tổng không âm, khoá điểm cao theo vai, độ khó, độ dài                                                                                                             | `rules.test.ts`, `match-m6.test.ts` (điểm tính từ sự kiện)                                                                                              |
-| MVP-FLOW-01 đến 08       | `ui/flow.ts` (máy trạng thái màn hình), `ui/screens.ts` (title, setup, tutorial, about, settings, pause, result, error), `ui/hud.ts`, loading                                                                | `ui/ui-m6.test.ts` (mọi đường đi), e2e `m1.spec.ts`, `m2.spec.ts`, `phase0.spec.ts` (chỉ chạy trên CI)                                                  |
+| MVP-FLOW-01 đến 08       | `ui/flow.ts` (máy trạng thái màn hình), `ui/screens.ts` (title, setup, tutorial, about, settings, pause, result, error), `ui/hud.ts`, loading                                                                | `ui/ui-m6.test.ts` (mọi đường đi), e2e `m1.spec.ts`, `m2.spec.ts`, `phase0.spec.ts`                                                                     |
 | MVP-SAVE-01, MVP-DATA-01 | `save.ts` (phiên bản, di chuyển dữ liệu, dữ liệu hỏng thì khôi phục mặc định, kỷ lục), `playlog.ts` (xuất nhật ký chơi), `apps/web/src/save/store.ts` (IndexedDB, chặn lưu thì vẫn chơi được)                | `rules.test.ts`, `ui/ui-m6.test.ts` (backend hỏng, dữ liệu hỏng, vòng đi về)                                                                            |
 | MVP-L10N-01              | `l10n/vi.json` và `t()` cho menu, HUD, gợi ý và điều khiển cảm ứng                                                                                                                                           | `ui/ui-m6.test.ts` kiểm khoá tồn tại và rà chữ viết cứng                                                                                                |
 | MVP-A11Y-01, 02          | `ui/theme.ts` (tương phản >= 4,5:1), phụ đề, cỡ chữ, giảm chuyển động, đổi phím (`ui/keybinds.ts`), điều hướng menu bằng tay cầm                                                                             | `ui/ui-m6.test.ts` (tương phản, phím, vòng tiêu điểm)                                                                                                   |
 | MVP-CINE-03, 04, 05      | `packages/cinematic/src/rules.ts` (`CinematicPlanner`: hồi 60 giây, ngân sách 10% trận, Rage đúng một lần, cài đặt tất cả / chỉ Kill Cam / tắt)                                                              | `packages/cinematic/src/rules.test.ts`                                                                                                                  |
 | MVP-AUD-05               | `packages/audio/src/music.ts` (hạ nhạc 12 dB khi ruồi trong 50 cm, chuyển bài 2 giây), `direction.ts` (vòng chỉ hướng tiếng vo ve)                                                                           | `packages/audio/src/music.test.ts`                                                                                                                      |
 
+- `features.spec.ts` đi từ menu qua bắt đầu, tạm dừng, tiếp tục, kết quả hết giờ và chơi lại. Test rút đồng hồ xuống 6 giây ở thông điệp khởi tạo, không thay sự kiện hay kết quả. Chạy Chromium cài sẵn bằng `HVF_CHROMIUM_PATH`, đặt đầu ra riêng bằng `HVF_E2E_OUTPUT`. Đã chạy `pnpm test:e2e --workers=1` qua 12/12 ca. Nút chọn vai dùng tên trợ năng ổn định để dấu chọn không làm đổi tên nút.
+
+- Trình phát Rage, Epic Fail và cách tính thời lượng chung đã ghi tại phần bổ sung M4.
+
 ### Chưa làm trong M6 (nói thật)
 
 - Không dùng React 19 như spec: React chưa có trong `tech-stack.json` (luật 1), nên giao diện viết bằng TypeScript và DOM thuần. Cần chủ dự án quyết định có thêm React hay không.
 - Chưa có file font nhúng (chưa có giấy phép và tài sản); đang dùng font hệ thống.
 - Chưa có file nhạc nào (`MUSIC_TRACKS` rỗng); luật chuyển bài và hạ nhạc đã có test nhưng chưa nghe được.
-- Trình phát Rage và Epic Fail và cách tính thời lượng chung đã ghi tại phần bổ sung M4.
 - Giới hạn lấy đà khi Rage phía thiết bị vẫn cần đối chiếu với cấu hình. `RageEntered` và `AnnoyanceChanged` đã phát trong trận bot, AI dùng hệ số nhiễu x1,5.
 - Thanh đói của ruồi không có trong sim, HUD ruồi hiện số bữa ăn thay thế.
 
 - Âm lượng nhạc và môi trường chưa có tác dụng cho đến khi bộ âm thanh M4 đọc `settingsListeners`.
-- Playwright không chạy được trên máy này; các spec đã sửa theo luồng menu mới nhưng chỉ CI mới chứng minh.
 
 - Hash vàng đổi từ 2103754588 sang 4032785116 do M3 đổi hình học `BEDROOM_GRAYBOX` (rèm, blanket-fold), không phải do M6; luật M6 không đổi hash trước khi vào Rage.
 

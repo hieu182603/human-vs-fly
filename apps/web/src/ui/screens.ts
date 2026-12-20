@@ -147,7 +147,12 @@ export function createScreens(host: ScreensHost, licensesMarkdown: string): Scre
         h('button', {
           className: 'chip',
           text: text(v),
-          attrs: { type: 'button', 'data-v': String(v), 'aria-pressed': 'false' },
+          attrs: {
+            type: 'button',
+            'data-v': String(v),
+            'aria-label': text(v),
+            'aria-pressed': 'false',
+          },
           on: {
             click: () => {
               pick(v);

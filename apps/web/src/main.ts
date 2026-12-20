@@ -436,7 +436,8 @@ async function boot(): Promise<void> {
       input.pitch = -0.1;
     }
     lastPitch = input.pitch;
-    input.lock();
+    // Pointer lock prevents the touch overlay from capturing an active finger.
+    if (!touch.enabled()) input.lock();
   }
 
   function toTitle(): void {
@@ -649,7 +650,7 @@ async function boot(): Promise<void> {
           break;
         case 'resume':
           setPaused(false);
-          input.lock();
+          if (!touch.enabled()) input.lock();
           break;
         case 'restart':
           begin(mode === 'sandbox' ? 'sandbox' : 'match');
@@ -700,7 +701,7 @@ async function boot(): Promise<void> {
   }
 
   canvas.addEventListener('click', () => {
-    if (mode !== 'menu' && !paused && !ended) input.lock();
+    if (mode !== 'menu' && !paused && !ended && !touch.enabled()) input.lock();
   });
   // MVP-FLOW-05 basics: pause when the tab is hidden or the mouse lock is lost (Esc).
   document.addEventListener('pointerlockchange', () => {
