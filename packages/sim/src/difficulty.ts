@@ -35,7 +35,7 @@ export const DIFFICULTY_PARAMS: Readonly<Record<Difficulty, DifficultyParams>> =
     flyReactionMs: [150, 260],
     flyMemorySeconds: 0,
     flyPassChance: 0.9,
-    flyEarOffset: 0.12,
+    flyEarOffset: 0.16,
     flyShelterSeconds: 4,
   },
   normal: {

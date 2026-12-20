@@ -87,20 +87,21 @@ describe(`bot matches (${COUNT} x ${SECONDS} s)`, () => {
       EMOTION_LEVELS.every((level) => r.levels.has(level)),
     ).length;
     if (COUNT >= 50) {
-      const rage = reports.filter((r) => r.sim.summary()?.rage.entered);
-      const kills = rage.filter((r) => r.sim.summary()?.rage.outcome === 'killed');
-      output?.info(
-        'MVP-AIH-03 all levels',
-        reached,
-        '/',
-        COUNT,
-        'rage kills',
-        kills.length,
-        '/',
-        rage.length,
-      );
+      output?.info('MVP-AIH-03 all levels', reached, '/', COUNT);
       expect(share(reached)).toBeGreaterThanOrEqual(0.3);
     }
+  });
+
+  it('MVP-MATCH-05: kills the fly in 25–50% of Rage episodes on Normal', () => {
+    const episodes = reports.filter((r) => r.sim.summary()?.rage.entered);
+    const kills = episodes.filter((r) => r.sim.summary()?.rage.outcome === 'killed');
+    if (COUNT >= 50) output?.info('MVP-MATCH-05 rage kills', kills.length, '/', episodes.length);
+    if (COUNT >= 200 && SECONDS === 180) {
+      expect(episodes.length).toBeGreaterThan(0);
+      expect(kills.length / episodes.length).toBeGreaterThanOrEqual(0.25);
+      expect(kills.length / episodes.length).toBeLessThanOrEqual(0.5);
+    }
+    for (const r of kills) expect(r.winner).toBe('human');
   });
 
   it('MVP-AIH-03 Gate 1: reaction times logged by the human never drop below the floor', () => {

@@ -569,8 +569,9 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
     const aim = vAdd(target.position, vLen(lead) > 0.15 ? vScale(lead, 0.15 / vLen(lead)) : lead);
     if (!engagement) {
       if (!target.visible) return false;
-      // A fly that is racing about is not worth a swing yet.
-      if (speed > 0.6) return false;
+      // The shorter Rage wind-up makes a passing fly worth intercepting. Use the
+      // active clock even if annoyance has already fallen below the Rage threshold.
+      if (speed > (self.rage ? 2 : 0.6)) return false;
       const surface = k.hardnessAt(target.position);
       const clap =
         !eyesClosed &&

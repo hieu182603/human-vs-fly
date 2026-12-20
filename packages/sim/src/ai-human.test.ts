@@ -490,6 +490,30 @@ describe('human brain', () => {
     throw new Error('No clap');
   });
 
+  it('only commits to a fast pass during active Rage and still waits for the reaction floor', () => {
+    function intercept(rage: boolean, distance: number) {
+      const brain = newBrain();
+      let tick = drive(brain, 0, 120, 45);
+      const at = tick + 2 * AI_TICK_DIVISOR;
+      for (let beat = 0; beat < 11; beat++) {
+        tick += AI_TICK_DIVISOR;
+        // First sighting outside reach, then a single chance to initiate a clap.
+        const contacts =
+          beat < 2 ? [flyContact(tick, v3(0.75, 1.15, -2.1 + (beat === 0 ? 0 : distance)))] : [];
+        brain.think(
+          { ...snapshot(tick, brain.state, contacts), self: { ...selfFor(brain.state), rage } },
+          45,
+        );
+      }
+      const first = brain.log.strikes[0];
+      return first ? first.tick - at : null;
+    }
+    // 16 cm in one 50 ms beat, blended with zero velocity, gives 1.6 m/s.
+    expect(intercept(false, 0.16)).toBeNull();
+    expect(intercept(true, 0.16)).toBeGreaterThanOrEqual(0.25 * SIM_HZ);
+    expect(intercept(true, 0.26)).toBeNull();
+  });
+
   it('gives up when the match rules say so, from any state', () => {
     const brain = newBrain();
     drive(brain, 0, 20, 25);

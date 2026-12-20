@@ -262,7 +262,7 @@ Checklist cho người: `docs/release-checklist.md`.
 - `determinism` 3 lần: cùng hash. `stability` 10 trận 30 giây: 0 crash, 0 lỗi console, heap 18,3 đến 18,2 MB.
 - `perf` 3 trận 60 giây: trung bình 0,31 ms mỗi tick, p99 tệ nhất 1,99 ms, trong ngân sách 2,08 ms; tick đơn lẻ lớn nhất 136 ms (khởi động JIT hoặc GC, cần xem lại khi đo dài).
 
-### Đo lại Gate 1 sau chỉnh AI
+### Đo lại Gate 1 sau chỉnh AI lần đầu
 
 Cùng 180 giây và cùng seed trước và sau. `ai-match.test.ts` chạy 200 trận Thường, seed 1000–1199, không đếm ngược. `node tools/sim-bench/src/cli.ts balance --matches 200 --difficulty all` chạy seed 1–200 cho từng độ khó, có đếm ngược. Mốc trước dùng AI của `cc92969` với bộ chạy đã bật cả hai bot. Bộ chạy cân bằng bỏ bản sao replay và hash từng tick để tiết kiệm thời gian. `sim-bench.test.ts` so kết quả giữa chạy tuần tự, song song và tắt ghi. Kiểm deterministic vẫn ghi hash.
 
@@ -276,6 +276,24 @@ Cùng 180 giây và cùng seed trước và sau. `ai-match.test.ts` chạy 200 t
 | Người thắng Khó    | 5/200 (2,5%)   | 85/200 (42,5%)  |
 
 Khoảng tin cậy Wilson 95% của Thường là 40,2–53,9%. Dễ bằng Thường, cả hai cao hơn Khó. Cả hai lượt 600 trận đều không lỗi và không có trận dở dang. Tỉ lệ hạ ruồi khi vào Rage chưa đạt khoảng đề xuất 25–50%. Mức thắng của người thật còn cần playtest. Tham số thay đổi ghi ở mục 13 của `mvp-spec.md`.
+
+### Cân bằng Rage lần hai (M3, M6 và M7)
+
+Trong khi đồng hồ Rage chạy, AI người thử đánh ruồi bay tới 2 m/s thay vì 0,6 m/s. AI ước lượng vận tốc từ hai lần nhìn thấy ruồi, vẫn kiểm tra tầm tay và chờ phản xạ. Ngoài Rage vẫn dùng 0,6 m/s. Ở Dễ, điểm trêu gần tai dịch từ 12 cm lên 16 cm theo hướng nhìn để ruồi dễ bị phát hiện hơn. Không đổi luật trúng, độ nhiễu, thời hạn 45 giây hay điều kiện thắng.
+
+- `ai-human.test.ts` cho ruồi lướt qua ở tốc độ ước lượng 1,6 m/s khi mức khó chịu đã xuống 45. Chỉ AI đang trong Rage ra đòn, chờ ít nhất 250 ms và vẫn bỏ qua mục tiêu 2,6 m/s. `rules.test.ts` kiểm thứ tự độ lệch điểm trêu.
+- `ai-match.test.ts` với `HVF_BOT_MATCHES=200 HVF_BOT_SECONDS=180` kiểm cả hai biên 25–50%. Mẫu số là số trận đã vào Rage, tử số là số cơn kết thúc do hạ ruồi. Chạy lại cùng hai bộ seed và lệnh cân bằng ở trên, đối chiếu với `7ff50e6`.
+
+| Chỉ số             | Trước           | Sau            |
+| ------------------ | --------------- | -------------- |
+| Hạ ruồi trong Rage | 18/128 (14,1%)  | 33/128 (25,8%) |
+| Ngủ tới đuổi       | 170/200 (85%)   | 170/200 (85%)  |
+| Đủ 5 mức           | 111/200 (55,5%) | 110/200 (55%)  |
+| Người thắng Dễ     | 94/200 (47%)    | 122/200 (61%)  |
+| Người thắng Thường | 94/200 (47%)    | 106/200 (53%)  |
+| Người thắng Khó    | 85/200 (42,5%)  | 99/200 (49,5%) |
+
+Bot-match qua 14/14 test. Cả 600 trận cân bằng kết thúc không lỗi. Khoảng tin cậy Wilson 95% ở Thường là 46,1–59,8%. Tỉ lệ hạ trong Rage chỉ cao hơn sàn một lần hạ ruồi (32/128 là 25%). Kết quả áp dụng cho bộ seed đã đo, chưa có playtest. Playwright qua 12/12 ca, hash vàng giữ nguyên.
 
 ### Bổ sung phát hành M7
 
