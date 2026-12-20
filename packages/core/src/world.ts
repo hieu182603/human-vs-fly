@@ -6,17 +6,23 @@ import { CommandKind, COMMAND_SLOTS } from './command.ts';
 export type Role = 'human' | 'fly';
 /** Who produces this agent's Commands. The agent itself never sees this. */
 export type ControllerKind = 'local-player' | 'ai' | 'replay' | 'remote';
+/** Body posture of a human (lying in bed at match start, MVP-FLOW-04; standing and walking in M2). */
+export const HUMAN_POSTURES = ['lying', 'sitting'] as const;
+export type HumanPosture = (typeof HUMAN_POSTURES)[number];
 
 export interface AgentSpec {
   readonly role: Role;
   readonly controller: ControllerKind;
   readonly spawn: readonly [number, number, number];
+  /** Starting posture of a human; sitting when left out. */
+  readonly posture?: HumanPosture;
 }
 
 export interface AgentState {
   readonly id: AgentId;
   readonly role: Role;
   readonly controller: ControllerKind;
+  readonly startPosture: HumanPosture;
   /** Position in metres (float64 in the sim). */
   readonly position: Float64Array;
   /** Orientation quaternion x, y, z, w. */
@@ -39,6 +45,7 @@ export function createWorld(seed: number, specs: readonly AgentSpec[]): WorldSta
     id: i,
     role: spec.role,
     controller: spec.controller,
+    startPosture: spec.posture ?? 'sitting',
     position: Float64Array.from(spec.spawn),
     orientation: Float64Array.of(0, 0, 0, 1),
     command: (() => {

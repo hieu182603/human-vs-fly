@@ -111,12 +111,111 @@
         background: rgba(255, 255, 255, 0.2);
       }
       #menu .keys {
-        font:
-          12px/1.6 ui-monospace,
-          monospace;
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 2px 18px;
+        max-width: 640px;
+        margin: 6px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 12px;
+        line-height: 1.5;
         color: #8d95a3;
-        white-space: pre;
         text-align: left;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      #menu button.chip {
+        min-width: 90px;
+        min-height: 44px;
+      }
+      #menu button[aria-pressed='true'] {
+        background: rgba(255, 255, 255, 0.28);
+      }
+      #clock {
+        position: fixed;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #fff;
+        font:
+          600 22px/1 ui-monospace,
+          monospace;
+        text-shadow: 0 2px 6px #000;
+        pointer-events: none;
+      }
+      #countdown {
+        position: fixed;
+        top: 38%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: #fff;
+        font-size: 96px;
+        font-weight: 700;
+        text-shadow: 0 4px 12px #000;
+        pointer-events: none;
+      }
+      #hint {
+        position: fixed;
+        bottom: 70px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 8px 14px;
+        border-radius: 10px;
+        background: rgba(10, 11, 14, 0.6);
+        color: #fff;
+        font-size: 15px;
+        pointer-events: none;
+      }
+      #stamina {
+        position: fixed;
+        left: 50%;
+        bottom: 40px;
+        width: 260px;
+        height: 10px;
+        margin-left: -130px;
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 5px;
+        overflow: hidden;
+      }
+      #stamina > div {
+        height: 100%;
+        width: 100%;
+        background: #5ad17a;
+      }
+      #stamina[data-exhausted='true'] > div {
+        background: #e25b4a;
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: rgba(10, 11, 14, 0.72);
+        backdrop-filter: blur(10px);
+        color: #e8ebf0;
+        text-align: center;
+      }
+      .overlay h2 {
+        margin: 0;
+        font-size: 30px;
+      }
+      .overlay button {
+        min-width: 220px;
+        min-height: 48px;
+        border: 0;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+        font-size: 16px;
+        cursor: pointer;
       }
     </style>
   </head>
@@ -126,20 +225,46 @@
     <div id="toast"></div>
     <div id="crosshair"></div>
     <div id="charge"><div></div></div>
+    <div id="stamina" style="display: none"><div></div></div>
+    <div id="clock" style="display: none"></div>
+    <div id="countdown" style="display: none"></div>
+    <div id="hint" style="display: none"></div>
     <div id="menu">
-      <h1>Human vs Fly · bản thử Phase 0</h1>
+      <h1>Human vs Fly · bản thử Phase 1 (M1)</h1>
       <p>
-        Phòng ngủ dựng bằng khối xám, ruồi và tay là khối tạm. Chưa có AI: vai còn lại đứng yên. Bấm
-        một vai để vào, Esc để thoát chuột.
+        Phòng ngủ dựng bằng khối xám; ruồi, người và hiệu ứng là khối tạm. Người bắt đầu nằm trên
+        giường, ruồi xuất phát ngẫu nhiên ở 1 trong 4 điểm. Chưa có AI (M3): vai còn lại đứng yên.
       </p>
-      <button data-role="fly">Chơi vai ruồi</button>
-      <button data-role="human">Chơi vai người</button>
-      <div class="keys">
-        Ruồi: W A S D bay · chuột đổi hướng · Space lên · C xuống Shift tăng tốc · E hoặc Space cất
-        cánh khi đang đậu T bật/tắt hỗ trợ bay · V đổi góc nhìn Người: chuột nhắm · chuột trái/phải
-        đập tay trái/phải (giữ để lấy đà) 1 ruồi trên tủ đầu giường · 2 trên chăn · 3 lơ lửng Chung:
-        R chơi lại · H bật/tắt vòng sáng quanh ruồi
+      <div class="row" id="durations" aria-label="Độ dài trận"></div>
+      <div class="row">
+        <button type="button" data-role="fly">Chơi vai ruồi</button>
+        <button type="button" data-role="human">Chơi vai người</button>
+        <button type="button" data-role="human" data-mode="sandbox">Sân thử đập (không giờ)</button>
       </div>
+      <ul class="keys">
+        <li>Ruồi: W A S D bay, chuột đổi hướng</li>
+        <li>Space lên, C xuống, Shift tăng tốc</li>
+        <li>E giữ để đậu, E hoặc Space cất cánh</li>
+        <li>F vo ve, T bật tắt hỗ trợ bay</li>
+        <li>Người: chuột nhắm, cuộn chuột xa gần</li>
+        <li>Chuột trái, phải đập (giữ lấy đà)</li>
+        <li>Space ngồi dậy</li>
+        <li>Sân thử đập: 1, 2, 3 đặt ruồi; R làm lại</li>
+        <li>Chung: V đổi góc nhìn, Esc tạm dừng</li>
+        <li>H vòng sáng quanh ruồi; có hỗ trợ tay cầm</li>
+      </ul>
+    </div>
+    <div id="pause" class="overlay" style="display: none">
+      <h2>Tạm dừng</h2>
+      <button type="button" id="resume">Tiếp tục</button>
+      <button type="button" id="pause-menu">Về menu</button>
+    </div>
+    <div id="result" class="overlay" style="display: none">
+      <h2 id="result-title"></h2>
+      <p id="result-info"></p>
+      <button type="button" id="again">Chơi lại</button>
+      <button type="button" id="swap">Đổi vai</button>
+      <button type="button" id="to-menu">Về menu</button>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

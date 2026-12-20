@@ -1,6 +1,14 @@
 /** Sim events. Cinematics, audio, UI and AI emotion all react to these, never to raw state diffs. */
 export type AgentId = number;
 
+/**
+ * Why a fly is stunned (MVP-FLY-06). soft: hit on a soft surface; air: hit with nothing behind it
+ * (MVP-HIT-02); weak: pressed against a hard surface below the kill speed; thrown: thrown out of a
+ * grab (M2); air-push: blown by a strong hand wave (M2).
+ */
+export const STUN_CAUSES = ['soft', 'air', 'weak', 'thrown', 'air-push'] as const;
+export type StunCause = (typeof STUN_CAUSES)[number];
+
 export type SimEvent =
   | {
       readonly type: 'HitConfirmed';
@@ -38,7 +46,32 @@ export type SimEvent =
        * soft: hit on a soft surface; air: hit with nothing behind it (MVP-HIT-02); weak: pressed
        * against a hard surface below the kill speed.
        */
-      readonly cause: 'soft' | 'air' | 'weak';
+      readonly cause: StunCause;
+    }
+  | {
+      readonly type: 'FlyBuzzed';
+      readonly tick: number;
+      readonly fly: AgentId;
+    }
+  | {
+      readonly type: 'FlyAte';
+      readonly tick: number;
+      readonly fly: AgentId;
+      readonly foodId: string;
+    }
+  | {
+      readonly type: 'HumanPosture';
+      readonly tick: number;
+      readonly human: AgentId;
+      readonly posture: 'lying' | 'sitting';
+    }
+  | { readonly type: 'MatchStarted'; readonly tick: number }
+  | {
+      readonly type: 'MatchEnded';
+      readonly tick: number;
+      readonly winner: 'human' | 'fly';
+      /** kill: the fly died; timeout: the match clock ran out (MVP-MATCH-02). */
+      readonly reason: 'kill' | 'timeout';
     }
   | {
       readonly type: 'HandImpact';

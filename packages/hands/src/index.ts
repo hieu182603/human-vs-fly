@@ -1,6 +1,7 @@
 import {
   CommandKind,
   HumanFlag,
+  SUBSTEP_SECONDS,
   decodeCommand,
   dcos,
   dsin,
@@ -18,6 +19,7 @@ import {
   vScale,
   vSub,
   type AgentId,
+  type HumanPosture,
   type StateHasher,
   type StaticBox,
   type SimSystem,
@@ -117,9 +119,20 @@ export interface HandParams {
   readonly hoverFraction: number;
   /** Where the hand waits when the aim point is on a surface: this far off the surface, palm facing it. */
   readonly hoverHeight: number;
-  /** Shoulder offsets from the human agent's position (Phase 0: seated on the bed edge). */
+  /** Shoulder offsets from the human agent's position while sitting on the bed edge. */
   readonly leftShoulder: readonly [number, number, number];
   readonly rightShoulder: readonly [number, number, number];
+  /**
+   * Shoulder offsets while lying on the back in bed, head on the pillow (MVP-FLOW-04). Values fit
+   * the bedroom bed, relative to the seat point on the bed edge where the human sits up.
+   */
+  readonly lyingLeftShoulder: readonly [number, number, number];
+  readonly lyingRightShoulder: readonly [number, number, number];
+  /** Eye offsets from the agent position while sitting and while lying (camera, MVP-FLOW-04). */
+  readonly sittingEye: readonly [number, number, number];
+  readonly lyingEye: readonly [number, number, number];
+  /** Time to sit up from lying, seconds. */
+  readonly sitUpSeconds: number;
 }
 
 export const DEFAULT_HAND_PARAMS: HandParams = {
@@ -138,6 +151,12 @@ export const DEFAULT_HAND_PARAMS: HandParams = {
   hoverHeight: 0.18,
   leftShoulder: [-0.19, 0.55, 0],
   rightShoulder: [0.19, 0.55, 0],
+  // Lying on the back, head toward the headboard (-Z): the person's left is +X (bed edge).
+  lyingLeftShoulder: [-0.21, 0.16, -0.15],
+  lyingRightShoulder: [-0.59, 0.16, -0.15],
+  sittingEye: [0, 0.72, 0.02],
+  lyingEye: [-0.4, 0.22, -0.38],
+  sitUpSeconds: 1.2,
 };
 
 export const HAND_PHASES = ['idle', 'strike', 'hold'] as const;
@@ -186,9 +205,48 @@ export interface HandState {
   impact: HandImpact | null;
 }
 
+/** Posture of one human body (MVP-FLOW-04: starts lying; sitting up in M1, standing in M2). */
+export interface HumanBody {
+  readonly human: AgentId;
+  posture: HumanPosture;
+  /** Substeps left in the sit-up move; 0 when still. */
+  transition: number;
+}
+
+/** 0 = lying, 1 = sitting; in between while sitting up. */
+export function postureBlend(body: HumanBody, params: HandParams, dt: number): number {
+  if (body.posture === 'lying') return 0;
+  const total = Math.ceil(params.sitUpSeconds / dt - 1e-9);
+  return body.transition > 0 ? 1 - body.transition / total : 1;
+}
+
+function lerp3(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  t: number,
+): V3 {
+  // a * (1 - t) + b * t is exact at both ends (t = 0 and t = 1).
+  const u = 1 - t;
+  return v3(a[0] * u + b[0] * t, a[1] * u + b[1] * t, a[2] * u + b[2] * t);
+}
+
+/** Shoulder offset from the agent position for a posture blend (0 lying, 1 sitting). */
+export function shoulderOffset(params: HandParams, side: HandSide, blend: number): V3 {
+  return side === 'left'
+    ? lerp3(params.lyingLeftShoulder, params.leftShoulder, blend)
+    : lerp3(params.lyingRightShoulder, params.rightShoulder, blend);
+}
+
+/** Eye offset from the agent position for a posture blend; the main thread places the camera here. */
+export function eyeOffset(params: HandParams, blend: number): V3 {
+  return lerp3(params.lyingEye, params.sittingEye, blend);
+}
+
 export interface HandsSystem extends SimSystem {
   readonly params: HandParams;
   all(): readonly HandState[];
+  bodies(): readonly HumanBody[];
+  body(human: AgentId): HumanBody | undefined;
   get(human: AgentId, side: HandSide): HandState | undefined;
 }
 
@@ -279,10 +337,37 @@ export function createHandsSystem(
   params: HandParams = DEFAULT_HAND_PARAMS,
 ): HandsSystem {
   const hands: HandState[] = [];
+  const bodies: HumanBody[] = [];
+  function blendOf(human: AgentId): number {
+    const b = bodies.find((x) => x.human === human);
+    return b ? postureBlend(b, params, SUBSTEP_SECONDS) : 1;
+  }
 
   function shoulderOf(world: WorldState, h: HandState): V3 {
     const body = vFromArray(world.agents[h.human]?.position ?? [0, 0, 0]);
-    return vAdd(body, vFromArray(h.side === 'left' ? params.leftShoulder : params.rightShoulder));
+    return vAdd(body, shoulderOffset(params, h.side, blendOf(h.human)));
+  }
+
+  /** Sitting up from lying (Stand flag), MVP-FLOW-04 and CTRL-01 Space. */
+  function stepBody(world: WorldState, b: HumanBody, ctx: StepContext): void {
+    if (b.transition > 0) {
+      b.transition--;
+      if (b.transition === 0)
+        world.events.push({
+          type: 'HumanPosture',
+          tick: ctx.tick,
+          human: b.human,
+          posture: 'sitting',
+        });
+      return;
+    }
+    if (b.posture !== 'lying') return;
+    const a = world.agents[b.human];
+    const cmd = a ? decodeCommand(a.command) : null;
+    if (cmd && cmd.kind === CommandKind.Human && (cmd.flags & HumanFlag.Stand) !== 0) {
+      b.posture = 'sitting';
+      b.transition = Math.ceil(params.sitUpSeconds / ctx.dt - 1e-9);
+    }
   }
 
   function aimOf(
@@ -458,6 +543,7 @@ export function createHandsSystem(
     init(world) {
       for (const a of world.agents) {
         if (a.role !== 'human') continue;
+        bodies.push({ human: a.id, posture: a.startPosture, transition: 0 });
         for (const side of ['left', 'right'] as const) {
           const h: HandState = {
             human: a.id,
@@ -493,9 +579,11 @@ export function createHandsSystem(
       }
     },
     step(world, ctx) {
+      for (const b of bodies) stepBody(world, b, ctx);
       for (const h of hands) step(world, h, ctx);
     },
     hashState(hs: StateHasher) {
+      for (const b of bodies) hs.u32(b.human).string(b.posture).u32(b.transition);
       for (const h of hands) {
         hs.u32(h.human).string(h.side).u32(HAND_PHASES.indexOf(h.phase)).u32(h.strikeId);
         hs.u32(h.lastSeq).u32(h.holdTimer).f64(h.moveFraction);
@@ -507,6 +595,8 @@ export function createHandsSystem(
       }
     },
     all: () => hands,
+    bodies: () => bodies,
+    body: (human) => bodies.find((b) => b.human === human),
     get: (human, side) => hands.find((h) => h.human === human && h.side === side),
   };
 }

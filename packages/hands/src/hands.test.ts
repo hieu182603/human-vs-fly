@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CommandKind,
   HumanFlag,
+  POSE_HAND_CAPSULES,
   SUBSTEPS_PER_TICK,
   SUBSTEP_SECONDS,
   SeededRng,
@@ -23,6 +24,8 @@ import {
   DEFAULT_HAND_PARAMS,
   HAND_CAPSULES,
   createHandsSystem,
+  eyeOffset,
+  shoulderOffset,
   type HandParams,
   type HandsSystem,
 } from './index.ts';
@@ -201,5 +204,44 @@ describe('hands never pass through surfaces', () => {
       }
     }
     expect(deepest).toBeGreaterThan(-1e-6);
+  });
+});
+
+describe('M1 body posture', () => {
+  it('pose buffer capsule count matches the hand skeleton', () => {
+    expect(CAPSULE_COUNT).toBe(POSE_HAND_CAPSULES);
+  });
+
+  it('a lying human keeps both hands within reach of the lying shoulders; sitting up moves them', () => {
+    const world = createWorld(1, [
+      { role: 'human', controller: 'ai', spawn: [0, 0, 0], posture: 'lying' },
+    ]);
+    const hands = createHandsSystem([]);
+    hands.init?.(world);
+    const body = hands.body(0);
+    expect(body).toMatchObject({ posture: 'lying', transition: 0 });
+    for (const h of hands.all()) {
+      const shoulder = shoulderOffset(DEFAULT_HAND_PARAMS, h.side, 0);
+      expect(vDist(h.palm, shoulder)).toBeLessThanOrEqual(DEFAULT_HAND_PARAMS.reach + 1e-9);
+    }
+    world.agents[0]?.command.set(
+      encodeCommand({
+        kind: CommandKind.Human,
+        flags: HumanFlag.Stand,
+        leftTarget: [0, 0.5, -0.5],
+        rightTarget: [0, 0.5, -0.5],
+        leftPower: 0,
+        rightPower: 0,
+        leftStrikeSeq: 0,
+        rightStrikeSeq: 0,
+      }),
+    );
+    const substeps = Math.ceil(DEFAULT_HAND_PARAMS.sitUpSeconds / SUBSTEP_SECONDS);
+    // One substep reads the Stand flag, then the move takes sitUpSeconds.
+    for (let i = 0; i <= substeps; i++)
+      hands.step(world, { dt: SUBSTEP_SECONDS, tick: 0, substep: i % SUBSTEPS_PER_TICK });
+    expect(body).toMatchObject({ posture: 'sitting', transition: 0 });
+    expect(world.events.drain().filter((e) => e.type === 'HumanPosture')).toHaveLength(1);
+    expect(eyeOffset(DEFAULT_HAND_PARAMS, 1)).toEqual(v3(...DEFAULT_HAND_PARAMS.sittingEye));
   });
 });

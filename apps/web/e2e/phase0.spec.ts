@@ -11,15 +11,17 @@ test('MVP-TECH-01: the browser worker gives the same scripted-match hash as Node
   expect(got).toBe(expected);
 });
 
-test('fly role: the fly takes off from the menu and climbs with Space', async ({ page }) => {
+test('fly role: after the countdown the fly climbs with Space', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   await page.getByRole('button', { name: 'Chơi vai ruồi' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-match-phase', 'playing', {
+    timeout: 15_000,
+  });
   const y = async (): Promise<number> =>
     Number((await page.locator('body').getAttribute('data-fly-pos'))?.split(',')[1] ?? NaN);
-  await expect.poll(y, { timeout: 15_000 }).toBeCloseTo(1.3, 1);
   const before = await y();
   await page.keyboard.down('Space');
   await page.waitForTimeout(800);

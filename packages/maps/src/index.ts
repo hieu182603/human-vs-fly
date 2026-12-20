@@ -47,6 +47,38 @@ export interface MapDefinition {
   readonly breakables: readonly Breakable[];
   /** Waypoints the human may walk along. */
   readonly humanRoute: readonly Vec3[];
+  /** Human agent position at match start (the seat point on the bed edge, MVP-FLOW-04). */
+  readonly humanStart: Vec3;
+  /** Where the human's face is while lying asleep at match start. */
+  readonly humanFace: Vec3;
+  /** Fly start points; one is drawn at random per match from the seed (MVP-FLOW-04). */
+  readonly flySpawns: readonly Vec3[];
+}
+
+/** MVP-FLOW-04: the fly starts at least this far from the sleeping human's face, metres. */
+export const MIN_FLY_SPAWN_DISTANCE = 1.5;
+/** A fly spawn must be at least this clear of every surface, metres. */
+export const FLY_SPAWN_CLEARANCE = 0.05;
+export const FLY_SPAWN_COUNT = 4;
+
+function dist(a: Vec3, b: Vec3): number {
+  const x = a[0] - b[0];
+  const y = a[1] - b[1];
+  const z = a[2] - b[2];
+  return Math.sqrt(x * x + y * y + z * z);
+}
+
+/** Distance from a point to a box (0 inside). */
+function boxDistance(b: Aabb, p: Vec3): number {
+  let sq = 0;
+  for (let i = 0; i < 3; i++) {
+    const v = p[i] as number;
+    const lo = b.min[i] as number;
+    const hi = b.max[i] as number;
+    const d = v < lo ? lo - v : v > hi ? v - hi : 0;
+    sq += d * d;
+  }
+  return Math.sqrt(sq);
 }
 
 function boxValid(b: Aabb): boolean {
@@ -76,6 +108,18 @@ export function validateMap(map: MapDefinition): string[] {
     if (!inside(f.position, map.bounds)) errors.push(`food ${f.id}: outside bounds`);
   for (const p of map.humanRoute)
     if (!inside(p, map.bounds)) errors.push('humanRoute: waypoint outside bounds');
+  if (!inside(map.humanStart, map.bounds)) errors.push('humanStart: outside bounds');
+  if (!inside(map.humanFace, map.bounds)) errors.push('humanFace: outside bounds');
+  if (map.flySpawns.length !== FLY_SPAWN_COUNT)
+    errors.push(`flySpawns: exactly ${FLY_SPAWN_COUNT} points are required`);
+  map.flySpawns.forEach((p, i) => {
+    if (!inside(p, map.bounds)) errors.push(`flySpawns[${i}]: outside bounds`);
+    if (dist(p, map.humanFace) < MIN_FLY_SPAWN_DISTANCE)
+      errors.push(`flySpawns[${i}]: closer than ${MIN_FLY_SPAWN_DISTANCE} m to the human's face`);
+    for (const s of map.surfaces)
+      if (boxDistance(s.box, p) < FLY_SPAWN_CLEARANCE)
+        errors.push(`flySpawns[${i}]: inside or touching ${s.id}`);
+  });
   return errors;
 }
 
@@ -118,6 +162,14 @@ export const GRAYBOX_ROOM: MapDefinition = {
   humanRoute: [
     [0, 0, 1],
     [1.2, 0, 1],
+  ],
+  humanStart: [0, 0.5, 1],
+  humanFace: [0, 1.2, 1],
+  flySpawns: [
+    [-1.5, 1.5, -1],
+    [1.5, 1.5, -1],
+    [-1.5, 2.2, 0.8],
+    [1.5, 2.2, 0.8],
   ],
 };
 
@@ -171,6 +223,15 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
   humanRoute: [
     [0.75, 0, -1.3],
     [0.75, 0, 1.5],
+  ],
+  humanStart: [0.75, 0.5, -1.3],
+  // Lying on the back, head on the pillow (seat point + @hvf/hands lyingEye).
+  humanFace: [0.35, 0.72, -1.68],
+  flySpawns: [
+    [-1.0, 1.5, 1.2], // by the door, next to the wardrobe
+    [1.4, 1.6, 0.4], // in front of the curtain
+    [-1.3, 2.2, -1.2], // high above the left nightstand
+    [0.2, 1.2, 1.4], // past the foot of the bed
   ],
 };
 

@@ -11,6 +11,10 @@ export class KeyboardMouse {
   yaw = 0;
   pitch = 0;
   sensitivity = 0.0025;
+  /** Wheel movement since the last takeWheel() call, in pixels (positive = scroll down). */
+  private wheel = 0;
+  /** performance.now() of the last keyboard or mouse use; the app picks the device used last. */
+  lastActivity = 0;
   private readonly down = [0, 0];
   private readonly seq = [0, 0];
   private readonly lastPower = [0, 0];
@@ -26,6 +30,7 @@ export class KeyboardMouse {
     };
     on<KeyboardEvent>(window, 'keydown', (e) => {
       this.keys.add(e.code);
+      this.lastActivity = performance.now();
       if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
     });
     on<KeyboardEvent>(window, 'keyup', (e) => this.keys.delete(e.code));
@@ -48,12 +53,17 @@ export class KeyboardMouse {
     });
     on<MouseEvent>(document, 'mousemove', (e) => {
       if (!this.locked) return;
+      this.lastActivity = performance.now();
       this.yaw += e.movementX * this.sensitivity;
       this.pitch -= e.movementY * this.sensitivity;
       const lim = 1.55;
       this.pitch = this.pitch > lim ? lim : this.pitch < -lim ? -lim : this.pitch;
     });
     on(target, 'contextmenu', (e) => e.preventDefault());
+    on<WheelEvent>(target, 'wheel', (e) => {
+      this.wheel += e.deltaY;
+      this.lastActivity = performance.now();
+    });
   }
 
   get locked(): boolean {
@@ -73,6 +83,13 @@ export class KeyboardMouse {
       seq: this.seq[i] as number,
       lastPower: this.lastPower[i] as number,
     };
+  }
+
+  /** Wheel movement since the last call, pixels. */
+  takeWheel(): number {
+    const w = this.wheel;
+    this.wheel = 0;
+    return w;
   }
 
   /** True once per key press (consumes it). */

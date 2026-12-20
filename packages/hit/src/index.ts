@@ -55,10 +55,6 @@ export interface HitParams {
   readonly flyRadius: number;
   /** The fly counts as pinned when a surface is this close behind it, metres. */
   readonly pinTolerance: number;
-  /** Stun after a hit with nothing behind the fly, or a slow press, seconds (MVP-FLY-06: 1.5 to 4). */
-  readonly stunAirSeconds: number;
-  /** Stun after a hit on a soft surface, seconds. */
-  readonly stunSoftSeconds: number;
   /** Swept contact is reported within this distance, metres. */
   readonly contactEpsilon: number;
 }
@@ -71,8 +67,6 @@ export const DEFAULT_HIT_PARAMS: HitParams = {
   nearMissMinHandSpeed: 2,
   flyRadius: DEFAULT_FLY_PARAMS.radius,
   pinTolerance: 0.002,
-  stunAirSeconds: 1.5,
-  stunSoftSeconds: 2,
   contactEpsilon: 5e-5,
 };
 
@@ -246,8 +240,7 @@ export function createHitSystem(
     tick: number,
   ): void {
     const wasStunned = fly.mode === 'stunned';
-    const seconds = cause === 'soft' ? params.stunSoftSeconds : params.stunAirSeconds;
-    flight.stun(world, fly.agent, at, velocity, seconds);
+    flight.stun(world, fly.agent, at, velocity, cause);
     contacts.push({
       fly: fly.agent,
       human: h.human,

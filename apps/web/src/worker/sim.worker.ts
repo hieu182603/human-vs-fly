@@ -2,6 +2,7 @@ import { FixedStepper, writeSnapshot } from '@hvf/core';
 import { MAPS } from '@hvf/maps';
 import {
   createMatch,
+  planMatch,
   runScriptedMatch,
   type FromWorker,
   type Simulation,
@@ -61,13 +62,20 @@ scope.onmessage = (e) => {
       stop();
       sim = undefined;
       const mine = ++generation;
-      createMatch({ seed: msg.seed, map, agents: msg.agents })
+      const setup =
+        msg.mode === 'match'
+          ? (() => {
+              const plan = planMatch(msg.seed, map, msg.playerRole, msg.durationSeconds);
+              return { seed: msg.seed, map, agents: plan.agents, config: plan.config };
+            })()
+          : { seed: msg.seed, map, agents: msg.agents };
+      createMatch(setup)
         .then((s) => {
           if (mine !== generation) return; // a newer start replaced this one
           sim = s;
           last = performance.now();
           timer = setInterval(loop, 4);
-          post({ type: 'ready', simHz: 120 });
+          post({ type: 'ready', simHz: 120, seed: msg.seed });
         })
         .catch((err: unknown) =>
           post({ type: 'error', message: err instanceof Error ? err.message : String(err) }),

@@ -1,4 +1,5 @@
 import type { AgentSpec, SimEvent } from '@hvf/core';
+import type { PlayerRole } from './match.ts';
 
 /**
  * Messages between the main thread and the sim Web Worker (TDD 3.2). Plain postMessage with
@@ -6,8 +7,19 @@ import type { AgentSpec, SimEvent } from '@hvf/core';
  * break embedding on game portals).
  */
 export type ToWorker =
+  /** A real match (MVP-FLOW-04): the worker plans the start from the seed and runs the clock. */
   | {
       readonly type: 'start';
+      readonly mode: 'match';
+      readonly seed: number;
+      readonly mapId: string;
+      readonly playerRole: PlayerRole;
+      readonly durationSeconds: number;
+    }
+  /** Free test room with agents placed by hand and no clock (strike tests from Phase 0). */
+  | {
+      readonly type: 'start';
+      readonly mode: 'sandbox';
       readonly seed: number;
       readonly mapId: string;
       readonly agents: readonly AgentSpec[];
@@ -20,7 +32,7 @@ export type ToWorker =
   | { readonly type: 'selftest'; readonly seed: number; readonly ticks: number };
 
 export type FromWorker =
-  | { readonly type: 'ready'; readonly simHz: number }
+  | { readonly type: 'ready'; readonly simHz: number; readonly seed: number }
   /** Render snapshot (see @hvf/core snapshot layout); transferred. */
   | {
       readonly type: 'snapshot';

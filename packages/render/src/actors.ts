@@ -1,5 +1,14 @@
 import * as THREE from 'three/webgpu';
-import { SNAPSHOT_AGENT_STRIDE, SNAPSHOT_HEADER } from '@hvf/core';
+import {
+  POSE_HAND_CAPSULES,
+  POSE_HAND_HEADER,
+  SNAPSHOT_AGENT_STRIDE,
+  SNAPSHOT_HEADER,
+  poseCounts,
+  poseHandOffset,
+  readPoseBody,
+  readPoseFly,
+} from '@hvf/core';
 
 /**
  * Phase 0 placeholder actors built from plain blocks and capsules (the owner's rule: the fly, the
@@ -13,11 +22,11 @@ export interface ActorViews {
   setHeadVisible(visible: boolean): void;
   /** A faint sphere around the fly so it can be found while testing. */
   setFlyHalo(visible: boolean): void;
+  /** Places the head of a human block at its eye point (posture from the sim). */
+  setHumanHead(id: number, eye: readonly [number, number, number]): void;
 }
 
-const POSE_HAND_HEADER = 5;
-const CAPSULES = 19;
-const HAND_STRIDE = POSE_HAND_HEADER + CAPSULES * 6;
+const CAPSULES = POSE_HAND_CAPSULES;
 
 export function createActorViews(scene: THREE.Scene): ActorViews {
   const skin = new THREE.MeshStandardMaterial({ color: 0xd9a27e, roughness: 0.7 });
@@ -36,13 +45,21 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
   });
   const deadMat = new THREE.MeshStandardMaterial({ color: 0x7a1f1f, roughness: 0.6 });
 
-  const humans = new Map<number, { group: THREE.Group; head: THREE.Mesh }>();
+  const humans = new Map<
+    number,
+    { group: THREE.Group; head: THREE.Mesh; torso: THREE.Mesh; blend: number }
+  >();
   const flies = new Map<number, { group: THREE.Group; body: THREE.Mesh; halo: THREE.Mesh }>();
   const hands: THREE.Mesh[][] = [];
   let headVisible = true;
   let haloVisible = true;
 
-  function human(id: number): { group: THREE.Group; head: THREE.Mesh } {
+  function human(id: number): {
+    group: THREE.Group;
+    head: THREE.Mesh;
+    torso: THREE.Mesh;
+    blend: number;
+  } {
     let h = humans.get(id);
     if (!h) {
       const group = new THREE.Group();
@@ -52,7 +69,7 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
       head.position.set(0, 0.74, 0.05);
       group.add(torso, head);
       scene.add(group);
-      h = { group, head };
+      h = { group, head, torso, blend: 1 };
       humans.set(id, h);
     }
     return h;
@@ -85,9 +102,9 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
   const dir = new THREE.Vector3();
 
   function updateHands(pose: Float32Array): void {
-    const count = pose[0] ?? 0;
+    const count = poseCounts(pose).hands;
     for (let h = 0; h < count; h++) {
-      const o = 2 + h * HAND_STRIDE + POSE_HAND_HEADER;
+      const o = poseHandOffset(h) + POSE_HAND_HEADER;
       let meshes = hands[h];
       if (!meshes) {
         meshes = [];
@@ -136,19 +153,35 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
           );
       }
       for (const h of humans.values()) h.head.visible = headVisible;
+      const counts = poseCounts(pose);
       // Fly modes: index 4 = dead (FLY_MODES in @hvf/flight).
-      const handCount = pose[0] ?? 0;
-      const flyCount = pose[1] ?? 0;
-      let o = 2 + handCount * HAND_STRIDE;
-      for (let i = 0; i < flyCount; i++) {
-        const f = flies.get(pose[o] ?? -1);
-        if (f) f.body.material = (pose[o + 1] ?? 0) === 4 ? deadMat : flyMat;
-        o += 2;
+      for (let i = 0; i < counts.flies; i++) {
+        const pf = readPoseFly(pose, i);
+        const f = flies.get(pf.agent);
+        if (f) f.body.material = pf.mode === 4 ? deadMat : flyMat;
+      }
+      // Placeholder body: the torso lies along the bed (blend 0) or stands up (blend 1).
+      for (let i = 0; i < counts.bodies; i++) {
+        const b = readPoseBody(pose, i);
+        const h = humans.get(b.human);
+        if (!h) continue;
+        h.blend = b.blend;
+        h.torso.rotation.x = (1 - b.blend) * (-Math.PI / 2);
+        h.torso.position.set(-0.4 * (1 - b.blend), 0.17 + 0.13 * b.blend, -0.05 + 0.1 * b.blend);
       }
       updateHands(pose);
     },
     setHeadVisible(visible) {
       headVisible = visible;
+    },
+    setHumanHead(id, eye) {
+      const h = humans.get(id);
+      if (!h) return;
+      h.head.position.set(
+        eye[0] - h.group.position.x,
+        eye[1] - h.group.position.y - 0.02,
+        eye[2] - h.group.position.z + 0.03,
+      );
     },
     setFlyHalo(visible) {
       haloVisible = visible;

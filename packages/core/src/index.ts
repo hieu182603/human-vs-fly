@@ -8,3 +8,4 @@ export * from './world.ts';
 export * from './system.ts';
 export * from './snapshot.ts';
 export * from './geom.ts';
+export * from './pose.ts';

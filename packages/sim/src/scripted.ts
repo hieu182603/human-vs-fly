@@ -29,7 +29,12 @@ export interface ScriptedResult {
  * in the browser worker and on a phone. Used by the determinism test and the Playwright self-test.
  */
 export async function runScriptedMatch(seed: number, ticks: number): Promise<ScriptedResult> {
-  const sim = await createMatch({ seed, map: BEDROOM_GRAYBOX, agents: SCRIPTED_AGENTS });
+  const sim = await createMatch({
+    seed,
+    map: BEDROOM_GRAYBOX,
+    agents: SCRIPTED_AGENTS,
+    config: { durationSeconds: 600, countdownSeconds: 0 },
+  });
   const rng = new SeededRng(seed ^ 0x5c41);
   const all = new StateHasher();
   let seq = 0;

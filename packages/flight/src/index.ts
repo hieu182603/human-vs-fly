@@ -19,6 +19,7 @@ import {
   vScale,
   type AgentId,
   type StateHasher,
+  type StunCause,
   type StaticBox,
   type StepContext,
   type SimSystem,
@@ -57,6 +58,35 @@ export interface FlyParams {
   readonly bounceRestitution: number;
   /** Gravity while stunned or dead, m/s^2 (a flying fly carries its own weight). */
   readonly gravity: number;
+  /** Drag while stunned or dead, 1/s; higher than in flight so the fly falls slowly (MVP-FLY-06). */
+  readonly stunnedDrag: number;
+  /** Speed cap while the land key is held, so the next touch is always a landing, m/s. */
+  readonly landApproachSpeed: number;
+  /** Stamina range is 0..staminaMax (MVP-FLY-02). */
+  readonly staminaMax: number;
+  /** Stamina spent per second of boost. */
+  readonly boostStaminaPerSecond: number;
+  /** Stamina regained per second while landed. */
+  readonly staminaRegenLanded: number;
+  /** Stamina regained per second while flying without boost. */
+  readonly staminaRegenFlying: number;
+  /** After running out, boost stays locked until stamina is back to this value. */
+  readonly boostRecoverStamina: number;
+  /** Length of a buzz taunt and the wait before the next one, seconds (MVP-FLY-04). */
+  readonly buzzSeconds: number;
+  readonly buzzCooldownSeconds: number;
+  /** Seconds landed on food for one meal, stamina it gives, wait between meals (MVP-FLY-05). */
+  readonly eatSeconds: number;
+  readonly eatStamina: number;
+  readonly eatCooldownSeconds: number;
+  /** A landed fly this close to a food point is on the food, metres. */
+  readonly eatRadius: number;
+  /** Stun length per cause, seconds (MVP-FLY-06: 1.5 to 4). */
+  readonly stunSoftSeconds: number;
+  readonly stunAirSeconds: number;
+  readonly stunWeakSeconds: number;
+  readonly stunThrownSeconds: number;
+  readonly stunAirPushSeconds: number;
 }
 
 export const DEFAULT_FLY_PARAMS: FlyParams = {
@@ -73,7 +103,41 @@ export const DEFAULT_FLY_PARAMS: FlyParams = {
   crawlSpeed: 0.03,
   bounceRestitution: 0.3,
   gravity: 9.81,
+  stunnedDrag: 8,
+  landApproachSpeed: 0.4,
+  staminaMax: 100,
+  boostStaminaPerSecond: 40,
+  staminaRegenLanded: 15,
+  staminaRegenFlying: 5,
+  boostRecoverStamina: 30,
+  buzzSeconds: 2,
+  buzzCooldownSeconds: 4,
+  eatSeconds: 2,
+  eatStamina: 30,
+  eatCooldownSeconds: 10,
+  eatRadius: 0.06,
+  stunSoftSeconds: 2,
+  stunAirSeconds: 1.5,
+  stunWeakSeconds: 1.5,
+  stunThrownSeconds: 3,
+  stunAirPushSeconds: 2,
 };
+
+/** Stun length in seconds for a cause (MVP-FLY-06). */
+export function stunSeconds(p: FlyParams, cause: StunCause): number {
+  switch (cause) {
+    case 'soft':
+      return p.stunSoftSeconds;
+    case 'air':
+      return p.stunAirSeconds;
+    case 'weak':
+      return p.stunWeakSeconds;
+    case 'thrown':
+      return p.stunThrownSeconds;
+    case 'air-push':
+      return p.stunAirPushSeconds;
+  }
+}
 
 export function validateFlyParams(p: FlyParams): string[] {
   const errors: string[] = [];
@@ -83,6 +147,14 @@ export function validateFlyParams(p: FlyParams): string[] {
   if (p.maxLandingSpeed >= p.maxSpeed) errors.push('maxLandingSpeed must be below maxSpeed');
   if (p.cruiseSpeed > p.maxSpeed) errors.push('cruiseSpeed must not exceed maxSpeed');
   if (p.bounceRestitution >= 1) errors.push('bounceRestitution must be below 1');
+  if (p.landApproachSpeed > p.maxLandingSpeed)
+    errors.push('landApproachSpeed must not exceed maxLandingSpeed');
+  if (p.boostRecoverStamina > p.staminaMax)
+    errors.push('boostRecoverStamina must not exceed staminaMax');
+  for (const cause of ['soft', 'air', 'weak', 'thrown', 'air-push'] as const) {
+    const t = stunSeconds(p, cause);
+    if (t < 1.5 || t > 4) errors.push(`stun ${cause} must last 1.5 to 4 s`);
+  }
   return errors;
 }
 
@@ -105,6 +177,35 @@ export interface FlyState {
   surfaceId: string;
   /** Substeps left in take-off charge or stun. */
   timer: number;
+  /** Cause of the current stun. */
+  stunCause: StunCause;
+  /** 0..staminaMax (MVP-FLY-02). */
+  stamina: number;
+  /** Out of stamina: boost locked until stamina is back to boostRecoverStamina. */
+  exhausted: boolean;
+  /** Boost was applied in the last substep. */
+  boosting: boolean;
+  /** Size of the thrust input in the last substep, 0..1. */
+  thrustLevel: number;
+  /** Substeps left in the current buzz taunt and in the wait before the next (MVP-FLY-04). */
+  buzzTimer: number;
+  buzzCooldown: number;
+  /**
+   * How loud the fly is right now, 0..1: wings while flying grow with thrust; a taunt is 1.
+   * Perception (M3) reads this value; the audio engine plays it.
+   */
+  loudness: number;
+  /** Substeps spent on food in the current meal, and the wait before the next (MVP-FLY-05). */
+  eatTimer: number;
+  eatCooldown: number;
+  /** Meals eaten this match. */
+  eats: number;
+}
+
+/** Food points the flight system knows (from the map). */
+export interface FoodPoint {
+  readonly id: string;
+  readonly position: readonly [number, number, number];
 }
 
 export interface FlightSystem extends SimSystem {
@@ -115,8 +216,8 @@ export interface FlightSystem extends SimSystem {
   all(): readonly FlyState[];
   /** Called by @hvf/hit when a strike kills the fly. */
   kill(world: WorldState, agent: AgentId, at: V3): void;
-  /** Called by @hvf/hit when a strike knocks the fly away without killing it (MVP-FLY-06). */
-  stun(world: WorldState, agent: AgentId, at: V3, velocity: V3, seconds: number): void;
+  /** Called by @hvf/hit (and grab and wave in M2) to stun the fly (MVP-FLY-06). */
+  stun(world: WorldState, agent: AgentId, at: V3, velocity: V3, cause: StunCause): void;
 }
 
 const WORLD_UP = v3(0, 1, 0);
@@ -160,6 +261,7 @@ function onPlane(v: V3, n: V3): V3 {
 export function createFlightSystem(
   boxes: readonly StaticBox[] = [],
   params: FlyParams = DEFAULT_FLY_PARAMS,
+  food: readonly FoodPoint[] = [],
 ): FlightSystem {
   const states: FlyState[] = [];
   const byAgent = new Map<AgentId, FlyState>();
@@ -238,8 +340,14 @@ export function createFlightSystem(
         )
       : v3(0, 0, 0);
     const assist = (flags & FlyFlag.AssistOff) === 0;
-    const boost = (flags & FlyFlag.Boost) !== 0;
-    const cap = boost ? params.maxSpeed : params.cruiseSpeed;
+    // MVP-FLY-02: boost needs stamina and is locked while exhausted.
+    const boost = (flags & FlyFlag.Boost) !== 0 && !s.exhausted && s.stamina > 0;
+    s.thrustLevel = vLen(thrust);
+    s.boosting = boost && s.thrustLevel > 0.05;
+    let cap = boost ? params.maxSpeed : params.cruiseSpeed;
+    // Holding the land key slows the fly so its next touch on a landable surface is a landing.
+    if ((flags & FlyFlag.Land) !== 0 && cap > params.landApproachSpeed)
+      cap = params.landApproachSpeed;
     const aMax = params.maxAcceleration;
 
     let accel = vScale(thrust, aMax);
@@ -284,7 +392,10 @@ export function createFlightSystem(
       writePose(world, s, p);
       return;
     }
-    let next = vMad(p, dir, params.crawlSpeed * ctx.dt);
+    const step = vScale(dir, params.crawlSpeed * ctx.dt);
+    // Crawling stops at any other surface in the way (a wall in a corner, a lamp on a table).
+    const block = sweepSphere(boxes, p, step, params.radius, (b) => b.id !== s.surfaceId);
+    let next = block ? vMad(p, step, Math.max(0, block.t - 1e-3)) : vAdd(p, step);
     const box = boxes.find((b) => b.id === s.surfaceId);
     if (box) {
       // Crawling never leaves the face: clamp the tangential coordinates to the face.
@@ -315,7 +426,7 @@ export function createFlightSystem(
     if (s.mode === 'stunned') s.timer--;
     if (s.surfaceId === '' || vLen(s.vel) > 0) {
       s.vel = vMad(s.vel, WORLD_UP, -params.gravity * ctx.dt);
-      s.vel = vMad(s.vel, s.vel, -params.linearDrag * ctx.dt);
+      s.vel = vMad(s.vel, s.vel, -params.stunnedDrag * ctx.dt);
       s.surfaceId = '';
       moveFree(world, s, ctx.dt, ctx.tick);
     }
@@ -328,6 +439,76 @@ export function createFlightSystem(
         s.mode = 'flying';
         s.surfaceId = '';
       }
+    }
+  }
+
+  const substeps = (seconds: number, dt: number): number => Math.ceil(seconds / dt - 1e-9);
+
+  /** Stamina, buzz, loudness and eating, after the movement of this substep. */
+  function stepResources(world: WorldState, s: FlyState, ctx: StepContext): void {
+    const a = world.agents[s.agent];
+    const cmd = a ? decodeCommand(a.command) : null;
+    const flags = cmd && cmd.kind === CommandKind.Fly ? cmd.flags : 0;
+    const dt = ctx.dt;
+    if (s.mode !== 'flying') {
+      s.boosting = false;
+      s.thrustLevel = 0;
+    }
+
+    // MVP-FLY-02 stamina.
+    if (s.mode === 'flying') {
+      s.stamina += s.boosting ? -params.boostStaminaPerSecond * dt : params.staminaRegenFlying * dt;
+    } else if (s.mode === 'landed' || s.mode === 'takeoff') {
+      s.stamina += params.staminaRegenLanded * dt;
+    }
+    if (s.stamina <= 0) {
+      s.stamina = 0;
+      s.exhausted = true;
+    } else if (s.stamina > params.staminaMax) {
+      s.stamina = params.staminaMax;
+    }
+    if (s.exhausted && s.stamina >= params.boostRecoverStamina) s.exhausted = false;
+
+    // MVP-FLY-04 buzz taunt: 2 s loud, then 4 s before the next. Only in flight.
+    if (s.buzzTimer > 0) {
+      s.buzzTimer = s.mode === 'flying' ? s.buzzTimer - 1 : 0;
+      if (s.buzzTimer === 0) s.buzzCooldown = substeps(params.buzzCooldownSeconds, dt);
+    } else if (s.buzzCooldown > 0) {
+      s.buzzCooldown--;
+    } else if ((flags & FlyFlag.Buzz) !== 0 && s.mode === 'flying') {
+      s.buzzTimer = substeps(params.buzzSeconds, dt);
+      world.events.push({ type: 'FlyBuzzed', tick: ctx.tick, fly: s.agent });
+    }
+    if (s.mode === 'flying') {
+      const wings = 0.25 + 0.45 * s.thrustLevel + (s.boosting ? 0.1 : 0);
+      s.loudness = s.buzzTimer > 0 ? 1 : wings;
+    } else {
+      s.loudness = s.mode === 'takeoff' ? 0.25 : 0;
+    }
+
+    // MVP-FLY-05 eating: landed on food for eatSeconds is one meal.
+    if (s.eatCooldown > 0) {
+      s.eatCooldown--;
+      s.eatTimer = 0;
+    } else if (s.mode === 'landed') {
+      const p = readPos(world, s.agent);
+      const meal = food.find(
+        (f) =>
+          vLen(v3(p.x - f.position[0], p.y - f.position[1], p.z - f.position[2])) <=
+          params.eatRadius,
+      );
+      if (!meal) {
+        s.eatTimer = 0;
+      } else if (++s.eatTimer >= substeps(params.eatSeconds, dt)) {
+        s.eatTimer = 0;
+        s.eats++;
+        s.stamina = Math.min(params.staminaMax, s.stamina + params.eatStamina);
+        if (s.exhausted && s.stamina >= params.boostRecoverStamina) s.exhausted = false;
+        s.eatCooldown = substeps(params.eatCooldownSeconds, dt);
+        world.events.push({ type: 'FlyAte', tick: ctx.tick, fly: s.agent, foodId: meal.id });
+      }
+    } else {
+      s.eatTimer = 0;
     }
   }
 
@@ -350,6 +531,17 @@ export function createFlightSystem(
           normal: WORLD_UP,
           surfaceId: '',
           timer: 0,
+          stunCause: 'air',
+          stamina: params.staminaMax,
+          exhausted: false,
+          boosting: false,
+          thrustLevel: 0,
+          buzzTimer: 0,
+          buzzCooldown: 0,
+          loudness: 0,
+          eatTimer: 0,
+          eatCooldown: 0,
+          eats: 0,
         };
         // A fly spawned on a surface starts landed there.
         const rest = restingFace(boxes, p, params.radius, 0.003, (b) => b.landable);
@@ -383,11 +575,18 @@ export function createFlightSystem(
             stepFalling(world, s, ctx);
             break;
         }
+        stepResources(world, s, ctx);
       }
     },
     hashState(h: StateHasher) {
       for (const s of states) {
         h.u32(s.agent).u32(FLY_MODES.indexOf(s.mode)).u32(s.timer).string(s.surfaceId);
+        h.string(s.stunCause)
+          .f64(s.stamina)
+          .u32(s.exhausted ? 1 : 0)
+          .u32(s.boosting ? 1 : 0);
+        h.f64(s.thrustLevel).u32(s.buzzTimer).u32(s.buzzCooldown).f64(s.loudness);
+        h.u32(s.eatTimer).u32(s.eatCooldown).u32(s.eats);
         for (const v of [s.vel, s.prev, s.forward, s.up, s.normal]) h.f64(v.x).f64(v.y).f64(v.z);
       }
     },
@@ -401,13 +600,14 @@ export function createFlightSystem(
       s.surfaceId = 'squashed';
       writePose(world, s, at);
     },
-    stun(world, agent, at, velocity, seconds) {
+    stun(world, agent, at, velocity, cause) {
       const s = byAgent.get(agent);
       if (!s || s.mode === 'dead') return;
       s.mode = 'stunned';
+      s.stunCause = cause;
       s.vel = vClampLen(velocity, 6);
       s.surfaceId = '';
-      s.timer = Math.ceil(seconds / SUBSTEP_SECONDS - 1e-9);
+      s.timer = substeps(stunSeconds(params, cause), SUBSTEP_SECONDS);
       writePose(world, s, at);
     },
   };
