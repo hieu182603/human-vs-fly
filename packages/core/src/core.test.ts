@@ -90,6 +90,8 @@ describe('Command encoding', () => {
       leftTarget: [0.1234, -0.5, 0.75],
       rightTarget: [-0.2, 0.3, 0.9],
       leftPower: 0.8,
+      leftStrikeSeq: 7,
+      rightStrikeSeq: 32767,
       rightPower: 0,
     });
     expect(buf.byteLength).toBe(32);
@@ -98,6 +100,8 @@ describe('Command encoding', () => {
     expect(cmd.flags).toBe(HumanFlag.StrikeLeft | HumanFlag.Clap);
     expect(cmd.leftTarget[0]).toBeCloseTo(0.123, 9);
     expect(cmd.leftPower).toBeCloseTo(0.8, 4);
+    expect(cmd.leftStrikeSeq).toBe(7);
+    expect(cmd.rightStrikeSeq).toBe(32767);
     // Quantization is idempotent: replay and network see exactly what the live game saw.
     expect(encodeCommand(cmd)).toEqual(buf);
   });

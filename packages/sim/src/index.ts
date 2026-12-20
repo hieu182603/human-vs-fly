@@ -96,14 +96,17 @@ export async function createMatch(setup: MatchSetup): Promise<Simulation> {
   const rapier = await loadRapier();
   const props = createPropsWorld(rapier, setup.map);
   const world = createWorld(setup.seed, setup.agents);
+  const boxes = toStaticBoxes(setup.map);
+  const hands = createHandsSystem(boxes);
+  const flight = createFlightSystem(boxes);
   return new Simulation(
     world,
     [
       createHumanAiSystem(),
       createFlyAiSystem(),
-      createHandsSystem(),
-      createFlightSystem(toStaticBoxes(setup.map)),
-      createHitSystem(),
+      hands,
+      flight,
+      createHitSystem(flight, hands, boxes),
       createPropsSystem(props),
     ],
     props,

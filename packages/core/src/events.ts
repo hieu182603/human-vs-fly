@@ -34,8 +34,11 @@ export type SimEvent =
       readonly type: 'FlyStunned';
       readonly tick: number;
       readonly fly: AgentId;
-      /** soft: hit on a soft surface; air: hit with nothing behind it (MVP-HIT-02). */
-      readonly cause: 'soft' | 'air';
+      /**
+       * soft: hit on a soft surface; air: hit with nothing behind it (MVP-HIT-02); weak: pressed
+       * against a hard surface below the kill speed.
+       */
+      readonly cause: 'soft' | 'air' | 'weak';
     }
   | {
       readonly type: 'HandImpact';

@@ -14,6 +14,7 @@ export type CommandKind = (typeof CommandKind)[keyof typeof CommandKind];
 
 /** Bit flags for human commands. */
 export const HumanFlag = {
+  /** Held while the strike button is down (charging); the strike itself starts on a new strike counter. */
   StrikeLeft: 1 << 0,
   StrikeRight: 1 << 1,
   Clap: 1 << 2,
@@ -42,9 +43,15 @@ export interface HumanCommand {
   /** Hand targets in metres, in the human's body frame, range +-32.767 m, 1 mm precision. */
   readonly leftTarget: Vec3;
   readonly rightTarget: Vec3;
-  /** Swing power 0..1. */
+  /** Swing power 0..1 of the next strike (from the hold time, MVP-HAND-02). */
   readonly leftPower: number;
   readonly rightPower: number;
+  /**
+   * Strike counters, 0..32767, wrapping. A strike starts when the counter changes, so a quick
+   * click is never lost between two sim ticks and replay sees exactly the same strikes.
+   */
+  readonly leftStrikeSeq: number;
+  readonly rightStrikeSeq: number;
 }
 
 export interface FlyCommand {
@@ -100,6 +107,8 @@ export function encodeCommand(
     out[7] = qMetres(cmd.rightTarget[2]);
     out[8] = qUnit(cmd.leftPower);
     out[9] = qUnit(cmd.rightPower);
+    out[10] = cmd.leftStrikeSeq & 0x7fff;
+    out[11] = cmd.rightStrikeSeq & 0x7fff;
   } else if (cmd.kind === CommandKind.Fly) {
     out[1] = cmd.flags & 0x7fff;
     out[2] = qUnit(cmd.thrust[0]);
@@ -124,6 +133,8 @@ export function decodeCommand(buf: Int16Array): Command {
       rightTarget: [dqMetres(at(5)), dqMetres(at(6)), dqMetres(at(7))],
       leftPower: dqUnit(at(8)),
       rightPower: dqUnit(at(9)),
+      leftStrikeSeq: at(10),
+      rightStrikeSeq: at(11),
     };
   }
   if (kind === CommandKind.Fly) {
