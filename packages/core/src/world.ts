@@ -2,6 +2,7 @@ import { EventQueue, type AgentId } from './events.ts';
 import { StateHasher } from './hash.ts';
 import { SeededRng } from './rng.ts';
 import { CommandKind, COMMAND_SLOTS } from './command.ts';
+import { FLY_SPECIES, type FlySpecies } from './skills.ts';
 
 export type Role = 'human' | 'fly';
 /** Who produces this agent's Commands. The agent itself never sees this. */
@@ -16,6 +17,7 @@ export interface AgentSpec {
   readonly spawn: readonly [number, number, number];
   /** Starting posture of a human; sitting when left out. */
   readonly posture?: HumanPosture;
+  readonly species?: FlySpecies;
 }
 
 export interface AgentState {
@@ -23,6 +25,8 @@ export interface AgentState {
   readonly role: Role;
   readonly controller: ControllerKind;
   readonly startPosture: HumanPosture;
+  /** Used only by fly agents. */
+  readonly species: FlySpecies;
   /** Position in metres (float64 in the sim). */
   readonly position: Float64Array;
   /** Orientation quaternion x, y, z, w. */
@@ -46,6 +50,7 @@ export function createWorld(seed: number, specs: readonly AgentSpec[]): WorldSta
     role: spec.role,
     controller: spec.controller,
     startPosture: spec.posture ?? 'sitting',
+    species: spec.species ?? FLY_SPECIES[0],
     position: Float64Array.from(spec.spawn),
     orientation: Float64Array.of(0, 0, 0, 1),
     command: (() => {
@@ -63,6 +68,7 @@ export function hashWorld(world: WorldState): number {
   for (const s of world.rng.getState()) h.u32(s);
   for (const a of world.agents) {
     h.u32(a.id).string(a.role);
+    if (a.role === 'fly') h.string(a.species);
     for (const v of a.position) h.f64(v);
     for (const v of a.orientation) h.f64(v);
     for (const v of a.command) h.u32(v & 0xffff);

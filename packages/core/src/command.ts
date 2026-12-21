@@ -79,6 +79,8 @@ export interface FlyCommand {
   readonly look: Vec3;
   /** Boost strength 0..1. */
   readonly boost: number;
+  /** Increment once per skill press, wrapping at 32768, then keep sending the current value. */
+  readonly skillSeq?: number;
 }
 
 export interface NoneCommand {
@@ -162,6 +164,7 @@ export function encodeCommand(
     out[6] = qUnit(cmd.look[1]);
     out[7] = qUnit(cmd.look[2]);
     out[8] = qUnit(cmd.boost);
+    out[9] = (cmd.skillSeq ?? 0) & 0x7fff;
   }
   return out;
 }
@@ -194,6 +197,7 @@ export function decodeCommand(buf: Int16Array): Command {
       thrust: [dqUnit(at(2)), dqUnit(at(3)), dqUnit(at(4))],
       look: [dqUnit(at(5)), dqUnit(at(6)), dqUnit(at(7))],
       boost: dqUnit(at(8)),
+      skillSeq: at(9),
     };
   }
   return NONE_COMMAND;

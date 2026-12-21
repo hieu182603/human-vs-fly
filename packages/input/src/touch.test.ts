@@ -182,6 +182,20 @@ describe('MVP-CTRL-03 touch fly', () => {
     expect(bytes(f.command(false, false))).toEqual(bytes(kb));
   });
 
+  it('signals each skill tap once even between frames and does not repeat a hold', () => {
+    const f = fly();
+    let presses = 0;
+    f.onSkill = () => presses++;
+    f.setButton('skill', true);
+    f.setButton('skill', false);
+    f.setButton('skill', true);
+    f.setButton('skill', true);
+    expect(presses).toBe(2);
+    f.clear();
+    f.setButton('skill', true);
+    expect(presses).toBe(3);
+  });
+
   it('stick right and back give thrust on x and z; a part tilt gives a part thrust', () => {
     const f = fly();
     f.stick.down(1, 100, 300);

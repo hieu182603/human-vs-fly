@@ -207,6 +207,70 @@ describe('MVP-AIH-01 sight', () => {
   });
 });
 
+describe('fly skill perception', () => {
+  const moving = v3(0.6, 0, 0);
+  const near = v3(0.75, 1.22, -0.78);
+
+  it('camouflage leaves a faint visible shimmer without muting the buzz or touch', () => {
+    const plain = fly(near, { velocity: moving, loudness: 1 });
+    const normal = rig([human()], [plain], CEILING).run(0, 6000);
+    const cloaked = rig([human()], [{ ...plain, camouflaged: true }], CEILING).run(0, 6000);
+    expect(seenRate(cloaked)).toBeGreaterThan(0);
+    expect(seenRate(cloaked)).toBeLessThan(0.05 * seenRate(normal));
+    expect(cloaked.every((s) => s.heard.length === 1)).toBe(true);
+    const onFace = fly(human().faceTop, {
+      mode: 'landed',
+      surfaceId: FACE_BOX,
+      camouflaged: true,
+    });
+    expect(rig([human()], [onFace], OFF).run(0, 6)[0]?.touched).toHaveLength(1);
+  });
+
+  it('offers a moving phantom as a noisy target even when the caster is out of view', () => {
+    const caster = fly(v3(0.75, 1.22, -1.8), {
+      clones: [near, v3(0.75, 1.22, -1.6), v3(0.5, 0.1, -0.28)],
+      cloneVelocities: [moving, moving, moving],
+    });
+    const snaps = rig([human()], [caster], CEILING).run(0, 600);
+    const contacts = snaps.flatMap((s) => s.seen);
+    expect(contacts.length).toBeGreaterThan(50);
+    for (const c of contacts) {
+      expect(c.target).toBe(caster.agent);
+      expect(c.part).toBe('fly');
+      expect(vLen(vSub(c.position, near))).toBeGreaterThan(0);
+      expect(vLen(vSub(c.position, near))).toBeLessThan(0.025);
+    }
+    expect(snaps.every((s) => s.heard.length === 0 && s.touched.length === 0)).toBe(true);
+    const asleep = rig([human({ eyesOpen: false })], [caster], CEILING).run(0, 60);
+    expect(seenRate(asleep)).toBe(0);
+  });
+
+  it('gives all four equally visible flies a chance to be targeted first, with one buzz', () => {
+    const clones = [0.61, 0.68, 0.87].map((x) => v3(x, near.y, near.z));
+    const caster = fly(near, {
+      velocity: moving,
+      loudness: 1,
+      clones,
+      cloneVelocities: [moving, moving, moving],
+    });
+    const snaps = rig([human()], [caster], CEILING).run(0, 1200);
+    const all = snaps.filter((s) => s.seen.length === 4);
+    for (const at of [near, ...clones]) {
+      expect(all.some((s) => s.seen[0] && vLen(vSub(s.seen[0].position, at)) < 0.025)).toBe(true);
+    }
+    expect(snaps.every((s) => s.heard.length === 1)).toBe(true);
+  });
+
+  it('exposes the skill cooldown only to its owner', () => {
+    for (const skillReady of [false, true]) {
+      const senses = rig([human()], [fly(near, { skillReady })], CEILING);
+      senses.run(1, 6);
+      expect(senses.sys.snapshot(1)?.self).toHaveProperty('skillReady', skillReady);
+      expect(senses.sys.snapshot(0)?.self).not.toHaveProperty('skillReady');
+    }
+  });
+});
+
 describe('MVP-MAP-06 light zones in perception', () => {
   it('a broken nightlight makes its surroundings darker', () => {
     const k = buildKnowledge(BEDROOM_GRAYBOX, { obstacles: () => [] });
@@ -300,7 +364,7 @@ describe('MVP-AIF-03 the fly sees hands only in its field of view', () => {
 });
 
 describe('events reach only the agent they concern', () => {
-  it('a fly landing is known to the fly, not to the human', () => {
+  it('landing and skill events reach only the fly, while a self-slap reaches the human', () => {
     const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
     const knowledge = buildKnowledge(BEDROOM_GRAYBOX, { obstacles: () => boxes });
     const world = createWorld(1, [
@@ -316,12 +380,18 @@ describe('events reach only the agent they concern', () => {
       world.tick = t;
       if (t === 2) {
         world.events.push({ type: 'FlyLanded', tick: t, fly: 1, surfaceId: 'floor' });
+        world.events.push({ type: 'FlySkillUsed', tick: t, fly: 1, species: 'bluebottle' });
+        world.events.push({ type: 'FlyArmorBroken', tick: t, fly: 1 });
         world.events.push({ type: 'SelfSlap', tick: t, human: 0, hand: 'left', speed: 3 });
       }
       sys.step(world, { dt: 1 / 120, tick: t, substep: 0 });
       world.events.drain();
     }
     expect(sys.snapshot(0)?.events?.map((e) => e.type)).toEqual(['SelfSlap']);
-    expect(sys.snapshot(1)?.events?.map((e) => e.type)).toEqual(['FlyLanded']);
+    expect(sys.snapshot(1)?.events?.map((e) => e.type)).toEqual([
+      'FlyLanded',
+      'FlySkillUsed',
+      'FlyArmorBroken',
+    ]);
   });
 });

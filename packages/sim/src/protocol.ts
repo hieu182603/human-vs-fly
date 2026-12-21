@@ -1,4 +1,4 @@
-import type { AgentSpec, SimEvent } from '@hvf/core';
+import type { AgentSpec, FlySpecies, SimEvent } from '@hvf/core';
 import type { Difficulty } from './difficulty.ts';
 import type { MatchHud, MatchSummary, PlayerRole } from './match.ts';
 
@@ -16,6 +16,7 @@ export type ToWorker =
       readonly mapId: string;
       readonly maxDynamicProps?: number;
       readonly playerRole: PlayerRole;
+      readonly species?: FlySpecies;
       readonly durationSeconds: number;
       readonly difficulty?: Difficulty;
     }

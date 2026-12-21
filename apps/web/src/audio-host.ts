@@ -12,12 +12,13 @@ import {
   VOICE_STATES,
   voiceStateForPosture,
   velocityFrom,
+  type AudioBus,
   type AudioEngine,
   type BuzzInput,
   type VoiceState,
 } from '@hvf/audio';
 
-import { annoyanceLevelIndex } from '@hvf/sim/rules';
+import { annoyanceLevelIndex, type VolumeBus } from '@hvf/sim/rules';
 
 /** FLY_MODES index of a dead fly (@hvf/flight). */
 const FLY_DEAD = 4;
@@ -34,6 +35,8 @@ export type AudioLike = Pick<
   | 'setPaused'
   | 'onEvent'
   | 'update'
+  | 'setBusVolumeDb'
+  | 'setBusMuted'
 >;
 
 export interface AudioFrame {
@@ -96,6 +99,20 @@ export function humanVoiceState(
  * touch, then every frame moves the buzz onto the fly, the ears onto the camera and runs the
  * voice and ambience. Sim events become impact sounds.
  */
+/** Settings name the ambience bus 'ambient'; the engine calls it 'ambience'. */
+const ENGINE_BUS: Record<VolumeBus, AudioBus> = {
+  master: 'master',
+  music: 'music',
+  sfx: 'sfx',
+  ambient: 'ambience',
+  ui: 'ui',
+};
+
+/** Settings volume 0..1 as decibels for the engine; 0 is reported as muted instead. */
+export function volumeToDb(volume: number): number {
+  return 20 * Math.log10(Math.max(volume, 1e-4));
+}
+
 export class AudioHost {
   private prevFly: V3 | undefined;
   private lastPaused = false;
@@ -130,6 +147,15 @@ export class AudioHost {
         this.level = VOICE_STATES[1 + annoyanceLevelIndex(e.total)] ?? 'calm';
       }
       this.engine.onEvent(e);
+    }
+  }
+
+  /** Applies the Settings volume sliders (MVP-UI-04). Safe before unlock: the engine keeps them. */
+  applyVolumes(volume: Readonly<Record<VolumeBus, number>>): void {
+    for (const bus of Object.keys(ENGINE_BUS) as VolumeBus[]) {
+      const v = volume[bus];
+      this.engine.setBusMuted(ENGINE_BUS[bus], v <= 0);
+      if (v > 0) this.engine.setBusVolumeDb(ENGINE_BUS[bus], volumeToDb(v));
     }
   }
 

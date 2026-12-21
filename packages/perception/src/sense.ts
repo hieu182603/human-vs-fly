@@ -92,6 +92,11 @@ export interface FlyView {
   readonly stamina: number;
   readonly exhausted: boolean;
   readonly buzzReady: boolean;
+  readonly skillReady?: boolean;
+  readonly camouflaged?: boolean;
+  /** Visual projections only. Each velocity belongs to the position at the same index. */
+  readonly clones?: readonly V3[];
+  readonly cloneVelocities?: readonly V3[];
   readonly eatReady: boolean;
   readonly eats: number;
 }
@@ -138,6 +143,9 @@ export const DEFAULT_SENSE_PARAMS: SenseParams = {
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+/** A faint shimmer can still be noticed, particularly close to the eye in bright light. */
+const CAMOUFLAGE_CONTRAST = 0.02;
+
 /**
  * Chance, per perception tick, that a human notices a fly (MVP-AIH-01): grows with the angular
  * size, with the fly's motion, with how well it stands out against what is behind it (contrast)
@@ -181,6 +189,8 @@ export function hearingDirectionError(distance: number): number {
 const FLY_EVENTS: ReadonlySet<SimEvent['type']> = new Set([
   'FlyLanded',
   'FlyTookOff',
+  'FlySkillUsed',
+  'FlyArmorBroken',
   'FlyStunned',
   'FlyBuzzed',
   'FlyAte',
@@ -285,30 +295,48 @@ export function createPerceptionSystem(opts: PerceptionOptions): PerceptionSyste
     const seen: VisualContact[] = [];
     const heard: AudioContact[] = [];
     const touched: TouchContact[] = [];
-    for (const f of sources.flies()) {
+    function seeFly(f: FlyView, first: number): void {
       const toFly = vSub(f.position, h.eye);
       const d = vLen(toFly);
-      if (h.eyesOpen && d > 1e-6) {
-        const axisCos = vDot(vScale(toFly, 1 / d), h.gaze);
-        if (axisCos >= params.humanFovCos && !blocked(h.eye, f.position)) {
-          const p = sightProbability(params, {
-            distance: d,
-            speed: vLen(f.velocity),
-            contrast: contrastBehind(h.eye, f),
-            light: knowledge.lightAt(f.position, lights),
-            axisCos,
-          });
-          if (rng.nextFloat() < p) {
-            seen.push({
-              target: f.agent,
-              part: 'fly',
-              position: vAdd(f.position, noise(rng, 0.004 + 0.012 * d)),
-              size: params.flyBodySize,
-              confidence: p,
-              tick,
-            });
-          }
-        }
+      if (d <= 1e-6) return;
+      const axisCos = vDot(vScale(toFly, 1 / d), h.gaze);
+      if (axisCos < params.humanFovCos || blocked(h.eye, f.position)) return;
+      const p = sightProbability(params, {
+        distance: d,
+        speed: vLen(f.velocity),
+        contrast: contrastBehind(h.eye, f) * (f.camouflaged ? CAMOUFLAGE_CONTRAST : 1),
+        light: knowledge.lightAt(f.position, lights),
+        axisCos,
+      });
+      if (rng.nextFloat() >= p) return;
+      const contact: VisualContact = {
+        target: f.agent,
+        part: 'fly',
+        position: vAdd(f.position, noise(rng, 0.004 + 0.012 * d)),
+        size: params.flyBodySize,
+        confidence: p,
+        tick,
+      };
+      // The brain picks the first of equally clear sightings. Never identify the caster by order.
+      if (first === seen.length) seen.push(contact);
+      else seen.splice(rng.nextInt(first, seen.length), 0, contact);
+    }
+    for (const f of sources.flies()) {
+      if (h.eyesOpen) {
+        const first = seen.length;
+        seeFly(f, first);
+        f.clones?.forEach((position, i) => {
+          seeFly(
+            {
+              ...f,
+              position,
+              velocity: f.cloneVelocities?.[i] ?? v3(0, 0, 0),
+              mode: 'flying',
+              camouflaged: false,
+            },
+            first,
+          );
+        });
       }
       // Ears: the nearer one decides what is heard and how close it is.
       const dl = vLen(vSub(f.position, h.ears[0]));
@@ -449,6 +477,7 @@ export function createPerceptionSystem(opts: PerceptionOptions): PerceptionSyste
       stamina: f.stamina / 100,
       exhausted: f.exhausted,
       buzzReady: f.buzzReady,
+      skillReady: f.skillReady ?? false,
       eatReady: f.eatReady,
       eats: f.eats,
     };

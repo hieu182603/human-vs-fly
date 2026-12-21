@@ -8,6 +8,8 @@ import { HandButtons } from './gestures.ts';
  */
 export class KeyboardMouse {
   readonly keys = new Set<string>();
+  /** Discrete actions can start and end between rendered frames. */
+  onPress?: (code: string) => void;
   yaw = 0;
   pitch = 0;
   sensitivity = 0.0025;
@@ -28,6 +30,7 @@ export class KeyboardMouse {
       this.listeners.push([t, type, l]);
     };
     on<KeyboardEvent>(window, 'keydown', (e) => {
+      if (!e.repeat && !this.keys.has(e.code)) this.onPress?.(e.code);
       this.keys.add(e.code);
       this.lastActivity = performance.now();
       if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();

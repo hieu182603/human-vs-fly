@@ -76,8 +76,73 @@ test('Web Audio starts on the first gesture and keeps a single running context',
   expect(errors).toEqual([]);
 });
 
+test('a quick Q tap activates the selected fly skill after the countdown', async ({ page }) => {
+  const errors = await open(page);
+  await page.getByRole('button', { name: 'Chơi', exact: true }).click();
+  await page.getByRole('button', { name: 'Ruồi', exact: true }).click();
+  const fruitFly = page.getByRole('button', { name: 'Ruồi trái cây', exact: true });
+  await fruitFly.click();
+  await expect(fruitFly).toHaveAttribute('aria-pressed', 'true');
+  const description = page.locator('#skill-description');
+  await expect(description).toContainText('Tạo 3 bản sao');
+  await expect(description).toContainText('Hồi chiêu 18 giây');
+  await page.getByRole('button', { name: 'Bắt đầu', exact: true }).click();
+  const hud = page.locator('#fly-skill');
+  await expect(hud).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+  await expect(hud).toHaveAttribute('data-species', 'fruitfly');
+  await expect(hud).toContainText('Phân thân');
+  await expect(hud.locator('kbd')).toHaveText('Q');
+  await page.keyboard.press('KeyQ');
+  await expect(hud).toHaveAttribute('data-state', /active|cooldown/);
+  expect(errors).toEqual([]);
+});
+
+test('gamepad B activates the armor and the HUD switches to the pad binding', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'getGamepads', {
+      value: () => [
+        {
+          connected: true,
+          axes: [0, 0, 0, 0],
+          buttons: Array.from({ length: 17 }, (_, i) => {
+            const pressed = i === 1 && document.body?.dataset['pressB'] === 'true';
+            return { pressed, value: pressed ? 1 : 0 };
+          }),
+        },
+      ],
+    });
+  });
+  const errors = await open(page);
+  await page.getByRole('button', { name: 'Chơi', exact: true }).click();
+  await page.getByRole('button', { name: 'Ruồi', exact: true }).click();
+  await page.getByRole('button', { name: 'Nhặng xanh', exact: true }).click();
+  await page.getByRole('button', { name: 'Bắt đầu', exact: true }).click();
+  const hud = page.locator('#fly-skill');
+  await expect(hud).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+  await expect(hud).toHaveAttribute('data-species', 'bluebottle');
+  await page.evaluate(() => {
+    document.body.dataset['pressB'] = 'true';
+  });
+  await expect(hud.locator('kbd')).toHaveText('B');
+  await expect(hud).toHaveAttribute('data-state', /active|cooldown/);
+  expect(errors).toEqual([]);
+});
+
 test.describe('Touch', () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+  test('the fly skill button triggers the default dash and starts its cooldown', async ({
+    page,
+  }) => {
+    const errors = await open(page);
+    await startMatch(page, 'Ruồi', 3);
+    const hud = page.locator('#fly-skill');
+    await expect(hud).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+    await expect(hud).toHaveAttribute('data-species', 'housefly');
+    await page.locator('#touch').getByRole('button', { name: 'Kỹ năng', exact: true }).tap();
+    await expect(hud).toHaveAttribute('data-state', 'cooldown');
+    expect(errors).toEqual([]);
+  });
+
   test('holding the wave button sends a human Command and lifting clears it', async ({ page }) => {
     await page.addInitScript(
       ({ kind, flag }) => {

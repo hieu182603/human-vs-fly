@@ -25,6 +25,7 @@ export type FlyAction =
   | 'boost'
   | 'land'
   | 'buzz'
+  | 'skill'
   | 'camera'
   | 'pause';
 
@@ -64,6 +65,7 @@ export const DEFAULT_FLY_KEYS: FlyBindings = {
   boost: ['ShiftLeft', 'ShiftRight'],
   land: ['KeyE'],
   buzz: ['KeyF'],
+  skill: ['KeyQ'],
   camera: ['KeyV'],
   pause: ['Escape'],
 };

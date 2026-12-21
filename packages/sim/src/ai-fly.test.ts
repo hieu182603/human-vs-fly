@@ -111,6 +111,23 @@ function feedSwing(brain: FlyBrain, tick: number, hand: 'left' | 'right', quiet 
 }
 
 describe('MVP-AIF-03 looming dodge', () => {
+  it('presses the skill once on a perceived dodge, respecting readiness and reaction time', () => {
+    for (const skillReady of [true, false]) {
+      const brain = newBrain();
+      const sightings = swing(STEP, 'left');
+      let seq = 0;
+      for (let i = 0; i < 16; i++) {
+        const tick = (i + 1) * STEP;
+        const command = brain.think({
+          ...snap(tick, AT, sightings[i] ?? [], observation(tick)),
+          self: self(AT, { skillReady }),
+        });
+        if ('skillSeq' in command) seq = command.skillSeq ?? 0;
+        expect(seq).toBe(skillReady && brain.log.dodges.length ? 1 : 0);
+      }
+      expect(brain.log.dodges).toHaveLength(1);
+    }
+  });
   it('does not confuse its own approach to a stationary hand with a swing', () => {
     const brain = newBrain();
     const hand = swing(0, 'left')[0] as VisualContact[];

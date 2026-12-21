@@ -19,6 +19,7 @@ import {
   vFromArray,
   vMad,
   vScale,
+  type FlySpecies,
   type SimEvent,
   type V3,
   type WorldState,
@@ -58,10 +59,10 @@ interface Rig {
   hit: HitSystem;
 }
 
-function rig(fly: V3, handParams: HandParams = EXACT): Rig {
+function rig(fly: V3, handParams: HandParams = EXACT, species: FlySpecies = 'housefly'): Rig {
   const world = createWorld(1, [
     { role: 'human', controller: 'ai', spawn: [HUMAN.x, HUMAN.y, HUMAN.z] },
-    { role: 'fly', controller: 'ai', spawn: [fly.x, fly.y, fly.z] },
+    { role: 'fly', controller: 'ai', spawn: [fly.x, fly.y, fly.z], species },
   ]);
   const hands = createHandsSystem(boxes, handParams);
   const flight = createFlightSystem(boxes);
@@ -176,6 +177,24 @@ describe('MVP-HIT-03 clap', () => {
     fingers: V3;
     across: V3;
   }
+
+  it('counts both palms of a clap as one hit against Chitin Armor', () => {
+    const r = rig(AHEAD, EXACT, 'bluebottle');
+    r.world.agents[1]?.command.set(
+      encodeCommand({
+        kind: CommandKind.Fly,
+        flags: 0,
+        thrust: [0, 0, 0],
+        look: [0, 0, -1],
+        boost: 0,
+        skillSeq: 1,
+      }),
+    );
+    const { events } = clap(r, AHEAD);
+    expect(events.filter((e) => e.type === 'FlyArmorBroken')).toHaveLength(1);
+    expect(events.some((e) => e.type === 'FlyStunned' || e.type === 'HitConfirmed')).toBe(false);
+    expect(r.flight.get(1)?.skillTicks).toBe(0);
+  });
 
   it(
     'a fly in the middle of the palms dies in 200 of 200 claps',

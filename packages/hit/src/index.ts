@@ -1,4 +1,6 @@
 import {
+  ARMOR_BREAK_SECONDS,
+  SIM_HZ,
   CommandKind,
   FlyFlag,
   decodeCommand,
@@ -238,6 +240,7 @@ export function fingerGapAt(
 }
 
 export type ContactOutcome =
+  | 'blocked'
   | 'killed'
   | 'stunned-soft'
   | 'stunned-air'
@@ -293,6 +296,10 @@ export function createHitSystem(
   const tracks = new Map<string, NearMissTrack>();
   /** Strike id of each hand's last strike that touched a fly. */
   const touchedStrike = new Map<number, number>();
+  // A single impact can be detected by many capsules and again throughout the hold.
+  // Suppress that strike only; the other hand or a new strike can still hit this fly.
+  const blocked = new Map<string, number>();
+  const blockKey = (h: HandState, fly: FlyState): string => `${h.human}:${h.side}:${fly.agent}`;
   /** Humans whose palms were together at the end of the last substep (clap). */
   const clapClosed = new Set<AgentId>();
   /** Hand index and fly that was inside the closing hand last substep (grab). */
@@ -306,6 +313,28 @@ export function createHitSystem(
     return null;
   }
 
+  function block(
+    world: WorldState,
+    fly: FlyState,
+    h: HandState,
+    at: V3,
+    capsule: number,
+    tick: number,
+  ): boolean {
+    if (fly.species !== 'bluebottle' || fly.skillTicks === 0) return false;
+    fly.skillTicks = 0;
+    fly.armorBreakTicks = Math.round(ARMOR_BREAK_SECONDS * SIM_HZ);
+    fly.skillOrigin = at;
+    blocked.set(blockKey(h, fly), h.strikeId);
+    if (h.clapping) {
+      const other = hands.get(h.human, h.side === 'left' ? 'right' : 'left');
+      if (other) blocked.set(blockKey(other, fly), other.strikeId);
+    }
+    contacts.push({ fly: fly.agent, human: h.human, hand: h.side, capsule, outcome: 'blocked' });
+    world.events.push({ type: 'FlyArmorBroken', tick, fly: fly.agent });
+    return true;
+  }
+
   function kill(
     world: WorldState,
     fly: FlyState,
@@ -315,6 +344,7 @@ export function createHitSystem(
     rule: 'pinned' | 'finger-gap' | 'clap' | 'squeeze',
     tick: number,
   ): void {
+    if (rule !== 'squeeze' && block(world, fly, h, at, capsule, tick)) return;
     flight.kill(world, fly.agent, at);
     contacts.push({ fly: fly.agent, human: h.human, hand: h.side, capsule, outcome: 'killed' });
     world.events.push({ type: 'HitConfirmed', tick, attacker: h.human, victim: fly.agent, rule });
@@ -330,6 +360,7 @@ export function createHitSystem(
     cause: 'soft' | 'air' | 'weak' | 'air-push',
     tick: number,
   ): void {
+    if (cause !== 'air-push' && block(world, fly, h, at, capsule, tick)) return;
     const wasStunned = fly.mode === 'stunned';
     flight.stun(world, fly.agent, at, velocity, cause);
     contacts.push({
@@ -671,6 +702,19 @@ export function createHitSystem(
           const h = allHands[hi] as HandState;
           if ((fly.mode === 'landed' || fly.mode === 'takeoff') && fly.surfaceId === palmId(h))
             continue;
+          if (blocked.size > 0) {
+            const key = blockKey(h, fly);
+            const id = blocked.get(key);
+            if (id !== undefined) {
+              if (id === h.strikeId) {
+                if (h.phase === 'idle' && clearance(h, flyPos(world, fly)) > params.gapSafetyMargin)
+                  blocked.delete(key);
+                // Even on separation the sweep starts inside the protected contact.
+                continue;
+              }
+              blocked.delete(key);
+            }
+          }
           let touched = false;
           // Only strikes sweep: a clap, grab, wave or held fly is decided by its own rule above.
           const sweeps = !h.clapping && h.holding < 0 && h.phase !== 'grab' && h.phase !== 'wave';
@@ -698,6 +742,7 @@ export function createHitSystem(
       windRule(world, allHands);
     },
     hashState(hs) {
+      for (const [key, id] of blocked) hs.string(key).u32(id);
       for (const human of [...clapClosed].sort((a, b) => a - b)) hs.u32(human);
       for (const key of [...inGrasp].sort()) hs.string(key);
       for (const [hi, id] of [...touchedStrike.entries()].sort((a, b) => a[0] - b[0]))

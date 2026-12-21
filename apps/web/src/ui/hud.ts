@@ -14,6 +14,8 @@ export interface HudInput {
   readonly role: 'human' | 'fly';
   /** Meals eaten, from the pose buffer (fly HUD). */
   readonly meals: number;
+  /** Fly hunger 0..1 from the pose buffer. */
+  readonly hunger: number;
 }
 
 export interface Hud {
@@ -77,7 +79,11 @@ export function createHud(root: HTMLElement): Hud {
       segments.forEach((s, k) => s.classList.toggle('lit', k < v.levelsLit));
       levelText.textContent = `${t(`level.${v.level}` as StringKey)} (${v.annoyance})`;
       score.textContent = t('hud.score', { score: v.score });
-      meals.textContent = t('hud.meals', { count: live.meals });
+      meals.textContent = t('hud.hunger', {
+        percent: Math.round(live.hunger * 100),
+        count: live.meals,
+      });
+      meals.style.setProperty('--hunger', String(live.hunger));
       const parts: string[] = [];
       if (v.painLeft) parts.push(t('hud.pain.left'));
       if (v.painRight) parts.push(t('hud.pain.right'));

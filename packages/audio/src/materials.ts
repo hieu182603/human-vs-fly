@@ -1,35 +1,33 @@
-import type { SimEvent } from '@hvf/core';
+import { SURFACE_MATERIALS, type SimEvent, type SurfaceMaterial } from '@hvf/core';
 
 /**
  * Impact sounds by material (MVP-AUD-02). Every surface in the map maps to one of six materials;
  * an unknown surface still gets a sound from its hardness, so no collision is ever silent.
  */
-export const SOUND_MATERIALS = ['wood', 'wall', 'fabric', 'leather', 'plastic', 'glass'] as const;
-export type SoundMaterial = (typeof SOUND_MATERIALS)[number];
+export const SOUND_MATERIALS = SURFACE_MATERIALS;
+export type SoundMaterial = SurfaceMaterial;
 
-/** Material of each surface id of the bedroom map. */
-export const SURFACE_MATERIALS: Readonly<Record<string, SoundMaterial>> = {
-  floor: 'wood',
-  ceiling: 'wall',
-  'wall-north': 'wall',
-  'wall-south': 'wall',
-  'wall-west': 'wall',
-  'wall-east': 'wall',
-  headboard: 'wood',
-  mattress: 'fabric',
-  blanket: 'fabric',
-  'blanket-fold': 'fabric',
-  pillow: 'fabric',
-  'nightstand-left': 'wood',
-  'nightstand-right': 'wood',
-  'lamp-base': 'plastic',
-  'lamp-shade': 'plastic',
-  'soda-glass': 'glass',
-  phone: 'plastic',
-  wardrobe: 'wood',
-  curtain: 'fabric',
-  'ceiling-lamp': 'plastic',
-};
+/** Surface id to material, built from the map's surfaces (MVP-AUD-02). */
+export type SurfaceMaterialTable = ReadonlyMap<string, SoundMaterial>;
+
+/** What a map surface needs for its sound: the map's material, or its hardness when it has none. */
+export interface SurfaceSoundSource {
+  readonly id: string;
+  readonly hardness: 'hard' | 'soft';
+  readonly material?: SoundMaterial;
+}
+
+export function surfaceMaterialTable(
+  surfaces: readonly SurfaceSoundSource[],
+): SurfaceMaterialTable {
+  return new Map(surfaces.map((s) => [s.id, s.material ?? byHardness(s.hardness)]));
+}
+
+function byHardness(hardness: 'hard' | 'soft'): SoundMaterial {
+  return hardness === 'soft' ? 'fabric' : 'wall';
+}
+
+const NO_SURFACES: SurfaceMaterialTable = new Map();
 
 /** Props that break or fall: the material of the sound they make. */
 export const PROP_MATERIALS: Readonly<Record<string, SoundMaterial>> = {
@@ -39,11 +37,15 @@ export const PROP_MATERIALS: Readonly<Record<string, SoundMaterial>> = {
 };
 
 /** Material for a surface id; face:N (a human head box) is skin, which sounds like leather. */
-export function materialOf(surfaceId: string, hardness: 'hard' | 'soft' = 'hard'): SoundMaterial {
-  const known = SURFACE_MATERIALS[surfaceId];
+export function materialOf(
+  surfaceId: string,
+  table: SurfaceMaterialTable = NO_SURFACES,
+  hardness: 'hard' | 'soft' = 'hard',
+): SoundMaterial {
+  const known = table.get(surfaceId);
   if (known) return known;
   if (surfaceId.startsWith('face:')) return 'leather';
-  return hardness === 'soft' ? 'fabric' : 'wall';
+  return byHardness(hardness);
 }
 
 export type CueKind = 'hit' | 'break' | 'slap' | 'clap' | 'squash' | 'tap' | 'switch' | 'thud';
@@ -72,12 +74,15 @@ export function impactGain(speed: number): number {
  * The sound a sim event makes, or null for events that are silent by design (match flow, mode
  * changes). Every event where two things collide returns a cue.
  */
-export function cueForEvent(event: SimEvent): SoundCue | null {
+export function cueForEvent(
+  event: SimEvent,
+  surfaces: SurfaceMaterialTable = NO_SURFACES,
+): SoundCue | null {
   switch (event.type) {
     case 'HandImpact':
       return {
         kind: 'hit',
-        material: materialOf(event.surfaceId),
+        material: materialOf(event.surfaceId, surfaces),
         gain: impactGain(event.speed),
         bus: 'sfx',
       };
@@ -95,7 +100,12 @@ export function cueForEvent(event: SimEvent): SoundCue | null {
         bus: 'sfx',
       };
     case 'FlyLanded':
-      return { kind: 'tap', material: materialOf(event.surfaceId), gain: 0.06, bus: 'sfx' };
+      return {
+        kind: 'tap',
+        material: materialOf(event.surfaceId, surfaces),
+        gain: 0.06,
+        bus: 'sfx',
+      };
     case 'FlyStunned':
       return {
         kind: 'tap',

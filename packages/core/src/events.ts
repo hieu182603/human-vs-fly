@@ -1,4 +1,5 @@
 import type { HumanPosture } from './world.ts';
+import type { FlySpecies } from './skills.ts';
 /** Sim events. Cinematics, audio, UI and AI emotion all react to these, never to raw state diffs. */
 export type AgentId = number;
 
@@ -39,6 +40,13 @@ export type SimEvent =
       readonly surfaceId: string;
     }
   | { readonly type: 'FlyTookOff'; readonly tick: number; readonly fly: AgentId }
+  | {
+      readonly type: 'FlySkillUsed';
+      readonly tick: number;
+      readonly fly: AgentId;
+      readonly species: FlySpecies;
+    }
+  | { readonly type: 'FlyArmorBroken'; readonly tick: number; readonly fly: AgentId }
   | {
       readonly type: 'FlyStunned';
       readonly tick: number;

@@ -10,7 +10,8 @@ import { humanCommandFrom, lookVector, type StrikeButton } from './commands.ts';
  * the trigger pressure as power, both triggers together clap, X grabs with the right hand and
  * D-pad left with the left one, Y waves, left stick walks, A sits up and stands up, B crouches,
  * D-pad up uses a light switch. Fly: left stick thrust, right stick look, RT up, LT down, A boost,
- * X land and take off, Y buzz. Both: right stick click switches the camera, Start pauses.
+ * X land and take off, Y buzz, B skill (on press). Both: right stick click switches the camera,
+ * Start pauses.
  */
 export const PAD = {
   A: 0,

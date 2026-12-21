@@ -1,4 +1,6 @@
 import { HUMAN_POSTURES, type HumanPosture } from './world.ts';
+import type { Vec3 } from './command.ts';
+import { CLONE_COUNT, FLY_SPECIES, type FlySpecies } from './skills.ts';
 
 /**
  * Pose buffer: everything the main thread needs besides agent positions (hand capsules, fly
@@ -16,8 +18,9 @@ export const POSE_HAND_CAPSULES = 19;
 /** Per hand: [human, side (0 left, 1 right), phase, charge, spread] + capsules (A xyz, B xyz). */
 export const POSE_HAND_HEADER = 5;
 export const POSE_HAND_STRIDE = POSE_HAND_HEADER + POSE_HAND_CAPSULES * 6;
-/** Per fly: [agent, mode (FLY_MODES index), stamina, exhausted, loudness, taunting, meals]. */
-export const POSE_FLY_STRIDE = 7;
+/** Per fly: agent/mode/resources, species, active/cooldown/break ticks, origin xyz, hunger, clone xyz. */
+const CLONE_OFFSET = 15;
+export const POSE_FLY_STRIDE = CLONE_OFFSET + 3 * CLONE_COUNT;
 /**
  * Per human body: [human, from, to (HUMAN_POSTURES indices), progress 0..1 of the move, yaw, roll, covered].
  * When still, from equals to and progress is 1.
@@ -103,6 +106,14 @@ export interface PoseFly {
   readonly loudness: number;
   readonly taunting: boolean;
   readonly meals: number;
+  /** 0 fed .. 1 starving (MVP-UI-01 fly HUD). */
+  readonly hunger: number;
+  readonly species: FlySpecies;
+  readonly skillTicks: number;
+  readonly cooldownTicks: number;
+  readonly armorBreakTicks: number;
+  readonly skillOrigin: Vec3;
+  readonly clones: readonly Vec3[];
 }
 
 export interface PoseBody {
@@ -128,6 +139,9 @@ export interface PoseMatch {
 
 export function readPoseFly(buf: Float32Array, index: number): PoseFly {
   const o = poseFlyOffset(buf, index);
+  const species = FLY_SPECIES[at(buf, o + 7)] ?? FLY_SPECIES[0];
+  const skillTicks = at(buf, o + 8);
+  const point = (i: number): Vec3 => [at(buf, i), at(buf, i + 1), at(buf, i + 2)];
   return {
     agent: at(buf, o),
     mode: at(buf, o + 1),
@@ -136,6 +150,16 @@ export function readPoseFly(buf: Float32Array, index: number): PoseFly {
     loudness: at(buf, o + 4),
     taunting: at(buf, o + 5) !== 0,
     meals: at(buf, o + 6),
+    species,
+    skillTicks,
+    cooldownTicks: at(buf, o + 9),
+    armorBreakTicks: at(buf, o + 10),
+    skillOrigin: point(o + 11),
+    hunger: at(buf, o + 14),
+    clones:
+      species === 'fruitfly' && skillTicks > 0
+        ? Array.from({ length: CLONE_COUNT }, (_, j) => point(o + CLONE_OFFSET + j * 3))
+        : [],
   };
 }
 
@@ -178,13 +202,34 @@ export function interpolatePose(
   out.set(next.subarray(0, out.length));
   if (prev.length !== next.length || out.length !== next.length) return out;
   const t = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
-  const { hands, bodies, props } = poseCounts(next);
-  if (at(prev, 0) !== hands || at(prev, 2) !== bodies || at(prev, 9) !== props) return out;
+  const { hands, flies, bodies, props } = poseCounts(next);
+  if (
+    at(prev, 0) !== hands ||
+    at(prev, 1) !== flies ||
+    at(prev, 2) !== bodies ||
+    at(prev, 9) !== props
+  )
+    return out;
   for (let h = 0; h < hands; h++) {
     const o = poseHandOffset(h) + POSE_HAND_HEADER;
     for (let i = o; i < o + POSE_HAND_CAPSULES * 6; i++) {
       const p = prev[i] as number;
       out[i] = p + ((next[i] as number) - p) * t;
+    }
+  }
+  for (let f = 0; f < flies; f++) {
+    const o = poseFlyOffset(next, f);
+    if (
+      FLY_SPECIES[at(next, o + 7)] !== 'fruitfly' ||
+      prev[o] !== next[o] ||
+      prev[o + 7] !== next[o + 7] ||
+      at(next, o + 8) <= 0 ||
+      at(prev, o + 8) < at(next, o + 8)
+    )
+      continue;
+    for (let i = o + CLONE_OFFSET; i < o + POSE_FLY_STRIDE; i++) {
+      const p = at(prev, i);
+      out[i] = p + (at(next, i) - p) * t;
     }
   }
   for (let b = 0; b < bodies; b++) {

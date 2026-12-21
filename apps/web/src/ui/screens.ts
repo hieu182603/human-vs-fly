@@ -1,3 +1,4 @@
+import type { FlySpecies } from '@hvf/core';
 import {
   DIFFICULTIES,
   MATCH_DURATIONS,
@@ -10,6 +11,7 @@ import { t, tDynamic, type StringKey } from '../l10n/index.ts';
 import { parseLicenses, type LicenseRow } from './about.ts';
 import { DEVICES, FLY_HELP, HUMAN_HELP, type Device } from './controls-help.ts';
 import { focusables, h } from './dom.ts';
+import { skillPicker } from './fly-skills.ts';
 import {
   rebindable,
   rebind,
@@ -32,6 +34,7 @@ import {
  */
 export interface MatchChoice {
   role: 'human' | 'fly';
+  species?: FlySpecies;
   difficulty: Difficulty;
   durationSeconds: number;
   camera: 'first' | 'third' | null;
@@ -173,38 +176,59 @@ export function createScreens(host: ScreensHost, licensesMarkdown: string): Scre
   function buildSetup(): void {
     const last = host.save().lastMatch;
     choice.role = last.role;
+    choice.species = last.species ?? 'housefly';
     choice.difficulty = last.difficulty;
     choice.durationSeconds = last.durationSeconds;
     choice.camera = last.camera;
+    const speciesLabel = h('span', { className: 'field-label' });
+    function chooseRole(v: MatchChoice['role']): void {
+      choice.role = v;
+      speciesLabel.textContent = t(v === 'fly' ? 'setup.species' : 'setup.opponent');
+    }
+    chooseRole(choice.role);
     setup.replaceChildren(
       h('h2', { text: t('setup.title') }),
-      chips(
-        'setup.role',
-        ['human', 'fly'] as const,
-        () => choice.role,
-        (v) => (choice.role = v),
-        (v) => t(`role.${v}` as StringKey),
+      h(
+        'div',
+        { className: 'setup-side' },
+        chips(
+          'setup.role',
+          ['human', 'fly'] as const,
+          () => choice.role,
+          chooseRole,
+          (v) => t(`role.${v}` as StringKey),
+        ),
+        h(
+          'div',
+          { className: 'field' },
+          speciesLabel,
+          skillPicker(choice.species, (v) => (choice.species = v)),
+        ),
       ),
-      chips(
-        'setup.difficulty',
-        DIFFICULTIES,
-        () => choice.difficulty,
-        (v) => (choice.difficulty = v),
-        (v) => t(`difficulty.${v}` as StringKey),
-      ),
-      chips(
-        'setup.duration',
-        MATCH_DURATIONS,
-        () => choice.durationSeconds,
-        (v) => (choice.durationSeconds = v),
-        (v) => t('setup.minutes', { n: v / 60 }),
-      ),
-      chips(
-        'setup.camera',
-        ['default', 'first', 'third'] as const,
-        () => choice.camera ?? 'default',
-        (v) => (choice.camera = v === 'default' ? null : v),
-        (v) => t(`camera.${v}` as StringKey),
+      h(
+        'div',
+        { className: 'setup-side' },
+        chips(
+          'setup.difficulty',
+          DIFFICULTIES,
+          () => choice.difficulty,
+          (v) => (choice.difficulty = v),
+          (v) => t(`difficulty.${v}` as StringKey),
+        ),
+        chips(
+          'setup.duration',
+          MATCH_DURATIONS,
+          () => choice.durationSeconds,
+          (v) => (choice.durationSeconds = v),
+          (v) => t('setup.minutes', { n: v / 60 }),
+        ),
+        chips(
+          'setup.camera',
+          ['default', 'first', 'third'] as const,
+          () => choice.camera ?? 'default',
+          (v) => (choice.camera = v === 'default' ? null : v),
+          (v) => t(`camera.${v}` as StringKey),
+        ),
       ),
       btn(
         'setup.start',

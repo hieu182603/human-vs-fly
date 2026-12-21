@@ -16,6 +16,7 @@ import {
   type PoseMatch,
   type SimEvent,
   type V3,
+  type Vec3,
 } from '@hvf/core';
 import {
   AIM_RANGE_MAX,
@@ -59,7 +60,7 @@ import {
   pixelRatioFor,
   type QualityPreset,
 } from './quality-presets.ts';
-import { createTouchUi } from './touch-ui.ts';
+import { createTouchUi, visibleFlyTargets } from './touch-ui.ts';
 import { buzzDirection } from '@hvf/audio/direction';
 import {
   emptyPlayLog,
@@ -78,6 +79,8 @@ import { createSaveStore, openIndexedDb } from './save/store.ts';
 import { scaleLook, uiFontPercent, mouseRate, fpsCap } from './ui/apply-settings.ts';
 import { SubtitleTracker } from './ui/subtitles.ts';
 import { createHud } from './ui/hud.ts';
+import { createSkillHud, skillControl } from './ui/fly-skills.ts';
+import { themeCss } from './ui/theme.ts';
 import { INITIAL_FLOW, nextFlow, type FlowEvent, type FlowState } from './ui/flow.ts';
 import { mergeBindings } from './ui/keybinds.ts';
 import { navAction, moveFocus } from './ui/pad-nav.ts';
@@ -86,6 +89,7 @@ import { createScreens, type MatchChoice, type ScreensHost } from './ui/screens.
 import './ui/styles.css';
 import { AudioEngine } from '@hvf/audio';
 import { AudioHost } from './audio-host.ts';
+import { CameraShake } from './camera-shake.ts';
 import type { ClipMessage, CinematicSettingMessage } from './cinematic-messages.ts';
 import { CinematicPlayback, createCinematicOverlay } from './cinematic-playback.ts';
 import {
@@ -97,12 +101,8 @@ import {
 } from '@hvf/sim/shared';
 
 /**
- * Playable build, Phase 1 M2: a real match start (seed, random fly spawn, human lying in bed,
- * 3 s countdown, match clock, result), the full fly, and the full human: strike, clap, grab
- * (squeeze or throw), wave, Hand Pain, self-slap, sitting up, standing, walking, crouching, light
- * switches, and props that fall and break. First and third person cameras, Pointer Lock, gamepad
- * and pause. The room, the fly, the human and the effects are placeholder blocks (Blender models
- * come later). The other role has no AI yet (M3).
+ * Browser shell for matches and the sandbox. Player controls go to the worker as commands.
+ * Cameras, HUD and effects follow its snapshots, including the species and ability timers.
  */
 
 type Role = 'fly' | 'human';
@@ -170,8 +170,12 @@ function padActive(p: PadState): boolean {
 }
 
 async function boot(): Promise<void> {
+  const theme = document.createElement('style');
+  theme.textContent = themeCss();
+  document.head.append(theme);
   const canvas = el<HTMLCanvasElement>('game');
   const status = el<HTMLDivElement>('status');
+  const showDiagnostics = new URLSearchParams(location.search).has('debug');
   const toast = el<HTMLDivElement>('toast');
   const crosshair = el<HTMLDivElement>('crosshair');
   const chargeBar = el<HTMLDivElement>('charge');
@@ -194,7 +198,9 @@ async function boot(): Promise<void> {
   const loaded = await store.load();
   let saveData = loaded.data;
   const playLog = emptyPlayLog();
-  const hud = createHud(el<HTMLDivElement>('hud-root'));
+  const hudRoot = el<HTMLDivElement>('hud-root');
+  const hud = createHud(hudRoot);
+  const showSkill = createSkillHud(hudRoot);
   // No WebGL 2 and no WebGPU: say so in words instead of leaving a blank page (MVP-FLOW-01).
   const hasGl2 = document.createElement('canvas').getContext('webgl2') !== null;
   if (!hasGl2 && !('gpu' in navigator)) throw new Error(t('error.webgl'));
@@ -211,7 +217,9 @@ async function boot(): Promise<void> {
   const propViews = createPropViews(view.scene, MAP, debugBoxes);
   const actors = createActorViews(view.scene);
   // Audio (MVP-AUD-01..04): the engine starts on the first click, key or touch.
-  const audio = new AudioHost(new AudioEngine());
+  const audioEngine = new AudioEngine();
+  audioEngine.setSurfaces(MAP.surfaces);
+  const audio = new AudioHost(audioEngine);
   audio.listenForGesture(window);
   // Cinematics (MVP-CINE-01, 02): the worker sends a clip; any input skips it after a short grace.
   const cinema = new CinematicPlayback(BOXES);
@@ -263,7 +271,8 @@ async function boot(): Promise<void> {
   let touchPitch = 0;
   let flyTouchYaw = 0;
   let flyTouchPitch = 0;
-  let flyPrev: V3 | null = null;
+  let flyPrev: readonly Vec3[] = [];
+  let skillSeq = 0;
   let device: 'kbm' | 'pad' | 'touch' = 'kbm';
   let padActivity = 0;
 
@@ -308,7 +317,22 @@ async function boot(): Promise<void> {
   let subtitles = new SubtitleTracker();
   let currentLog: PlayLogMatch | null = null;
   let bindings = mergeBindings(settings().keyBindings);
-  const settingsListeners: Array<(s: Settings) => void> = [];
+  const shake = new CameraShake();
+  const settingsListeners: Array<(s: Settings) => void> = [
+    (s) => audio.applyVolumes(s.volume),
+    (s) => (shake.enabled = s.cameraShake && !s.reduceMotion),
+  ];
+
+  // A single counter across devices prevents a switch of controller from causing a second use.
+  function requestSkill(): void {
+    if (mode !== 'match' || role !== 'fly' || paused || ended || cinema.active) return;
+    if (!nextPose || readPoseMatch(nextPose).phase !== 'playing') return;
+    skillSeq = (skillSeq + 1) & 0x7fff;
+  }
+  input.onPress = (code) => {
+    if (bindings.fly.skill.includes(code)) requestSkill();
+  };
+  touch.fly.onSkill = requestSkill;
 
   function applySettings(): void {
     const s = settings();
@@ -377,6 +401,7 @@ async function boot(): Promise<void> {
   function begin(m: Exclude<Mode, 'menu'>): void {
     audio.resetMatch();
     mode = m;
+    status.textContent = '';
     ended = false;
     paused = false;
     document.body.dataset['paused'] = 'false';
@@ -387,6 +412,8 @@ async function boot(): Promise<void> {
     // A focused menu button would take Space as a click.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     prev = next = prevPose = nextPose = undefined;
+    skillSeq = 0;
+    flyPrev = [];
     lastHud = null;
     seed = newSeed();
     document.body.dataset['seed'] = String(seed);
@@ -394,9 +421,11 @@ async function boot(): Promise<void> {
     clearCinematic();
     send({ type: 'cinematic-setting', setting: settings().cinematics });
     subtitles = new SubtitleTracker();
+    const species = lastChoice.species ?? 'housefly';
     currentLog = {
       seed,
       role,
+      species,
       difficulty,
       durationSeconds: duration,
       events: [],
@@ -412,6 +441,7 @@ async function boot(): Promise<void> {
         seed,
         mapId: MAP.id,
         playerRole: role,
+        species,
         durationSeconds: duration,
         difficulty,
       });
@@ -523,6 +553,10 @@ async function boot(): Promise<void> {
         return human ? null : t('event.ate');
       case 'FlyBuzzed':
         return human ? null : t('event.buzzed');
+      case 'FlySkillUsed':
+        return human ? null : t(`skill.${e.species}`);
+      case 'FlyArmorBroken':
+        return t('event.armorBroken');
       case 'HandImpact':
         return human
           ? t('event.impact', { surface: e.surfaceId, speed: e.speed.toFixed(1) })
@@ -593,6 +627,8 @@ async function boot(): Promise<void> {
         if (ev.type === 'HitConfirmed')
           document.body.dataset['hits'] = String(Number(document.body.dataset['hits'] ?? 0) + 1);
         if (ev.type === 'RageEntered' && mode === 'match') say(t('event.rage'), 2500);
+        if (ev.type === 'SelfSlap' && role === 'human' && ev.human === 0)
+          shake.kick(performance.now());
         if (ev.type === 'MatchEnded') onMatchEnded(ev);
       }
       audio.onEvents(msg.events);
@@ -943,13 +979,14 @@ async function boot(): Promise<void> {
     if (inGame && role === 'fly' && next) {
       const flyPos = agentPos(1);
       const landed = (fly?.mode ?? 0) === FLY_LANDED;
-      const cmd = encodeCommand(
+      if (playing && p && pad.justPressed(PAD.B)) requestSkill();
+      const flyInput =
         device === 'touch'
           ? touch.fly.command(landed, assistOff, look)
           : device === 'pad' && p
             ? flyCommandFromPad(p, look, landed, assistOff)
-            : flyCommandFrom({ keys: input.keys, look, landed, assistOff }, bindings.fly),
-      );
+            : flyCommandFrom({ keys: input.keys, look, landed, assistOff }, bindings.fly);
+      const cmd = encodeCommand({ ...flyInput, skillSeq });
       if (playing) send({ type: 'command', agent: 1, command: cmd }, [cmd.buffer]);
       const pose = followCamera(BOXES, flyPos, lookV, camera, FLY_RIG, 0.003);
       cam.position.set(pose.eye.x, pose.eye.y, pose.eye.z);
@@ -957,8 +994,9 @@ async function boot(): Promise<void> {
       actors.setHeadVisible(true);
     } else if (inGame && role === 'human' && next) {
       const pose = followCamera(BOXES, eye, lookV, camera, HUMAN_RIG);
-      cam.position.set(pose.eye.x, pose.eye.y, pose.eye.z);
-      cam.lookAt(pose.target.x, pose.target.y, pose.target.z);
+      const [sx, sy, sz] = shake.offset(performance.now());
+      cam.position.set(pose.eye.x + sx, pose.eye.y + sy, pose.eye.z + sz);
+      cam.lookAt(pose.target.x + sx, pose.target.y + sy, pose.target.z + sz);
       actors.setHeadVisible(camera === 'third');
       // Aim where the crosshair ray meets the room within the aim range (wheel, LB/RB).
       const extra = vDist(pose.eye, eye);
@@ -968,17 +1006,20 @@ async function boot(): Promise<void> {
         ? vMad(pose.eye, ray, hit.t)
         : vMad(pose.eye, lookV, Math.min(aimRange, 0.7) + extra);
       // Touch aim assist (MVP-CTRL-03): turns the hand toward the fly if it moves, never onto it.
-      const flyNow = agentPos(1);
-      const flySpeed = flyPrev ? vDist(flyNow, flyPrev) / Math.max(1e-3, dtMs / 1000) : 0;
-      flyPrev = flyNow;
-      const aimed =
-        device === 'touch'
-          ? assistAim(
-              [pose.eye.x, pose.eye.y, pose.eye.z],
-              [aim.x, aim.y, aim.z],
-              fly ? [{ pos: [flyNow.x, flyNow.y, flyNow.z], speed: flySpeed }] : [],
-            )
-          : ([aim.x, aim.y, aim.z] as const);
+      let aimed: Vec3 = [aim.x, aim.y, aim.z];
+      if (device === 'touch') {
+        const flyNow = visibleFlyTargets(fly, agentPos(1));
+        const targets = flyNow.map((pos, index) => {
+          const before = flyPrev[index];
+          const speed = before
+            ? Math.hypot(pos[0] - before[0], pos[1] - before[1], pos[2] - before[2]) /
+              Math.max(1e-3, dtMs / 1000)
+            : 0;
+          return { pos, speed };
+        });
+        aimed = assistAim([pose.eye.x, pose.eye.y, pose.eye.z], aimed, targets);
+        flyPrev = flyNow;
+      }
       const aimRel: [number, number, number] = [
         aimed[0] - human.x,
         aimed[1] - human.y,
@@ -1031,6 +1072,10 @@ async function boot(): Promise<void> {
       staminaBar.title = t('hud.stamina', { value: Math.round(fly.stamina) });
     }
     const counting = mode === 'match' && match?.phase === 'countdown';
+    showSkill(
+      playing && !shot && role === 'fly' && match?.phase === 'playing' ? fly : null,
+      skillControl(touch.enabled() && device !== 'pad' ? 'touch' : device, bindings.fly.skill[0]),
+    );
     show(hudCountdown, counting);
     // For tests on slow machines: the countdown was drawn at least once this match.
     if (counting) document.body.dataset['countdownShown'] = 'true';
@@ -1049,7 +1094,11 @@ async function boot(): Promise<void> {
     else if (inGame && role === 'fly' && fly?.exhausted) hint = t('hint.fly.exhausted');
     hudHint.textContent = hint;
     show(hudHint, !shot && hint !== '');
-    hud.update(inGame && mode === 'match' ? { hud: lastHud, role, meals: fly?.meals ?? 0 } : null);
+    hud.update(
+      inGame && mode === 'match'
+        ? { hud: lastHud, role, meals: fly?.meals ?? 0, hunger: fly?.hunger ?? 0 }
+        : null,
+    );
     // Buzz direction ring (MVP-A11Y-02): where the fly is, seen from the human's head.
     if (inGame && role === 'human' && next && (fly?.loudness ?? 0) > 0.05) {
       const h0 = agentPos(0);
@@ -1079,41 +1128,49 @@ async function boot(): Promise<void> {
       paused,
     });
 
+    actors.setFlyView(
+      inGame && !shot && role === 'fly' ? 1 : null,
+      camera,
+      cam,
+      settings().reduceMotion,
+    );
     view.render();
-    const sorted = [...frameTimes].sort((x, y) => x - y);
-    const avg = frameTimes.reduce((s, v) => s + v, 0) / Math.max(1, frameTimes.length);
-    const p99 = sorted[Math.floor(sorted.length * 0.99)] ?? 0;
-    const tick = next?.[0] ?? 0;
-    const lines = [
-      t('status.backend', {
-        backend: view.backend ?? '?',
-        avg: avg.toFixed(1),
-        p99: p99.toFixed(1),
-      }),
-      t('status.tick', { tick, hash: lastHash.toString(16).padStart(8, '0'), seed }),
-    ];
-    if (inGame) {
-      lines.push(
-        t('status.device', {
-          device: `${t(`status.device.${device}`)} · ${quality.name}`,
-          camera: t(camera === 'first' ? 'status.camera.first' : 'status.camera.third'),
+    if (showDiagnostics || mode === 'sandbox') {
+      const sorted = [...frameTimes].sort((x, y) => x - y);
+      const avg = frameTimes.reduce((s, v) => s + v, 0) / Math.max(1, frameTimes.length);
+      const p99 = sorted[Math.floor(sorted.length * 0.99)] ?? 0;
+      const tick = next?.[0] ?? 0;
+      const lines = [
+        t('status.backend', {
+          backend: view.backend ?? '?',
+          avg: avg.toFixed(1),
+          p99: p99.toFixed(1),
         }),
-      );
+        t('status.tick', { tick, hash: lastHash.toString(16).padStart(8, '0'), seed }),
+      ];
+      if (inGame) {
+        lines.push(
+          t('status.device', {
+            device: `${t(`status.device.${device}`)} · ${quality.name}`,
+            camera: t(camera === 'first' ? 'status.camera.first' : 'status.camera.third'),
+          }),
+        );
+      }
+      if (inGame && fly) {
+        const line = t('status.fly', {
+          mode: flyModeName(fly.mode),
+          stamina: Math.round(fly.stamina),
+          meals: fly.meals,
+        });
+        lines.push(
+          role === 'fly'
+            ? line + t('status.assist', { state: t(assistOff ? 'status.off' : 'status.on') })
+            : line,
+        );
+      }
+      if (inGame && role === 'human') lines.push(t('status.aim', { range: aimRange.toFixed(2) }));
+      status.textContent = lines.join('\n');
     }
-    if (inGame && fly) {
-      const line = t('status.fly', {
-        mode: flyModeName(fly.mode),
-        stamina: Math.round(fly.stamina),
-        meals: fly.meals,
-      });
-      lines.push(
-        role === 'fly'
-          ? line + t('status.assist', { state: t(assistOff ? 'status.off' : 'status.on') })
-          : line,
-      );
-    }
-    if (inGame && role === 'human') lines.push(t('status.aim', { range: aimRange.toFixed(2) }));
-    status.textContent = lines.join('\n');
     // Ready once the first world frame is drawn and every shader in the scene is compiled, so a
     // slow machine compiles before the menu takes clicks instead of freezing the countdown.
     if (!readyStarted && next && agentsNow.length > 0) {

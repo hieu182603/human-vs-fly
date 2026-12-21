@@ -90,6 +90,8 @@ export interface FlySelf {
   readonly exhausted: boolean;
   /** A buzz can start now (no buzz running, no wait). */
   readonly buzzReady: boolean;
+  /** The fly can feel when its own species skill has recharged. */
+  readonly skillReady?: boolean;
   /** A meal can start now (the wait after the last one is over). */
   readonly eatReady: boolean;
   readonly eats: number;

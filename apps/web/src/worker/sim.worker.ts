@@ -105,6 +105,7 @@ scope.onmessage = (e) => {
                 msg.playerRole,
                 msg.durationSeconds,
                 msg.difficulty,
+                msg.species,
               );
               return {
                 seed: msg.seed,

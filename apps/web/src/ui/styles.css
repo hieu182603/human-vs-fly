@@ -14,6 +14,7 @@
 }
 .screen {
   box-sizing: border-box;
+  touch-action: pan-y;
   width: min(36rem, 100%);
   max-height: 100%;
   overflow-y: auto;
@@ -103,6 +104,123 @@
 .screen label {
   color: var(--text);
 }
+
+/* The selected species and its ability share the same icon and colour in setup and play. */
+[data-species='housefly'] {
+  --skill: #95e5ff;
+}
+[data-species='bluebottle'] {
+  --skill: #65edc2;
+}
+[data-species='sandfly'] {
+  --skill: #f8d587;
+}
+[data-species='fruitfly'] {
+  --skill: #ffab70;
+}
+.skill-icon {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: var(--skill);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.species {
+  width: 100%;
+}
+.species-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.5rem;
+}
+.species-list button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  position: relative;
+  gap: 0.45rem;
+  padding: 0.65rem 0.25rem;
+  font-size: 0.94rem;
+}
+.species-list button[aria-pressed='true'] {
+  border-color: var(--skill);
+  background: var(--focus);
+  font-weight: 700;
+}
+.species-list button[aria-pressed='true']::after {
+  content: '\2713';
+  position: absolute;
+  right: 0.4rem;
+  top: 0.25rem;
+  color: var(--skill);
+}
+#skill-description {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.15rem 0.5rem;
+  padding: 0.75rem 0.1rem;
+  border-bottom: 1px solid var(--focus);
+}
+#skill-description strong {
+  color: var(--skill);
+}
+#skill-description span,
+#skill-description p {
+  font-size: 0.9375rem;
+}
+#skill-description p {
+  width: 100%;
+}
+.setup-side {
+  display: contents;
+}
+/* Keep both match actions in reach on landscape phones and small windows. */
+@media (min-width: 44rem) and (max-height: 37rem) {
+  #screen-setup {
+    width: min(55rem, 100%);
+    padding: 0.75rem 1rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 1.5rem;
+  }
+  #screen-setup h2 {
+    grid-column: 1 / -1;
+    font-size: 1.25rem;
+  }
+  .setup-side {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .setup-side .field {
+    gap: 0.25rem;
+  }
+  .setup-side .chip {
+    padding: 0 0.65rem;
+  }
+  .setup-side .species-list {
+    grid-template-columns: 1fr 1fr;
+  }
+  .setup-side .species-list button {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    padding: 0.25rem;
+  }
+  .setup-side #skill-description {
+    padding-block: 0.4rem 0;
+    border: 0;
+  }
+  .setup-side #skill-description p {
+    line-height: 1.3;
+  }
+}
 .screen fieldset.group {
   border: 1px solid var(--focus);
   border-radius: 0.75rem;
@@ -166,6 +284,77 @@
   font-size: 0.95rem;
   pointer-events: none;
 }
+#fly-skill:not([hidden]) {
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  overflow: hidden;
+  padding: 0.6rem 0.85rem 0.8rem;
+  background: rgba(10, 11, 14, 0.9);
+}
+.skill-status {
+  display: grid;
+  gap: 0.1rem;
+}
+.skill-status span {
+  font-size: 0.85rem;
+  color: var(--skill);
+  font-variant-numeric: tabular-nums;
+}
+#fly-skill kbd {
+  min-width: 1.1rem;
+  text-align: center;
+  padding: 0.22rem 0.35rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  color: var(--skill);
+  font: inherit;
+  font-weight: 700;
+}
+#fly-skill i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.22rem;
+  background: var(--skill);
+  transform-origin: left;
+}
+#fly-skill[data-state='cooldown'] .skill-status span,
+#fly-skill[data-state='cooldown'] kbd,
+#fly-skill[data-state='blocked'] .skill-status span {
+  color: var(--muted);
+}
+#touch button[data-action='skill']:not([data-on='true']) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+@media (pointer: coarse), (max-width: 58rem) {
+  #fly-skill:not([hidden]) {
+    max-width: 42vw;
+    left: 12px;
+    bottom: 2rem;
+    gap: 0.45rem;
+    padding: 0.45rem 0.65rem 0.6rem;
+    font-size: 0.875rem;
+  }
+  body #stamina {
+    left: 12px;
+    margin-left: 0;
+    bottom: 12px;
+    width: min(44vw, 260px);
+  }
+}
+@media (pointer: coarse) {
+  body #score,
+  body #meals {
+    right: 72px;
+  }
+  #fly-skill kbd {
+    display: none;
+  }
+}
 #anger {
   left: 0.75rem;
   top: 2.2rem;
@@ -212,6 +401,12 @@
 #meals {
   right: 0.75rem;
   top: 3rem;
+  /* Hunger bar under the text; the percentage is also written, so colour is not the only cue. */
+  background-image: linear-gradient(
+    90deg,
+    rgba(230, 160, 40, 0.45) calc(var(--hunger, 0) * 100%),
+    transparent 0
+  );
 }
 #rage-vignette {
   position: fixed;

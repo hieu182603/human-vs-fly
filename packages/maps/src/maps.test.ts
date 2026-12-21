@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { sweepSphere, v3 } from '@hvf/core';
+import { SURFACE_MATERIALS, sweepSphere, v3 } from '@hvf/core';
 import {
   BEDROOM_GRAYBOX,
   FLY_SPAWN_COUNT,
   GRAYBOX_ROOM,
+  MAPS,
   MIN_FLY_SPAWN_DISTANCE,
   toStaticBoxes,
   validateMap,
@@ -35,6 +36,19 @@ describe('bedroom gray box (Phase 0)', () => {
   it('is a valid map in which every surface declares hardness', () => {
     expect(validateMap(BEDROOM_GRAYBOX)).toEqual([]);
     for (const s of BEDROOM_GRAYBOX.surfaces) expect(['hard', 'soft']).toContain(s.hardness);
+  });
+
+  it('names a known material for every surface of every map (MVP-AUD-02)', () => {
+    for (const map of Object.values(MAPS))
+      for (const s of map.surfaces)
+        expect(SURFACE_MATERIALS, `${map.id}/${s.id}`).toContain(s.material);
+    const bad = {
+      ...GRAYBOX_ROOM,
+      surfaces: GRAYBOX_ROOM.surfaces.map((s) =>
+        s.id === 'floor' ? { ...s, material: 'cheese' as never } : s,
+      ),
+    };
+    expect(validateMap(bad)).toContain('surface floor: unknown material cheese');
   });
 
   it('marks blanket, pillow, mattress and curtain soft and the nightstands hard (MVP-MAP-03)', () => {

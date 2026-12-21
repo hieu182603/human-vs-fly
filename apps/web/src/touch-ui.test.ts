@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_TOUCH_TARGET } from '@hvf/input';
-import { layoutButtons, type ButtonRect } from './touch-ui.ts';
+import { layoutButtons, touchLabels, visibleFlyTargets, type ButtonRect } from './touch-ui.ts';
 
 describe('MVP-CTRL-03 virtual buttons', () => {
   const screens: [number, number][] = [
@@ -15,7 +15,7 @@ describe('MVP-CTRL-03 virtual buttons', () => {
     for (const [w, h] of screens) {
       for (const [n, anchor, cols] of [
         [4, 'center', 4],
-        [5, 'right', 3],
+        [touchLabels().fly.length, 'right', 3],
       ] as const) {
         for (const r of layoutButtons(n, w, h, anchor, cols)) {
           expect(r.size).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
@@ -30,7 +30,7 @@ describe('MVP-CTRL-03 virtual buttons', () => {
 
   it('do not overlap each other', () => {
     for (const [w, h] of screens) {
-      const rs = layoutButtons(5, w, h, 'right', 3);
+      const rs = layoutButtons(touchLabels().fly.length, w, h, 'right', 3);
       for (let i = 0; i < rs.length; i++) {
         for (let j = i + 1; j < rs.length; j++) {
           const a = rs[i] as ButtonRect;
@@ -44,5 +44,21 @@ describe('MVP-CTRL-03 virtual buttons', () => {
         }
       }
     }
+  });
+
+  it('offers decoys to aim assist and omits a camouflaged target', () => {
+    const sandfly = { species: 'sandfly', skillTicks: 1, clones: [] } as const;
+    const position = { x: 1, y: 2, z: 3 };
+    expect(visibleFlyTargets(sandfly, position)).toEqual([]);
+    expect(visibleFlyTargets({ ...sandfly, skillTicks: 0 }, position)).toEqual([[1, 2, 3]]);
+    const clones = [
+      [4, 5, 6],
+      [5, 6, 7],
+      [6, 7, 8],
+    ] as const;
+    expect(visibleFlyTargets({ species: 'fruitfly', skillTicks: 5, clones }, position)).toEqual([
+      [1, 2, 3],
+      ...clones,
+    ]);
   });
 });

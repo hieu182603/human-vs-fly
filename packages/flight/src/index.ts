@@ -27,6 +27,7 @@ import {
   type V3,
   type WorldState,
 } from '@hvf/core';
+import { cancelSkill, createSkillState, hashSkill, tickSkill, type SkillState } from './skills.ts';
 
 /**
  * Fly flight parameters (spec MVP-FLY-01). Starting values are estimates for a house fly
@@ -171,7 +172,7 @@ export function validateFlyParams(p: FlyParams): string[] {
 export const FLY_MODES = ['flying', 'landed', 'takeoff', 'stunned', 'dead', 'caught'] as const;
 export type FlyMode = (typeof FLY_MODES)[number];
 
-export interface FlyState {
+export interface FlyState extends SkillState {
   readonly agent: AgentId;
   mode: FlyMode;
   /** World velocity, m/s. */
@@ -212,6 +213,11 @@ export interface FlyState {
   eatCooldown: number;
   /** Meals eaten this match. */
   eats: number;
+  /**
+   * Hunger 0..1 for the HUD (MVP-UI-01): starts at 0.7, full after 90 s, 0 after a meal.
+   * Display only, so it is left out of the state hash.
+   */
+  hunger: number;
   /** Air velocity around the fly from moving hands, set by @hvf/hit each substep, m/s. */
   wind: V3;
   /** Substeps of strong wind felt while landed. */
@@ -314,6 +320,10 @@ function onPlane(v: V3, n: V3): V3 {
  * crawling, take-off, bounce, stun and death. Collision with the static map uses swept spheres
  * against the map boxes, so the fly never passes through a surface at any speed.
  */
+/** Hunger at match start and seconds from fed to fully hungry (same model as @hvf/ai-fly). */
+export const FLY_START_HUNGER = 0.7;
+export const FLY_HUNGER_FULL_SECONDS = 90;
+
 export function createFlightSystem(
   boxes: readonly StaticBox[] = [],
   params: FlyParams = DEFAULT_FLY_PARAMS,
@@ -367,6 +377,12 @@ export function createFlightSystem(
       return;
     }
     const at = vMad(vMad(p, delta, hit.t), hit.normal, SKIN);
+    if (s.species === 'housefly' && s.skillTicks > 0) {
+      cancelSkill(s);
+      s.vel = v3(0, 0, 0);
+      writePose(world, s, at);
+      return;
+    }
     const speed = vLen(s.vel);
     if (s.mode === 'flying' && hit.box.landable && speed <= params.maxLandingSpeed) {
       land(world, s, at, hit.normal, hit.box, tick);
@@ -398,6 +414,12 @@ export function createFlightSystem(
         s.forward = rotateTowards(s.forward, vNorm(look), turnPerSubstep(ctx.dt));
     }
     s.up = WORLD_UP;
+    if (s.species === 'housefly' && s.skillTicks > 0) {
+      s.thrustLevel = 1;
+      s.boosting = false;
+      moveFree(world, s, ctx.dt, ctx.tick);
+      return;
+    }
     let right = vCross(s.forward, WORLD_UP);
     right = vLen(right) < 1e-6 ? v3(1, 0, 0) : vNorm(right);
 
@@ -596,6 +618,8 @@ export function createFlightSystem(
       s.thrustLevel = 0;
     }
 
+    s.hunger = Math.min(1, s.hunger + dt / FLY_HUNGER_FULL_SECONDS);
+
     // MVP-FLY-02 stamina.
     if (s.mode === 'flying') {
       s.stamina += s.boosting ? -params.boostStaminaPerSecond * dt : params.staminaRegenFlying * dt;
@@ -643,6 +667,7 @@ export function createFlightSystem(
       } else if (++s.eatTimer >= substeps(params.eatSeconds, dt)) {
         s.eatTimer = 0;
         s.eats++;
+        s.hunger = 0;
         s.stamina = Math.min(params.staminaMax, s.stamina + params.eatStamina);
         if (s.exhausted && s.stamina >= params.boostRecoverStamina) s.exhausted = false;
         s.eatCooldown = substeps(params.eatCooldownSeconds, dt);
@@ -663,6 +688,7 @@ export function createFlightSystem(
         if (a.role !== 'fly') continue;
         const p = vFromArray(a.position);
         const s: FlyState = {
+          ...createSkillState(a.species),
           agent: a.id,
           mode: 'flying',
           vel: v3(0, 0, 0),
@@ -684,6 +710,7 @@ export function createFlightSystem(
           eatTimer: 0,
           eatCooldown: 0,
           eats: 0,
+          hunger: FLY_START_HUNGER,
           wind: v3(0, 0, 0),
           gustTimer: 0,
         };
@@ -705,6 +732,7 @@ export function createFlightSystem(
     step(world, ctx) {
       for (const s of states) {
         s.prev = readPos(world, s.agent);
+        if (ctx.substep === 0) tickSkill(world, s, boxes, params.radius, params.cruiseSpeed);
         switch (s.mode) {
           case 'flying':
             stepFlying(world, s, ctx);
@@ -729,6 +757,7 @@ export function createFlightSystem(
     },
     hashState(h: StateHasher) {
       for (const s of states) {
+        hashSkill(s, h);
         h.u32(s.agent).u32(FLY_MODES.indexOf(s.mode)).u32(s.timer).string(s.surfaceId);
         h.string(s.stunCause)
           .f64(s.stamina)
@@ -764,6 +793,7 @@ export function createFlightSystem(
       const s = byAgent.get(agent);
       if (!s || s.mode === 'dead') return;
       s.mode = 'dead';
+      cancelSkill(s);
       s.vel = v3(0, 0, 0);
       s.surfaceId = 'squashed';
       writePose(world, s, at);
@@ -776,6 +806,7 @@ export function createFlightSystem(
       const s = byAgent.get(agent);
       if (!s || s.mode === 'dead') return;
       s.mode = 'caught';
+      cancelSkill(s);
       s.vel = v3(0, 0, 0);
       s.surfaceId = '';
       s.timer = 0;
@@ -785,6 +816,7 @@ export function createFlightSystem(
       const s = byAgent.get(agent);
       if (!s || s.mode === 'dead') return;
       s.mode = 'stunned';
+      if (s.species === 'housefly') cancelSkill(s);
       s.stunCause = cause;
       s.vel = vClampLen(velocity, 6);
       s.surfaceId = '';

@@ -8,11 +8,12 @@ import {
   poseHandOffset,
   readPoseFly,
 } from '@hvf/core';
+import type { CameraMode } from './camera.ts';
+import { createFlyView } from './fly-view.ts';
 
 /**
- * Phase 0 placeholder actors built from plain blocks and capsules (the owner's rule: the fly, the
- * human and the effects are modelled in Blender later). Hands are drawn straight from the sim's
- * capsules, so what you see is exactly what the hit test uses.
+ * Lightweight actors for the gray-box room. Hands are drawn straight from the sim's capsules,
+ * so what you see is exactly what the hit test uses.
  */
 export interface ActorViews {
   /** Updates from an interpolated agent snapshot and pose buffer (see @hvf/sim writePose). */
@@ -23,6 +24,13 @@ export interface ActorViews {
   setFlush(amount: number): void;
   /** A faint sphere around the fly so it can be found while testing. */
   setFlyHalo(visible: boolean): void;
+  /** Set after positioning the camera. Only the local fly gets peripheral skill cues. */
+  setFlyView(
+    localFly: number | null,
+    mode: CameraMode,
+    camera: THREE.PerspectiveCamera,
+    reduceMotion?: boolean,
+  ): void;
   /**
    * Places a human's placeholder body from its body points (from the sim's posture): the head
    * block at the head point, the torso block from the hips to the chest.
@@ -42,22 +50,9 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
   const face = skin.clone();
   const flush = new THREE.Color(0xe04624);
   const shirt = new THREE.MeshStandardMaterial({ color: 0x4a6a8a, roughness: 0.9 });
-  const flyMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.5 });
-  const wingMat = new THREE.MeshStandardMaterial({
-    color: 0xc8d4e0,
-    transparent: true,
-    opacity: 0.45,
-  });
-  const haloMat = new THREE.MeshBasicMaterial({
-    color: 0xffd24a,
-    transparent: true,
-    opacity: 0.18,
-    depthWrite: false,
-  });
-  const deadMat = new THREE.MeshStandardMaterial({ color: 0x7a1f1f, roughness: 0.6 });
 
   const humans = new Map<number, { group: THREE.Group; head: THREE.Mesh; torso: THREE.Mesh }>();
-  const flies = new Map<number, { group: THREE.Group; body: THREE.Mesh; halo: THREE.Mesh }>();
+  const flies = new Map<number, ReturnType<typeof createFlyView>>();
   const hands: THREE.Mesh[][] = [];
   let headVisible = true;
   let haloVisible = true;
@@ -81,22 +76,11 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
     return h;
   }
 
-  function fly(id: number): { group: THREE.Group; body: THREE.Mesh; halo: THREE.Mesh } {
+  function fly(id: number): ReturnType<typeof createFlyView> {
     let f = flies.get(id);
     if (!f) {
-      const group = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.0038, 0.008), flyMat);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.0032, 0.0025), flyMat);
-      head.position.set(0, 0.0003, -0.005);
-      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.0003, 0.0035), wingMat);
-      wingL.position.set(-0.0045, 0.0021, 0.0012);
-      const wingR = wingL.clone();
-      wingR.position.x = 0.0045;
-      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 12), haloMat);
-      halo.visible = haloVisible;
-      group.add(body, head, wingL, wingR, halo);
-      scene.add(group);
-      f = { group, body, halo };
+      f = createFlyView(scene);
+      f.setHalo(haloVisible);
       flies.set(id, f);
     }
     return f;
@@ -161,11 +145,9 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
       }
       for (const h of humans.values()) h.head.visible = headVisible;
       const counts = poseCounts(pose);
-      // Fly modes: index 4 = dead (FLY_MODES in @hvf/flight).
       for (let i = 0; i < counts.flies; i++) {
         const pf = readPoseFly(pose, i);
-        const f = flies.get(pf.agent);
-        if (f) f.body.material = pf.mode === 4 ? deadMat : flyMat;
+        flies.get(pf.agent)?.update(pf, agents[0] ?? 0);
       }
       updateHands(pose);
     },
@@ -191,7 +173,10 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
     },
     setFlyHalo(visible) {
       haloVisible = visible;
-      for (const f of flies.values()) f.halo.visible = visible;
+      for (const f of flies.values()) f.setHalo(visible);
+    },
+    setFlyView(localFly, mode, camera, reduceMotion = false) {
+      for (const [id, f] of flies) f.setView(id === localFly ? mode : null, camera, reduceMotion);
     },
   };
 }

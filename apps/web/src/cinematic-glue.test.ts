@@ -429,6 +429,8 @@ describe('AudioHost (MVP-AUD-01, AUD-04 glue)', () => {
         return null;
       },
       update: () => void log.push('update'),
+      setBusVolumeDb: (b, db) => void log.push(`db:${b}:${db.toFixed(1)}`),
+      setBusMuted: (b, m) => void log.push(`mute:${b}:${m}`),
     } as AudioLike & { log: string[]; buzz: unknown[] };
   }
 
@@ -446,6 +448,22 @@ describe('AudioHost (MVP-AUD-01, AUD-04 glue)', () => {
     inMatch: true,
     paused: false,
   };
+
+  it('applies the Settings volume sliders to the engine buses (MVP-UI-04)', () => {
+    const e = recorder(false);
+    new AudioHost(e).applyVolumes({ master: 1, music: 0.5, sfx: 0.1, ambient: 0, ui: 1 });
+    expect(e.log).toEqual([
+      'mute:master:false',
+      'db:master:0.0',
+      'mute:music:false',
+      'db:music:-6.0',
+      'mute:sfx:false',
+      'db:sfx:-20.0',
+      'mute:ambience:true',
+      'mute:ui:false',
+      'db:ui:0.0',
+    ]);
+  });
 
   it('does nothing before the first gesture has unlocked the engine', () => {
     const e = recorder(false);

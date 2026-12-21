@@ -1,4 +1,4 @@
-import type { SimEvent } from '@hvf/core';
+import type { FlySpecies, SimEvent } from '@hvf/core';
 import type { Difficulty } from './difficulty.ts';
 import type { MatchSummary } from './match.ts';
 
@@ -11,6 +11,7 @@ export const PLAYLOG_MAX_EVENTS = 5000;
 export const PLAYLOG_MAX_ERRORS = 50;
 
 export interface PlayLogMatch {
+  species?: FlySpecies;
   seed: number;
   role: 'human' | 'fly';
   difficulty: Difficulty;

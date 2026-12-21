@@ -1,3 +1,4 @@
+import { FLY_SPECIES, type FlySpecies } from '@hvf/core';
 import { DEFAULT_DIFFICULTY, isDifficulty, type Difficulty } from './difficulty.ts';
 import { highScoreKey } from './score.ts';
 import { MATCH_DURATIONS, DEFAULT_MATCH_SECONDS } from './shared.ts';
@@ -75,6 +76,7 @@ export interface Settings {
 }
 
 export interface LastMatch {
+  species?: FlySpecies;
   role: 'human' | 'fly';
   difficulty: Difficulty;
   durationSeconds: number;
@@ -133,6 +135,7 @@ export function defaultSave(): SaveData {
     version: SAVE_VERSION,
     settings: defaultSettings(),
     lastMatch: {
+      species: FLY_SPECIES[0],
       role: 'fly',
       difficulty: DEFAULT_DIFFICULTY,
       durationSeconds: DEFAULT_MATCH_SECONDS,
@@ -258,6 +261,7 @@ export function loadSave(raw: unknown): LoadResult {
     version: SAVE_VERSION,
     settings: sanitizeSettings(o['settings']),
     lastMatch: {
+      species: pick(last['species'], FLY_SPECIES, FLY_SPECIES[0]),
       role: pick(last['role'], ['human', 'fly'] as const, d.lastMatch.role),
       difficulty: isDifficulty(last['difficulty']) ? last['difficulty'] : d.lastMatch.difficulty,
       durationSeconds: pick(last['durationSeconds'], MATCH_DURATIONS, DEFAULT_MATCH_SECONDS),

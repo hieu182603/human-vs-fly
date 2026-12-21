@@ -1,6 +1,16 @@
+import type { PoseFly, V3, Vec3 } from '@hvf/core';
 import { MIN_TOUCH_TARGET, TouchFly, TouchHands } from '@hvf/input';
 import type { FlyTouchButton, HumanTouchButton } from '@hvf/input';
 import { t } from './l10n/index.ts';
+
+/** Touch assistance should follow moving decoys and never reveal a cloaked fly. */
+export function visibleFlyTargets(
+  fly: Pick<PoseFly, 'species' | 'skillTicks' | 'clones'> | null,
+  position: V3,
+): readonly Vec3[] {
+  if (!fly || (fly.species === 'sandfly' && fly.skillTicks > 0)) return [];
+  return [[position.x, position.y, position.z], ...fly.clones];
+}
 
 /** MVP-CTRL-03 virtual buttons: placement is pure so a test can check the 44 pt rule. */
 export interface ButtonRect {
@@ -63,6 +73,7 @@ export function touchLabels(): {
       ['boost', t('action.fly.boost')],
       ['land', t('touch.fly.land')],
       ['buzz', t('action.fly.buzz')],
+      ['skill', t('action.fly.skill')],
     ],
     pauseIcon: t('touch.pauseIcon'),
     pauseLabel: t('pause.title'),
@@ -184,7 +195,9 @@ export function createTouchUi(): TouchUi {
     } else {
       layoutButtons(labels.fly.length, w, h, 'right', 3).forEach((r, i) => {
         const [name, label] = labels.fly[i] as [FlyTouchButton, string];
-        root.append(makeButton(label, r, (d) => fly.setButton(name, d)));
+        const button = makeButton(label, r, (d) => fly.setButton(name, d));
+        button.dataset['action'] = name;
+        root.append(button);
       });
       root.append(stickBase);
     }

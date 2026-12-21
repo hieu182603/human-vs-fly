@@ -4,9 +4,11 @@ import {
   decodeCommand,
   encodeCommand,
   END_REASON_CODES,
+  FLY_SPECIES,
   HUMAN_POSTURES,
   LIGHT_STATES,
   MATCH_PHASE_CODES,
+  POSE_FLY_STRIDE,
   SUBSTEPS_PER_TICK,
   SUBSTEP_PHASES,
   SUBSTEP_SECONDS,
@@ -23,6 +25,7 @@ import {
   quatFromBasis,
   vCross,
   vMad,
+  vToArray,
   type AgentId,
   type AgentSpec,
   type SimEvent,
@@ -230,7 +233,20 @@ export class Simulation {
       buf[o++] = f.exhausted ? 1 : 0;
       buf[o++] = f.loudness;
       buf[o++] = f.buzzTimer > 0 ? 1 : 0;
-      buf[o] = f.eats;
+      buf[o++] = f.eats;
+      buf[o++] = FLY_SPECIES.indexOf(f.species);
+      buf[o++] = f.skillTicks;
+      buf[o++] = f.cooldownTicks;
+      buf[o++] = f.armorBreakTicks;
+      vToArray(f.skillOrigin, buf, o);
+      o += 3;
+      buf[o++] = f.hunger;
+      for (const clone of f.clones) {
+        vToArray(clone, buf, o);
+        o += 3;
+      }
+      // Recycled buffers may still contain a previous activation's decoys.
+      buf.fill(0, o, poseFlyOffset(buf, i) + POSE_FLY_STRIDE);
     });
     bodies.forEach((b, i) => {
       const pose = bodyPose(b);

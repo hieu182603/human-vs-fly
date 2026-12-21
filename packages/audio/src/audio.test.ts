@@ -22,6 +22,7 @@ import {
   dopplerRatio,
   impactGain,
   materialOf,
+  surfaceMaterialTable,
   velocityFrom,
 } from './index.ts';
 
@@ -283,10 +284,12 @@ describe('MVP-AUD-01 3D buzz', () => {
 describe('MVP-AUD-02 impact sounds by material', () => {
   it('gives every surface of the bedroom a material and every material a sound', () => {
     const used = new Set<string>();
+    const table = surfaceMaterialTable(BEDROOM_GRAYBOX.surfaces);
     for (const s of BEDROOM_GRAYBOX.surfaces) {
-      const m = materialOf(s.id, s.hardness);
-      // The table must name the surface itself, not fall back on hardness.
-      expect(materialOf(s.id, s.hardness === 'hard' ? 'soft' : 'hard')).toBe(m);
+      // The map names the material itself; hardness is only the fallback for unnamed surfaces.
+      expect(s.material, s.id).toBeDefined();
+      const m = materialOf(s.id, table, s.hardness);
+      expect(materialOf(s.id, table, s.hardness === 'hard' ? 'soft' : 'hard')).toBe(m);
       used.add(m);
     }
     for (const m of SOUND_MATERIALS) {
@@ -296,8 +299,9 @@ describe('MVP-AUD-02 impact sounds by material', () => {
     // The room uses wood, wall, fabric, plastic and glass; leather is skin (face, hands).
     expect([...used].sort()).toEqual(['fabric', 'glass', 'plastic', 'wall', 'wood']);
     expect(materialOf('face:0')).toBe('leather');
-    expect(materialOf('unknown-thing', 'soft')).toBe('fabric');
-    expect(materialOf('unknown-thing', 'hard')).toBe('wall');
+    expect(materialOf('unknown-thing', table, 'soft')).toBe('fabric');
+    expect(materialOf('unknown-thing', table, 'hard')).toBe('wall');
+    expect(surfaceMaterialTable([{ id: 'rug', hardness: 'soft' }]).get('rug')).toBe('fabric');
   });
 
   it('never leaves a collision silent: a cue with gain above zero for every impact event', () => {

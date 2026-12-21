@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { FLY_SKILLS, FLY_SPECIES, SIM_HZ } from '@hvf/core';
 import { defaultSave, sanitizeSettings } from '@hvf/sim/rules';
 import { allKeys, hasKey, t } from '../l10n/index.ts';
 import { touchLabels } from '../touch-ui.ts';
@@ -17,6 +18,7 @@ import {
   parseHex,
 } from './theme.ts';
 import { moveFocus } from './pad-nav.ts';
+import { skillControl, skillStatus } from './fly-skills.ts';
 import { SETTING_ITEMS } from './settings-schema.ts';
 
 const SRC = join(import.meta.dirname, '..');
@@ -60,6 +62,7 @@ describe('MVP-L10N-01 strings', () => {
       boost: 'Tăng tốc',
       land: 'Đậu',
       buzz: 'Vo ve',
+      skill: 'Kỹ năng',
     });
     expect(labels.pauseIcon).toBe('II');
     expect(labels.pauseLabel).toBe('Tạm dừng');
@@ -80,6 +83,47 @@ describe('MVP-L10N-01 strings', () => {
 
   it('every setting item has a label', () => {
     for (const item of SETTING_ITEMS) expect(hasKey(`settings.item.${item.id}`)).toBe(true);
+  });
+});
+
+describe('fly species and skill HUD', () => {
+  it('shows an ability and its description for each selectable species', () => {
+    for (const species of FLY_SPECIES) {
+      expect(t(`species.${species}`)).toBeTruthy();
+      expect(t(`skill.${species}`)).toBeTruthy();
+      expect(t(`skill.detail.${species}`)).toBeTruthy();
+    }
+  });
+
+  it('prioritizes the active duration, then counts down from the simulation clock', () => {
+    for (const species of FLY_SPECIES) {
+      const { durationSeconds, cooldownSeconds } = FLY_SKILLS[species];
+      const ready = { species, skillTicks: 0, cooldownTicks: 0, mode: 0 };
+      const active = {
+        ...ready,
+        skillTicks: Math.round(durationSeconds * SIM_HZ),
+        cooldownTicks: cooldownSeconds * SIM_HZ,
+      };
+      expect(skillStatus(active)).toMatchObject({ state: 'active', fraction: 1 });
+      expect(skillStatus({ ...ready, cooldownTicks: active.cooldownTicks / 2 })).toMatchObject({
+        state: 'cooldown',
+        fraction: 0.5,
+      });
+      expect(skillStatus({ ...ready, cooldownTicks: 1 }).text).toBe('Hồi sau 1 giây');
+      expect(skillStatus(ready)).toMatchObject({ state: 'ready', fraction: 1 });
+      expect(skillStatus({ ...ready, mode: 3 }).state).toBe('blocked');
+    }
+  });
+
+  it('keeps human wave on Q when the fly skill is rebound and updates the prompt', () => {
+    const defaults = mergeBindings({});
+    expect(defaults.fly.skill).toEqual(['KeyQ']);
+    expect(duplicatesOf({}, 'fly')).toEqual([]);
+    const b = mergeBindings(rebind({}, 'fly', 'skill', 'KeyZ').bindings);
+    expect(b.human.wave).toEqual(['KeyQ']);
+    expect(skillControl('kbm', b.fly.skill[0])).toBe('Z');
+    expect(skillControl('pad', b.fly.skill[0])).toBe('B');
+    expect(skillControl('touch', b.fly.skill[0])).toBe('Kỹ năng');
   });
 });
 

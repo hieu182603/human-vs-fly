@@ -159,7 +159,6 @@ Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và c
 - Chưa chấm độ chính xác của Epic Fail trên bộ clip riêng.
 
 - Âm thanh là tổng hợp bằng Web Audio, nghe còn thô; thay bằng bản thu thật (có dòng license) khi chủ dự án có. Nghe thử bằng tai nghe (checklist MVP-AUD-01) cần người.
-- Chất liệu bề mặt đang khai báo trong `@hvf/audio` (`SURFACE_MATERIALS`) theo tên bề mặt; nên chuyển thành trường `material` của `Surface` trong `@hvf/maps` (M3). Test báo lỗi khi map có bề mặt chưa khai.
 - `assets/Nhặng xanh.glb` và `assets/Ruồi nhà.glb` (mỗi file 70 MB) chưa có dòng trong `assets/LICENSES.md`, nên `pnpm assets:check` đang báo lỗi. Chủ dự án cần ghi nguồn, license, ngày; file này không vào `apps/web/public` thì không bị tính dung lượng.
 
 ### Con số khởi đầu mới (chỉnh ở M7)
@@ -189,7 +188,6 @@ Kill Cam 2,5 giây ở tốc độ 0,4; Near Miss 0,5 + 0,5 giây ở 0,25; bán
 
 - Số đo 30 fps ổn định, p99 dưới 40 ms trong 5 phút trên một máy Android và một iPhone thật (phần chấp nhận của MVP-PERF-02): cần máy thật và chủ dự án đo, ghi vào biên bản. Hiện chưa có số nào.
 - "Người thử trên điện thoại hiểu điều khiển dưới 3 phút" (MVP-CTRL-03): cần người thử thật. Cũng chưa thử cảm giác ngưỡng vuốt, giữ chộp, vỗ trên màn hình thật.
-- "Cùng chuỗi Command cho cùng state hash với desktop": đã chứng minh ở mức một Command (cùng byte); chưa có test chạy cả trận bằng cảm ứng giả lập, vì cần bản ghi replay của M6 và M7.
 
 - Câu hỏi cho chủ dự án. Khi người đứng, nên dùng thao tác nào để đi bộ trên cảm ứng mà vẫn điều khiển được hai tay? Chưa triển khai vì spec chưa quy định.
 
@@ -226,9 +224,6 @@ Phần sim (backend) làm trước và có test xác định; phần giao diện
 - Chưa có file font nhúng (chưa có giấy phép và tài sản); đang dùng font hệ thống.
 - Chưa có file nhạc nào (`MUSIC_TRACKS` rỗng); luật chuyển bài và hạ nhạc đã có test nhưng chưa nghe được.
 - Giới hạn lấy đà khi Rage phía thiết bị vẫn cần đối chiếu với cấu hình. `RageEntered` và `AnnoyanceChanged` đã phát trong trận bot, AI dùng hệ số nhiễu x1,5.
-- Thanh đói của ruồi không có trong sim, HUD ruồi hiện số bữa ăn thay thế.
-
-- Âm lượng nhạc và môi trường chưa có tác dụng cho đến khi bộ âm thanh M4 đọc `settingsListeners`.
 
 - Hash vàng đổi từ 2103754588 sang 4032785116 do M3 đổi hình học `BEDROOM_GRAYBOX` (rèm, blanket-fold), không phải do M6; luật M6 không đổi hash trước khi vào Rage.
 
@@ -307,3 +302,13 @@ Bot-match qua 14/14 test. Cả 600 trận cân bằng kết thúc không lỗi. 
 - Chơi đủ một trận trên web riêng và khung nhúng itch.io, so số phiên bản và hash (MVP-REL-01); hosting và tên miền chưa chọn.
 - `tools/sim-bench` chưa có `package.json` vì luật stack khoá cần mục mới trong `tech-stack.json` (`layers`); do đó `pnpm -r typecheck` chưa bao gồm nó (chạy `npx tsc -p tools/sim-bench/tsconfig.json`) và chưa có script `pnpm` ở gốc. Chờ chủ dự án đồng ý.
 - Chưa gắn vào CI: cần chủ dự án đồng ý thêm bước.
+
+## Bổ sung sau M7: các việc còn mở làm được bằng code
+
+| Việc                                 | Đã làm                                                                                                                                                                                                            | Test chứng minh                                                                                       |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Âm lượng trong Settings (MVP-UI-04)  | `AudioHost.applyVolumes` đưa 5 thanh âm lượng vào bus của bộ âm thanh; 0 là tắt hẳn. `ambient` của Settings ứng với bus `ambience`                                                                                | `cinematic-glue.test.ts`: mỗi thanh ra đúng bus và đúng số dB                                         |
+| Thanh đói của ruồi (MVP-UI-01)       | `@hvf/flight` có `hunger`: bắt đầu 0,7, đầy sau 90 giây, ăn xong về 0 (cùng mô hình với AI ruồi). Ghi vào pose; HUD ruồi hiện phần trăm đói, số bữa và thanh màu. Không tính vào hash, hash vàng giữ nguyên       | `flight-m1.test.ts`: tăng theo thời gian, về 0 khi ăn, không quá 1                                    |
+| Chất liệu bề mặt (MVP-AUD-02)        | Danh sách chất liệu ở `@hvf/core`; mỗi bề mặt trong `@hvf/maps` có trường `material`, validator chặn chất liệu lạ. Âm thanh nhận bảng chất liệu từ map lúc khởi động, không còn bảng viết cứng trong `@hvf/audio` | `maps.test.ts`: mọi bề mặt của mọi map có chất liệu hợp lệ; `audio.test.ts`: phòng ngủ đủ 5 chất liệu |
+| Rung camera khi tự tát (MVP-HAND-07) | `camera-shake.ts`: rung 0,35 giây, tối đa 1,5 cm, chỉ ở camera người; tắt theo cài đặt rung camera hoặc giảm chuyển động                                                                                          | `camera-shake.test.ts`                                                                                |
+| Cả trận bằng cảm ứng (MVP-CTRL-03)   | Trận 8 giây do ruồi chơi bằng nút và cần ảo so với cùng trận bằng bàn phím                                                                                                                                        | `touch-match.test.ts`: cùng byte Command và cùng hash ở mọi tick                                      |

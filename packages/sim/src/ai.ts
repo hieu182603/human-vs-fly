@@ -171,6 +171,10 @@ export function createAi(inp: AiInputs): AiParts {
       stamina: s.stamina,
       exhausted: s.exhausted,
       buzzReady: s.buzzTimer <= 0 && s.buzzCooldown <= 0,
+      skillReady: s.cooldownTicks === 0,
+      camouflaged: s.species === 'sandfly' && s.skillTicks > 0,
+      clones: s.clones,
+      cloneVelocities: s.cloneVelocities,
       eatReady: s.eatCooldown <= 0,
       eats: s.eats,
     };

@@ -206,6 +206,22 @@ describe('MVP-FLY-05 eating', () => {
     expect(s.eats).toBe(2);
   });
 
+  it('hunger starts at 0.7, rises to full in 90 s and a meal resets it (MVP-UI-01)', () => {
+    const { world, flight } = setup(ON_SODA);
+    const s = fly(flight);
+    expect(s.hunger).toBe(0.7);
+    run(world, flight, 1.99);
+    expect(s.hunger).toBeCloseTo(0.7 + 1.99 / 90, 3);
+    run(world, flight, 0.02);
+    expect(s.eats).toBe(1);
+    expect(s.hunger).toBeLessThan(0.01);
+    run(world, flight, 9);
+    expect(s.hunger).toBeCloseTo(9 / 90, 2);
+    s.hunger = 0.99;
+    run(world, flight, 2);
+    expect(s.hunger).toBeLessThanOrEqual(1);
+  });
+
   it('no meal away from food or when the fly leaves before 2 s', () => {
     const far = setup(v3(1.15, 0.55 + P.radius, -1.8)); // right nightstand, no food
     expect(run(far.world, far.flight, 3).some((e) => e.type === 'FlyAte')).toBe(false);

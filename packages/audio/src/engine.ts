@@ -2,7 +2,13 @@ import { v3, type SimEvent, type V3 } from '@hvf/core';
 import { AmbienceScheduler, type AmbienceEvent } from './ambience.ts';
 import { type BuzzInput } from './buzz.ts';
 import { AUDIO_BUSES, DEFAULT_BUS_DB, PAUSE_FADE_SECONDS, dbToGain, type AudioBus } from './mix.ts';
-import { cueForEvent, type SoundCue } from './materials.ts';
+import {
+  cueForEvent,
+  surfaceMaterialTable,
+  type SoundCue,
+  type SurfaceMaterialTable,
+  type SurfaceSoundSource,
+} from './materials.ts';
 import { BuzzVoice, makeNoise, playCue, playVoice, setPanner } from './synth.ts';
 import { VoiceScheduler, type VoiceEvent, type VoiceState } from './voice.ts';
 
@@ -20,6 +26,7 @@ export interface EngineOptions {
 export class AudioEngine {
   private ctx: AudioContext | undefined;
   private readonly buses = new Map<AudioBus, GainNode>();
+  private surfaces: SurfaceMaterialTable = new Map();
   private readonly userDb = new Map<AudioBus, number>(
     AUDIO_BUSES.map((b) => [b, DEFAULT_BUS_DB[b]] as const),
   );
@@ -80,6 +87,11 @@ export class AudioEngine {
     if (!node) return;
     const db = this.userDb.get(bus) ?? 0;
     node.gain.value = this.muted.has(bus) ? 0 : dbToGain(db);
+  }
+
+  /** The map's surface materials, so impacts sound like what was hit (MVP-AUD-02). */
+  setSurfaces(surfaces: readonly SurfaceSoundSource[]): void {
+    this.surfaces = surfaceMaterialTable(surfaces);
   }
 
   setBusVolumeDb(bus: AudioBus, db: number): void {
@@ -146,7 +158,7 @@ export class AudioEngine {
   /** Plays what a sim event sounds like, if anything. Returns the cue played. */
   onEvent(event: SimEvent): SoundCue | null {
     if (event.type === 'HandPain' || event.type === 'SelfSlap') this.playVoiceEvent('pain');
-    const cue = cueForEvent(event);
+    const cue = cueForEvent(event, this.surfaces);
     if (cue) this.playCue(cue);
     return cue;
   }

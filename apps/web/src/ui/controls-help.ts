@@ -49,6 +49,7 @@ export const FLY_HELP: Readonly<Record<Device, readonly HelpRow[]>> = {
     ['help.fly.boost', 'help.fly.boost.kbm'],
     ['help.fly.land', 'help.fly.land.kbm'],
     ['help.fly.buzz', 'help.fly.buzz.kbm'],
+    ['action.fly.skill', 'help.fly.skill.kbm'],
     ['help.common', 'help.common.kbm'],
   ],
   pad: [
@@ -57,6 +58,7 @@ export const FLY_HELP: Readonly<Record<Device, readonly HelpRow[]>> = {
     ['help.fly.boost', 'help.fly.boost.pad'],
     ['help.fly.land', 'help.fly.land.pad'],
     ['help.fly.buzz', 'help.fly.buzz.pad'],
+    ['action.fly.skill', 'help.fly.skill.pad'],
     ['help.common', 'help.common.pad'],
   ],
   touch: [
@@ -65,6 +67,7 @@ export const FLY_HELP: Readonly<Record<Device, readonly HelpRow[]>> = {
     ['help.fly.boost', 'help.fly.boost.touch'],
     ['help.fly.land', 'help.fly.land.touch'],
     ['help.fly.buzz', 'help.fly.buzz.touch'],
+    ['action.fly.skill', 'help.fly.skill.touch'],
     ['help.common', 'help.common.touch'],
   ],
 };

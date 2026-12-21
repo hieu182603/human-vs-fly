@@ -102,7 +102,7 @@ sequenceDiagram
 
 - Giao tiếp bằng `postMessage` với buffer transferable. Không cần `SharedArrayBuffer`, nên không cần header COOP/COEP và nhúng được vào iframe của itch.io (TDD 1.2).
 - Kiểu message nằm ở `packages/sim/src/protocol.ts`.
-- Layout snapshot: header `[tick, agentCount]`, mỗi agent `[id, role, px, py, pz, qx, qy, qz, qw]`. Kèm theo là buffer pose (`Simulation.writePose`, layout ở `packages/core/src/pose.ts`): đồng hồ trận, 19 capsule mỗi bàn tay, trạng thái ruồi (thể lực, âm lượng, số lần ăn) và tư thế người.
+- Snapshot có header `[tick, agentCount]`, mỗi agent có dạng `[id, role, px, py, pz, qx, qy, qz, qw]`. Buffer pose đi kèm chứa đồng hồ trận, 19 capsule mỗi bàn tay, trạng thái ruồi, tư thế người và đạo cụ. Mỗi ruồi có thêm loài, thời gian hiệu lực, hồi chiêu, vị trí phát hiệu ứng và tọa độ ba phân thân. Xem `Simulation.writePose` và `packages/core/src/pose.ts`.
 - Va chạm với map: `@hvf/maps` đổi map thành danh sách hộp tĩnh (`StaticBox` trong core), nên flight, hands và hit va chạm với phòng mà không phụ thuộc schema map.
 - Có thể chạy sim ngay trên main thread cho máy yếu (TDD 3.2): `Simulation` không phụ thuộc worker.
 
@@ -121,6 +121,21 @@ sequenceDiagram
 | 9    | `replay`     | 120 Hz             | Ghi Command + state hash vào ring buffer       |
 
 Thứ tự là một phần của tính deterministic: đổi thứ tự cần ADR mới.
+
+### Kỹ năng của ruồi
+
+Mỗi trận có một lựa chọn loài ruồi, áp dụng cho cả ruồi do người chơi điều khiển và ruồi AI. Bản lưu cũ mặc định dùng ruồi nhà. Phím **Q**, nút **B** trên tay cầm và nút **Kỹ năng** trên màn hình cảm ứng đều tăng `skillSeq` trong lệnh của ruồi. Lệnh vẫn dài 32 byte. Người chơi vai người vẫn dùng **Q** để xua tay.
+
+| Loài          | Kỹ năng          | Hiệu lực                                                            | Hồi chiêu |
+| ------------- | ---------------- | ------------------------------------------------------------------- | --------- |
+| Ruồi nhà      | Lướt chớp nhoáng | Lướt khoảng 0,87 m theo hướng di chuyển và dừng khi gặp vật cản     | 5 giây    |
+| Nhặng xanh    | Giáp sinh học    | Chặn một cú đập hoặc vỗ hai tay trong 2 giây. Vẫn có thể bị bắt     | 15 giây   |
+| Ruồi cát      | Tàng hình        | Gần như vô hình trong 3 giây, vẫn phát tiếng vo ve và có thể bị đập | 12 giây   |
+| Ruồi trái cây | Phân thân        | Ba bản sao bay tách ra trong 4 giây. Chỉ ruồi thật có thể bị đập    | 18 giây   |
+
+`@hvf/flight` xử lý lần nhấn mới và đếm thời gian một lần mỗi tick. Hồi chiêu bắt đầu ngay lúc kích hoạt. Kỹ năng không tốn thể lực. Giữ nút hoặc nhấn khi đang hồi chiêu không tự kích hoạt khi hết thời gian chờ. Các thông số nằm trong `packages/core/src/skills.ts`.
+
+`@hvf/hit` ghi nhận cú đánh đã phá giáp để các lần kiểm tra va chạm tiếp theo của cùng cú đánh không gây thêm sát thương. `@hvf/perception` đưa phân thân vào tầm nhìn của AI và giảm độ tương phản của ruồi tàng hình. Hiệu ứng và HUD đọc dữ liệu từ pose để khớp với lúc tạm dừng và phát lại. Có thể thêm `?debug` vào địa chỉ game để xem thông số kỹ thuật trong trận.
 
 ## 5. Ngân sách hiệu năng
 

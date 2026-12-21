@@ -21,6 +21,7 @@ import {
   vScale,
   vSub,
   type SimEvent,
+  type FlySpecies,
   type V3,
   type WorldState,
 } from '@hvf/core';
@@ -74,10 +75,15 @@ const RAGE_EXACT: HandParams = (() => {
 })();
 let activeParams: HandParams = EXACT;
 
-function rig(fly: V3, handParams: HandParams = activeParams, seed = 1): Rig {
+function rig(
+  fly: V3,
+  handParams: HandParams = activeParams,
+  seed = 1,
+  species: FlySpecies = 'housefly',
+): Rig {
   const world = createWorld(seed, [
     { role: 'human', controller: 'ai', spawn: [HUMAN.x, HUMAN.y, HUMAN.z] },
-    { role: 'fly', controller: 'ai', spawn: [fly.x, fly.y, fly.z] },
+    { role: 'fly', controller: 'ai', spawn: [fly.x, fly.y, fly.z], species },
   ]);
   const hands = createHandsSystem(boxes, handParams);
   const flight = createFlightSystem(boxes);
@@ -147,6 +153,38 @@ function runStrike(
 
 const killed = (events: SimEvent[]): boolean => events.some((e) => e.type === 'HitConfirmed');
 const flyPos = (r: Rig): V3 => vFromArray(r.world.agents[1]?.position ?? [0, 0, 0]);
+
+describe('Chitin Armor', () => {
+  it('absorbs one complete strike, including the hold, but a second one kills', () => {
+    const aim = v3(-1.04, TOP, -1.64);
+    const r = rig(v3(aim.x, TOP + FLY_R, aim.z), EXACT, 1, 'bluebottle');
+    r.world.agents[1]?.command.set(
+      encodeCommand({
+        kind: CommandKind.Fly,
+        thrust: [0, 0, 0],
+        look: [0, 0, -1],
+        boost: 0,
+        flags: 0,
+        skillSeq: 1,
+      }),
+    );
+    placeAtHover(r, aim, true);
+    strike(r, aim, 0);
+    const first = runStrike(r);
+    expect(first.filter((e) => e.type === 'FlyArmorBroken')).toHaveLength(1);
+    expect(first.some((e) => e.type === 'FlyStunned' || e.type === 'HitConfirmed')).toBe(false);
+    expect(r.flight.get(1)?.skillTicks).toBe(0);
+    expect(r.flight.get(1)?.armorBreakTicks).toBeGreaterThan(0);
+    for (let t = 0; t < 60; t++) {
+      for (let i = 0; i < SUBSTEPS_PER_TICK; i++) substep(r, i);
+      r.world.tick++;
+    }
+    expect(r.flight.get(1)?.mode).toBe('landed');
+    placeAtHover(r, aim, true);
+    strike(r, aim, 0, 2);
+    expect(killed(runStrike(r))).toBe(true);
+  });
+});
 
 describe.each([
   { name: 'normal', params: EXACT },

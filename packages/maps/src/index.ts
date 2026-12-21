@@ -1,4 +1,4 @@
-import type { StaticBox } from '@hvf/core';
+import { SURFACE_MATERIALS, type StaticBox, type SurfaceMaterial } from '@hvf/core';
 
 /**
  * Map data. Every map declares landing surfaces, food sources, dark zones, breakables and human
@@ -17,6 +17,8 @@ export interface Surface {
   /** Hard surfaces let a strike pinch the fly; soft ones (blanket) absorb it. */
   readonly hardness: 'hard' | 'soft';
   readonly landable: boolean;
+  /** What it is made of, for the impact sound (MVP-AUD-02). Every map in MAPS must name it. */
+  readonly material?: SurfaceMaterial;
   /**
    * How well a fly stands out against this surface, 0..1 (1: a dark fly on white linen, 0: invisible).
    * Perception uses it for the human's chance to see a fly (MVP-AIH-01). 0.8 when left out.
@@ -169,6 +171,9 @@ export function validateMap(map: MapDefinition): string[] {
     ids.add(item.id);
   }
   for (const s of map.surfaces) if (!boxValid(s.box)) errors.push(`surface ${s.id}: invalid box`);
+  for (const s of map.surfaces)
+    if (s.material !== undefined && !SURFACE_MATERIALS.includes(s.material))
+      errors.push(`surface ${s.id}: unknown material ${s.material}`);
   for (const z of map.darkZones)
     if (z.light < 0 || z.light > 1) errors.push(`dark zone ${z.id}: light must be 0..1`);
   for (const f of map.food)
@@ -310,24 +315,28 @@ export const GRAYBOX_ROOM: MapDefinition = {
       id: 'floor',
       box: { min: [-2, -0.05, -1.5], max: [2, 0, 1.5] },
       hardness: 'hard',
+      material: 'wood',
       landable: true,
     },
     {
       id: 'ceiling',
       box: { min: [-2, 2.7, -1.5], max: [2, 2.75, 1.5] },
       hardness: 'hard',
+      material: 'wall',
       landable: true,
     },
     {
       id: 'table',
       box: { min: [-0.6, 0.72, -0.4], max: [0.6, 0.75, 0.4] },
       hardness: 'hard',
+      material: 'wood',
       landable: true,
     },
     {
       id: 'wall-n',
       box: { min: [-2, 0, -1.55], max: [2, 2.7, -1.5] },
       hardness: 'hard',
+      material: 'wall',
       landable: true,
     },
   ],
@@ -364,9 +373,10 @@ const box = (
   min: Vec3,
   max: Vec3,
   hardness: 'hard' | 'soft',
+  material: SurfaceMaterial,
   contrast = 0.8,
   landable = true,
-): Surface => ({ id, box: { min, max }, hardness, landable, contrast });
+): Surface => ({ id, box: { min, max }, hardness, material, landable, contrast });
 
 /**
  * Phase 0 bedroom gray box: the MVP room (spec MVP-MAP-01, 3.5 x 2.7 x 4 m) built from plain
@@ -379,28 +389,28 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
   name: 'Phòng ngủ (khối xám)',
   bounds: { min: [-1.75, 0, -2], max: [1.75, 2.7, 2] },
   surfaces: [
-    box('floor', [-1.75, -0.05, -2], [1.75, 0, 2], 'hard', 0.6),
-    box('ceiling', [-1.75, 2.7, -2], [1.75, 2.75, 2], 'hard', 0.85),
-    box('wall-north', [-1.8, 0, -2.05], [1.8, 2.7, -2], 'hard', 0.8),
-    box('wall-south', [-1.8, 0, 2], [1.8, 2.7, 2.05], 'hard', 0.8),
-    box('wall-west', [-1.8, 0, -2], [-1.75, 2.7, 2], 'hard', 0.8),
-    box('wall-east', [1.75, 0, -2], [1.8, 2.7, 2], 'hard', 0.8),
-    box('headboard', [-0.85, 0, -2], [0.85, 1.05, -1.94], 'hard', 0.5),
-    box('mattress', [-0.8, 0.2, -1.94], [0.8, 0.5, 0.06], 'soft', 0.8),
-    box('blanket', [-0.8, 0.5, -1.2], [0.8, 0.54, 0.06], 'soft', 0.7),
+    box('floor', [-1.75, -0.05, -2], [1.75, 0, 2], 'hard', 'wood', 0.6),
+    box('ceiling', [-1.75, 2.7, -2], [1.75, 2.75, 2], 'hard', 'wall', 0.85),
+    box('wall-north', [-1.8, 0, -2.05], [1.8, 2.7, -2], 'hard', 'wall', 0.8),
+    box('wall-south', [-1.8, 0, 2], [1.8, 2.7, 2.05], 'hard', 'wall', 0.8),
+    box('wall-west', [-1.8, 0, -2], [-1.75, 2.7, 2], 'hard', 'wall', 0.8),
+    box('wall-east', [1.75, 0, -2], [1.8, 2.7, 2], 'hard', 'wall', 0.8),
+    box('headboard', [-0.85, 0, -2], [0.85, 1.05, -1.94], 'hard', 'wood', 0.5),
+    box('mattress', [-0.8, 0.2, -1.94], [0.8, 0.5, 0.06], 'soft', 'fabric', 0.8),
+    box('blanket', [-0.8, 0.5, -1.2], [0.8, 0.54, 0.06], 'soft', 'fabric', 0.7),
     // A ridge of the blanket: its foot-side face is a fold the fly can hide in.
-    box('blanket-fold', [-0.5, 0.54, -0.7], [0.5, 0.6, -0.5], 'soft', 0.7),
-    box('pillow', [-0.7, 0.5, -1.9], [0.7, 0.62, -1.5], 'soft', 1),
-    box('nightstand-left', [-1.4, 0, -2], [-0.9, 0.55, -1.55], 'hard', 0.5),
-    box('nightstand-right', [0.9, 0, -2], [1.4, 0.55, -1.55], 'hard', 0.5),
-    box('lamp-base', [1.2, 0.55, -1.93], [1.3, 0.85, -1.83], 'hard', 0.5),
-    box('lamp-shade', [1.13, 0.85, -2], [1.37, 1.03, -1.76], 'hard', 0.9),
-    box('soda-glass', [-1.21, 0.55, -1.81], [-1.15, 0.67, -1.75], 'hard', 0.6),
-    box('phone', [0.98, 0.55, -1.76], [1.06, 0.558, -1.6], 'hard', 0.3),
-    box('wardrobe', [-1.75, 0, 0.6], [-1.15, 2.1, 1.8], 'hard', 0.4),
+    box('blanket-fold', [-0.5, 0.54, -0.7], [0.5, 0.6, -0.5], 'soft', 'fabric', 0.7),
+    box('pillow', [-0.7, 0.5, -1.9], [0.7, 0.62, -1.5], 'soft', 'fabric', 1),
+    box('nightstand-left', [-1.4, 0, -2], [-0.9, 0.55, -1.55], 'hard', 'wood', 0.5),
+    box('nightstand-right', [0.9, 0, -2], [1.4, 0.55, -1.55], 'hard', 'wood', 0.5),
+    box('lamp-base', [1.2, 0.55, -1.93], [1.3, 0.85, -1.83], 'hard', 'plastic', 0.5),
+    box('lamp-shade', [1.13, 0.85, -2], [1.37, 1.03, -1.76], 'hard', 'plastic', 0.9),
+    box('soda-glass', [-1.21, 0.55, -1.81], [-1.15, 0.67, -1.75], 'hard', 'glass', 0.6),
+    box('phone', [0.98, 0.55, -1.76], [1.06, 0.558, -1.6], 'hard', 'plastic', 0.3),
+    box('wardrobe', [-1.75, 0, 0.6], [-1.15, 2.1, 1.8], 'hard', 'wood', 0.4),
     // The curtain hangs 6 cm off the east wall, so a fly can hide in the gap behind it.
-    box('curtain', [1.61, 0.3, -0.8], [1.69, 2.4, 0.8], 'soft', 0.5),
-    box('ceiling-lamp', [-0.2, 2.55, -0.2], [0.2, 2.7, 0.2], 'hard', 0.9),
+    box('curtain', [1.61, 0.3, -0.8], [1.69, 2.4, 0.8], 'soft', 'fabric', 0.5),
+    box('ceiling-lamp', [-0.2, 2.55, -0.2], [0.2, 2.7, 0.2], 'hard', 'plastic', 0.9),
   ],
   food: [{ id: 'soda', position: [-1.18, 0.68, -1.78], prop: 'glass' }],
   darkZones: [

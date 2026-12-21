@@ -2,6 +2,7 @@ import {
   SIM_HZ,
   SeededRng,
   type AgentSpec,
+  type FlySpecies,
   type Role,
   type SimEvent,
   type SimSystem,
@@ -506,6 +507,7 @@ export function planMatch(
   playerRole: PlayerRole,
   durationSeconds: number = DEFAULT_MATCH_SECONDS,
   difficulty: Difficulty = DEFAULT_DIFFICULTY,
+  species: FlySpecies = 'housefly',
 ): PlannedMatch {
   if (map.flySpawns.length === 0) throw new Error(`map ${map.id} has no fly spawns`);
   const rng = new SeededRng((seed ^ 0x5f1a7) >>> 0);
@@ -521,7 +523,12 @@ export function planMatch(
         spawn: map.humanStart,
         posture: 'lying',
       },
-      { role: 'fly', controller: playerRole === 'fly' ? 'local-player' : 'ai', spawn: flySpawn },
+      {
+        role: 'fly',
+        controller: playerRole === 'fly' ? 'local-player' : 'ai',
+        spawn: flySpawn,
+        species,
+      },
     ],
     config: { durationSeconds, countdownSeconds: COUNTDOWN_SECONDS, difficulty },
   };

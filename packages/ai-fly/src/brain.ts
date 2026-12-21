@@ -157,6 +157,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
   const strikes: { tick: number; side: 'left' | 'right' }[] = [];
   let dodge: Dodge | null = null;
   let dodgeUntil = 0;
+  let skillSeq = 0;
   let dodgeAway: V3 = UP;
   let lastDodgeAt = -1e9;
   let hoverUntil = 0;
@@ -196,6 +197,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     log,
     think,
     hashState(h) {
+      h.u32(skillSeq);
       h.u32(FLY_BEHAVIOURS.indexOf(behaviour)).u32(tick).u32(log.dodges.length).u32(strikes.length);
       h.u32(sortieUntil).u32(nextPass).u32(passUntil);
       h.u32(visitedFace ? 1 : 0);
@@ -337,6 +339,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
   function cmd(flags: number, thrust: FlyCommand['thrust'], look: V3, boost = 0): FlyCommand {
     return {
       kind: CommandKind.Fly,
+      skillSeq,
       flags,
       thrust,
       look: [look.x, look.y, look.z],
@@ -742,6 +745,8 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
       lastDodgeAt = tick;
       dodgeAway = d.away;
       dodgeUntil = tick + ticksOf(0.6);
+      // Spend the same press as a player only after the ordinary looming reaction delay.
+      if (self.skillReady) skillSeq = (skillSeq + 1) & 0x7fff;
       log.dodges.push({
         detectedTick: d.detectedTick,
         executedTick: tick,

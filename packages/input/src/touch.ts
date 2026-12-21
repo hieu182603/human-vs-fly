@@ -19,7 +19,7 @@ import { DEFAULT_FLY_KEYS } from './bindings.ts';
  * strike (swipe speed is the power), two fingers moving toward each other clap, a finger held
  * still grabs while it stays down. Slow drags turn the camera. Buttons: wave, stand up, light,
  * crouch, pause. Fly: virtual stick (left), drag to look (right), buttons up, down, boost, land,
- * buzz.
+ * buzz, skill.
  */
 
 /** Swipe speed in screen heights (shorter side) per second. */
@@ -43,7 +43,7 @@ export const MIN_TOUCH_TARGET = 44;
 export const STICK_RADIUS = 0.16;
 
 export type HumanTouchButton = 'wave' | 'sitUp' | 'interact' | 'crouch';
-export type FlyTouchButton = 'up' | 'down' | 'boost' | 'land' | 'buzz';
+export type FlyTouchButton = 'up' | 'down' | 'boost' | 'land' | 'buzz' | 'skill';
 
 interface Finger {
   readonly id: number;
@@ -290,6 +290,8 @@ export class VirtualStick {
 export class TouchFly {
   yaw = 0;
   pitch = 0;
+  /** Forward the press immediately, including taps shorter than a frame. */
+  onSkill?: () => void;
   readonly stick = new VirtualStick();
   private readonly buttons = new Set<FlyTouchButton>();
   private lookId = -1;
@@ -303,6 +305,7 @@ export class TouchFly {
   }
 
   setButton(name: FlyTouchButton, on: boolean): void {
+    if (name === 'skill' && on && !this.buttons.has(name)) this.onSkill?.();
     if (on) this.buttons.add(name);
     else this.buttons.delete(name);
   }
