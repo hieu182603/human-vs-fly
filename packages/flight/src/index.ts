@@ -286,6 +286,8 @@ const WORLD_UP = v3(0, 1, 0);
 const SKIN = 1e-6;
 /** A resting fly counts as touching a surface within this distance of its sphere. */
 const REST_TOLERANCE = 0.0005;
+/** A flying fly that meets a surface slower than this along its normal slides instead of bouncing, m/s. */
+const GRAZE_SPEED = 0.5;
 
 function readPos(world: WorldState, agent: AgentId): V3 {
   const a = world.agents[agent];
@@ -389,6 +391,19 @@ export function createFlightSystem(
       return;
     }
     const vn = vDot(s.vel, hit.normal);
+    if (s.mode === 'flying' && -vn <= GRAZE_SPEED) {
+      // A graze: drop the velocity into the surface and slide along it for the rest of the
+      // substep, so a fly skimming a wall or the floor keeps its speed instead of sticking.
+      s.vel = vMad(s.vel, hit.normal, -vn);
+      const rest = vScale(s.vel, dt * (1 - hit.t));
+      const again = sweepSphere(boxes, at, rest, params.radius);
+      writePose(
+        world,
+        s,
+        again ? vMad(vMad(at, rest, again.t), again.normal, SKIN) : vAdd(at, rest),
+      );
+      return;
+    }
     // Remove the velocity into the surface and bounce a little; keep most of the slide.
     s.vel = vMad(s.vel, hit.normal, -(1 + params.bounceRestitution) * vn);
     s.vel = vScale(s.vel, 0.8);
@@ -447,21 +462,19 @@ export function createFlightSystem(
     const w = s.wind;
     const windy = w.x !== 0 || w.y !== 0 || w.z !== 0;
     const rel = windy ? vSub(s.vel, w) : s.vel;
-    let accel = vScale(thrust, aMax);
-    if (assist && vLen(thrust) < 0.05) {
-      // Flight assist: with no input, brake to a hover in the air (MVP-FLY-01).
-      accel = vScale(rel, -1 / ctx.dt);
-    }
-    accel = vMad(accel, rel, -params.linearDrag);
-    accel = vClampLen(accel, aMax);
-
     const speed = vLen(rel);
     let nextRel: V3;
-    if (speed > cap) {
+    if (assist) {
+      // Flight assist (MVP-FLY-01): steer the air velocity straight to where the keys point, at
+      // the acceleration limit. No input brakes to a hover; a turn leaves no sideways drift.
+      const want = vLen(thrust) < 0.05 ? v3(0, 0, 0) : vScale(thrust, cap);
+      nextRel = vAdd(rel, vClampLen(vSub(want, rel), aMax * ctx.dt));
+    } else if (speed > cap) {
       // Above the cap (boost released): slow down along the motion at the maximum rate.
       const next = speed - aMax * ctx.dt;
       nextRel = vScale(rel, (next > cap ? next : cap) / speed);
     } else {
+      const accel = vClampLen(vMad(vScale(thrust, aMax), rel, -params.linearDrag), aMax);
       // Projection onto the speed ball keeps |dv| <= aMax * dt (the ball is convex).
       nextRel = vClampLen(vMad(rel, accel, ctx.dt), cap);
     }

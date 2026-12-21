@@ -108,13 +108,15 @@ describe('MVP-FLY-01 flight model', () => {
         const p = pos(world);
         for (const b of boxes) minClearance = Math.min(minClearance, pointBoxDistance(b, p));
         if (s.mode === 'flying' && prevMode === 'flying') {
-          // Only substeps without a collision: there the position follows the new velocity.
+          // Only substeps without a collision: there the position follows the new velocity and
+          // the fly is clear of every surface (sliding along one is a contact force, not thrust).
+          const touching = boxes.some((b) => pointBoxDistance(b, p) < P.radius + 1e-5);
           const expected = {
             x: prevPos.x + s.vel.x * SUBSTEP_SECONDS,
             y: prevPos.y + s.vel.y * SUBSTEP_SECONDS,
             z: prevPos.z + s.vel.z * SUBSTEP_SECONDS,
           };
-          if (vDist(expected, p) < 1e-12) {
+          if (!touching && vDist(expected, p) < 1e-12) {
             maxSpeed = Math.max(maxSpeed, vLen(s.vel));
             maxAccel = Math.max(maxAccel, vLen(vSub(s.vel, prevVel)) / SUBSTEP_SECONDS);
             checked++;
@@ -163,6 +165,39 @@ describe('MVP-FLY-01 flight model', () => {
       if (assistOff) expect(vLen(s.vel)).toBeGreaterThan(0.5);
       else expect(vLen(s.vel)).toBeLessThan(1e-6);
     }
+  });
+
+  it('flight assist steers the velocity onto the new heading after a turn, with no sideways drift', () => {
+    for (const assistOff of [false, true]) {
+      const { world, flight } = setup(v3(0, 1.4, 0.5));
+      const s = flight.get(0);
+      if (!s) throw new Error('no fly state');
+      const flags = assistOff ? FlyFlag.AssistOff : 0;
+      world.agents[0]?.command.set(flyCommand({ flags, thrust: [0, 0, 1], look: [1, 0, 0] }));
+      for (let t = 0; t < 30; t++) tick(world, flight);
+      expect(s.vel.x).toBeGreaterThan(1.4);
+      // Turn 90 degrees and keep flying forward for 0.15 s.
+      world.agents[0]?.command.set(flyCommand({ flags, thrust: [0, 0, 1], look: [0, 0, -1] }));
+      for (let t = 0; t < Math.round(0.15 / TICK_SECONDS); t++) tick(world, flight);
+      if (assistOff) expect(Math.abs(s.vel.x)).toBeGreaterThan(0.3);
+      else {
+        expect(Math.abs(s.vel.x)).toBeLessThan(1e-6);
+        expect(s.vel.z).toBeCloseTo(-P.cruiseSpeed, 6);
+      }
+    }
+  });
+
+  it('slides along a surface it grazes instead of sticking to it', () => {
+    const { world, flight } = setup(v3(0, 0.05, 1));
+    const s = flight.get(0);
+    if (!s) throw new Error('no fly state');
+    // Fly forward and down into the floor, faster than a landing.
+    world.agents[0]?.command.set(flyCommand({ thrust: [0, -0.6, 1], look: [0, 0, -1] }));
+    for (let t = 0; t < Math.round(0.4 / TICK_SECONDS); t++) tick(world, flight);
+    expect(s.mode).toBe('flying');
+    expect(pos(world).y).toBeCloseTo(P.radius, 3);
+    expect(-s.vel.z).toBeGreaterThan(1);
+    expect(pos(world).z).toBeLessThan(1 - 0.3);
   });
 });
 

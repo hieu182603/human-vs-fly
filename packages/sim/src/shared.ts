@@ -35,6 +35,6 @@ export function humanPoint(
  * The Node test and the Playwright test in Chromium both compare against it, so Node and the
  * browser are proven to produce the same state on every tick (MVP-TECH-01). When a change to the
  * sim legitimately changes the result, update the hash here in the same commit.
- * Last change: the fly's species and skill state now participate in every tick hash.
+ * The bedroom now includes the desk, monitor and chair in addition to assisted flight and sliding.
  */
-export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 3559423749 } as const;
+export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 3358753622 } as const;

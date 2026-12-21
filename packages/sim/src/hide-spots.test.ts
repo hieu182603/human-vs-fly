@@ -20,6 +20,8 @@ import { BEDROOM_GRAYBOX, toStaticBoxes, type HideSpot } from '@hvf/maps';
 
 const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
 const UP = v3(0, 1, 0);
+/** How close counts as reaching an entry point; well under the 6 cm gap behind the curtain. */
+const ENTRY_REACH = 0.02;
 const toV3 = (p: readonly [number, number, number]): V3 => v3(p[0], p[1], p[2]);
 
 /**
@@ -75,7 +77,7 @@ function enterAndLeave(spot: HideSpot): void {
   r.tick();
   // In: through the entries, then onto the face with the land key held.
   for (const e of entry)
-    expect(r.fly_to(e, 0.06, 6), `${spot.id} entry ${e.x},${e.y},${e.z}`).toBe(true);
+    expect(r.fly_to(e, ENTRY_REACH, 6), `${spot.id} entry ${e.x},${e.y},${e.z}`).toBe(true);
   const at = toV3(spot.position);
   for (let i = 0; i < 6 * 120 && r.fly.mode !== 'landed'; i++) {
     const d = vNorm(vSub(at, r.pos()), UP);
@@ -94,7 +96,7 @@ function enterAndLeave(spot: HideSpot): void {
     r.tick();
   }
   for (const e of [...entry].reverse())
-    expect(r.fly_to(e, 0.06, 6), `${spot.id} out via ${e.x},${e.y},${e.z}`).toBe(true);
+    expect(r.fly_to(e, ENTRY_REACH, 6), `${spot.id} out via ${e.x},${e.y},${e.z}`).toBe(true);
   expect(r.fly.mode).toBe('flying');
   expect(r.events.some((e) => e.type === 'FlyStunned' || e.type === 'FlyCaught')).toBe(false);
 }
