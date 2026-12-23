@@ -10,6 +10,9 @@ import {
   type Vec3,
 } from '@hvf/core';
 import { createFlyView } from './fly-view.ts';
+import { shippedModels } from './test-models.ts';
+
+const models = await shippedModels();
 
 function ability(species: FlySpecies, changes: Partial<PoseFly> = {}): PoseFly {
   const config = FLY_SKILLS[species];
@@ -25,7 +28,7 @@ function ability(species: FlySpecies, changes: Partial<PoseFly> = {}): PoseFly {
 
 function setup() {
   const scene = new THREE.Scene();
-  const fly = createFlyView(scene);
+  const fly = createFlyView(scene, models.flies);
   fly.group.position.set(1, 2, 3.25);
   const camera = new THREE.PerspectiveCamera(70, 1.5, 0.002, 50);
   const visible = (name: string) => {
@@ -85,6 +88,19 @@ describe('fly ability effects', () => {
     fly.setView(null, camera, false);
     expect(visible('fly-halo')).toHaveLength(1);
     expect(visible('skill-burst')).toHaveLength(0);
+  });
+
+  it('fades the finding marker out up close, so it never covers the model', () => {
+    const { fly, camera, visible } = setup();
+    fly.update(ability('housefly', { skillTicks: 0, cooldownTicks: 0 }), 30);
+    const opacity = (distance: number): number => {
+      camera.position.copy(fly.group.position).add(new THREE.Vector3(0, 0, distance));
+      fly.setView(null, camera, false);
+      const [marker] = visible('fly-halo');
+      return ((marker as THREE.Mesh).material as THREE.Material).opacity;
+    };
+    expect(opacity(0.3)).toBe(0);
+    expect(opacity(2)).toBeGreaterThan(0.1);
   });
 
   it('renders all decoys at the simulated positions even with reduced motion and releases them on replay seek', () => {

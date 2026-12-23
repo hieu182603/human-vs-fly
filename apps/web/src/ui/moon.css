@@ -1,10 +1,10 @@
 /* Each sheet holds four equal scenes. Keep a small bleed inside each quadrant. */
 #screens,
 #loading {
-  --menu-art: url('../../../../assets/source/ui/concepts/moon/menu.png');
-  --match-art: url('../../../../assets/source/ui/concepts/moon/match.png');
-  --end-art: url('../../../../assets/source/ui/concepts/moon/final.png');
-  --cover-art: url('../../../../assets/source/ui/concepts/main-menu-hosting.png');
+  --menu-art: url('./art/menu.webp');
+  --match-art: url('./art/match.webp');
+  --end-art: url('./art/final.webp');
+  --cover-art: url('./art/cover.webp');
   --left: 0.5%;
   --right: 99.5%;
   --shade: linear-gradient(90deg, #020d29e8, #06143897 43%, transparent 78%);

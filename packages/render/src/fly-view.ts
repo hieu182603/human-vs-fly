@@ -8,13 +8,17 @@ import {
   type PoseFly,
 } from '@hvf/core';
 import type { CameraMode } from './camera.ts';
+import { createFlyRig, type FlyRig } from './fly-rig.ts';
+import type { FlyModels } from './models.ts';
 
-const PALETTE: Record<FlySpecies, { shell: number; light: number }> = {
-  housefly: { shell: 0x363d49, light: 0x87edff },
-  bluebottle: { shell: 0x087e9a, light: 0x56ffd8 },
-  sandfly: { shell: 0xba8045, light: 0xffda81 },
-  fruitfly: { shell: 0xdb6222, light: 0xff973c },
+const LIGHT: Record<FlySpecies, number> = {
+  housefly: 0x87edff,
+  bluebottle: 0x56ffd8,
+  sandfly: 0xffda81,
+  fruitfly: 0xff973c,
 };
+const HALO_OPACITY = 0.16;
+const DEAD_TINT = 0xb04040;
 const FORWARD = new THREE.Vector3(0, 0, -1);
 const Z = new THREE.Vector3(0, 0, 1);
 
@@ -77,59 +81,76 @@ function edgeRays(): THREE.BufferGeometry {
 }
 
 /** Render exclusively from pose time so pauses, replay seeks and dropped frames agree. */
-export function createFlyView(scene: THREE.Object3D) {
+export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
   const ball = new THREE.SphereGeometry(1, 14, 9);
-  const shell = new THREE.MeshStandardMaterial({ roughness: 0.4 });
-  const wing = new THREE.MeshBasicMaterial({
-    color: 0xdceafa,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-  });
-  const halo = glow(0xffd24a, 0.16);
-  const shimmer = glow(PALETTE.sandfly.light);
+  const halo = glow(0xffd24a, HALO_OPACITY);
+  const shimmer = glow(LIGHT.sandfly);
+  /** The body turns red once the fly is dead. */
+  const deadBodies = new Map<FlySpecies, THREE.MeshStandardMaterial>();
+  function deadBody(species: FlySpecies, body: THREE.MeshStandardMaterial): THREE.Material {
+    let dead = deadBodies.get(species);
+    if (!dead) {
+      dead = body.clone();
+      dead.color.setHex(DEAD_TINT);
+      deadBodies.set(species, dead);
+    }
+    return dead;
+  }
   function model(name: string) {
     const group = new THREE.Group();
     group.name = name;
-    const body = new THREE.Mesh<THREE.SphereGeometry, THREE.Material>(ball, shell);
-    body.scale.set(0.00225, 0.0019, 0.004);
-    const head = new THREE.Mesh<THREE.SphereGeometry, THREE.Material>(ball, shell);
-    head.scale.set(0.0018, 0.0016, 0.0015);
-    head.position.set(0, 0.0003, -0.0045);
-    const left = new THREE.Mesh(ball, wing);
-    left.scale.set(0.0036, 0.00016, 0.0016);
-    left.rotation.y = 0.55;
-    const right = left.clone();
-    right.rotation.y = -0.55;
-    const marker = new THREE.Mesh(ball, halo);
+    const marker = new THREE.Mesh(ball, halo.clone());
     marker.name = 'fly-halo';
     marker.scale.setScalar(0.012);
-    group.add(body, head, left, right, marker);
-    return { group, body, head, left, right, marker };
+    group.add(marker);
+    const rigs = new Map<FlySpecies, FlyRig>();
+    let shown: FlyRig | undefined;
+    /** Shows one species in the given wing pose; `material` replaces the model's own look. */
+    function draw(
+      species: FlySpecies,
+      flap: number | null,
+      alive: boolean,
+      material?: THREE.Material,
+    ): void {
+      let rig = rigs.get(species);
+      if (!rig) {
+        rig = createFlyRig(models[species]);
+        rigs.set(species, rig);
+        group.add(rig.object);
+      }
+      if (shown !== rig) {
+        if (shown) shown.object.visible = false;
+        rig.object.visible = true;
+        shown = rig;
+      }
+      rig.body.material = material ?? (alive ? rig.skin : deadBody(species, rig.skin));
+      rig.wings.material = material ?? rig.membrane;
+      rig.pose(flap);
+    }
+    return { group, marker, draw };
   }
   const fly = model('fly');
   // Only the local player's marker dims up close. Keep distant decoys easy to follow.
-  fly.marker.material = halo.clone();
   const { group } = fly;
   const copies = Array.from({ length: CLONE_COUNT }, (_, i) => {
     const copy = model('fly-copy');
     copy.group.visible = false;
-    return { ...copy, ghost: glow(PALETTE.housefly.light, 0.5 / (i + 1)) };
+    return { ...copy, ghost: glow(LIGHT.housefly, 0.5 / (i + 1)) };
   });
   const armor = new THREE.Group();
   armor.name = 'chitin-armor';
   armor.visible = false;
-  armor.add(new THREE.Mesh(ball, glow(PALETTE.bluebottle.light, 0.1)), lattice());
+  armor.add(new THREE.Mesh(ball, glow(LIGHT.bluebottle, 0.1)), lattice());
   group.add(armor);
 
   const flash = new THREE.Group();
-  const wave = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), glow(PALETTE.housefly.light));
+  const wave = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), glow(LIGHT.housefly));
   wave.name = 'dash-wave';
   wave.material.side = THREE.DoubleSide;
   const trail = new THREE.Group();
   trail.name = 'dash-trail';
   const streak = new THREE.ConeGeometry(0.00095, 1, 6).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
-  const ice = glow(PALETTE.housefly.light, 0.72);
+  const ice = glow(LIGHT.housefly, 0.72);
   for (const x of [-0.005, 0.005]) {
     const ray = new THREE.Mesh(streak, ice);
     ray.position.x = x;
@@ -163,7 +184,7 @@ export function createFlyView(scene: THREE.Object3D) {
     const sand = species === 'sandfly';
     const radius = (broken ? 0.013 : 0.003) + (sand ? 0.027 : 0.051) * (1 - (1 - t) ** 2);
     burst.position.copy(origin);
-    burst.material.color.setHex(PALETTE[species].light);
+    burst.material.color.setHex(LIGHT[species]);
     burst.material.opacity = 0.92 * (1 - t * t);
     for (let i = 0; i < burst.count; i++) {
       const angle = i * 2.4 + (sand ? t * 2 : 0);
@@ -195,33 +216,18 @@ export function createFlyView(scene: THREE.Object3D) {
     },
     update(pose: PoseFly, tick: number) {
       const { species, skillTicks, cooldownTicks, armorBreakTicks } = pose;
-      const palette = PALETTE[species];
       const age = FLY_SKILLS[species].cooldownSeconds - cooldownTicks / SIM_HZ;
       alive = pose.mode !== 4;
       active = alive && skillTicks > 0;
       dashing = active && species === 'housefly';
       cloaked = active && species === 'sandfly';
       origin.set(...pose.skillOrigin);
-      shell.color.setHex(alive ? palette.shell : 0x7a1f1f);
-      halo.color.setHex(palette.light);
-      fly.marker.material.color.copy(halo.color);
+      halo.color.setHex(LIGHT[species]);
+      for (const { marker } of [fly, ...copies]) marker.material.color.copy(halo.color);
       shimmer.opacity = 0.085 + 0.035 * Math.sin(age * 11);
-      fly.body.material = fly.head.material = cloaked ? shimmer : shell;
-      wing.opacity = cloaked ? 0.06 : 0.55;
-
-      const flap = pose.mode === 0 || pose.mode === 2 ? 0.42 * Math.sin(tick * 0.54) + 0.28 : 0;
-      function beat(left: THREE.Mesh, right: THREE.Mesh) {
-        left.position.set(
-          -0.0013 - 0.003 * Math.cos(flap),
-          0.0015 + 0.003 * Math.sin(flap),
-          0.0016,
-        );
-        right.position.copy(left.position);
-        right.position.x *= -1;
-        left.rotation.z = -flap;
-        right.rotation.z = flap;
-      }
-      beat(fly.left, fly.right);
+      const flying = pose.mode === 0 || pose.mode === 2;
+      const flap = flying ? 0.42 * Math.sin(tick * 0.54) + 0.28 : null;
+      fly.draw(species, flap, alive, cloaked ? shimmer : undefined);
       armor.visible = active && species === 'bluebottle';
       if (armor.visible) {
         armor.scale.setScalar(0.014 * Math.min(1, 0.54 + age * 6, 0.54 + skillTicks * 0.04));
@@ -249,9 +255,7 @@ export function createFlyView(scene: THREE.Object3D) {
         const clone = species === 'fruitfly' && active ? pose.clones[i] : undefined;
         c.group.visible = dashing || clone !== undefined;
         if (!c.group.visible) continue;
-        c.body.material = c.head.material = dashing ? c.ghost : shell;
-        c.left.material = c.right.material = dashing ? c.ghost : wing;
-        beat(c.left, c.right);
+        c.draw(species, flap, alive, dashing ? c.ghost : undefined);
         if (clone) {
           c.group.position.set(...clone);
           axis.subVectors(c.group.position, origin);
@@ -270,12 +274,15 @@ export function createFlyView(scene: THREE.Object3D) {
       burst.visible = species !== 'housefly' && burstTime < 1;
       if (burst.visible) scatter(Math.max(0, burstTime), species);
       pulse = Math.max(0, 1 - age / 0.38, armorBreakTicks / (SIM_HZ * ARMOR_BREAK_SECONDS));
-      rays.material.color.setHex(palette.light);
+      rays.material.color.setHex(LIGHT[species]);
     },
     setView(mode: CameraMode | null, camera: THREE.PerspectiveCamera, reduced: boolean) {
       group.visible = mode !== 'first';
-      // At chase-camera distance the marker would otherwise fill the entire wing span.
-      fly.marker.material.opacity = mode === 'third' ? 0.025 : halo.opacity;
+      // The marker helps to find a distant fly; up close it would hide the model.
+      for (const { group: at, marker } of [fly, ...copies])
+        marker.material.opacity =
+          HALO_OPACITY *
+          THREE.MathUtils.smoothstep(at.position.distanceTo(camera.position), 0.5, 1.2);
       flash.visible = alive && !reduced;
       if (dashing) for (const c of copies) c.group.visible = !reduced;
       rays.visible = mode !== null && (pulse > 0 || (mode === 'first' && active));

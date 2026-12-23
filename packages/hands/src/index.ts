@@ -47,8 +47,7 @@ export * from './body.ts';
 /**
  * Reduced hand skeleton kept by the sim (TDD 3.6): palm plus 5 fingers x 3 phalanges. Each
  * phalanx is one capsule; the palm is four overlapping capsules (no gaps, so the palm is solid).
- * The render mesh follows this pose; in Phase 0 the render draws the capsules themselves as
- * placeholder blocks (the Blender hand comes later).
+ * The render puts each bone of the Blender hand on its capsule.
  */
 export const FINGERS = ['thumb', 'index', 'middle', 'ring', 'little'] as const;
 export const PHALANGES = ['proximal', 'middle', 'distal'] as const;

@@ -171,6 +171,16 @@ Server Node chạy chính `@hvf/sim` (package `@hvf/server` sẽ tạo ở Phase
 
 Blender (nguồn `.blend` trong Git LFS) → export `.glb` → `tools/asset-pipeline` (dedup, prune, weld, Meshopt) → texture KTX2 bằng `toktx` (KTX-Software) → `apps/web/public/maps/<map>/`. Mỗi asset ghi nguồn và license vào `assets/LICENSES.md`.
 
+**Người và ruồi.** `tools/asset-pipeline/src/build-actors.ts` đọc bản GLB xuất từ Blender trong `assets/source/animation/`, giảm số tam giác, bỏ các đoạn chuyển động có sẵn, tách đầu khỏi thân và ghi vào `apps/web/public/models/`. Ảnh của các mẫu này là WebP do Blender nén, chưa dùng KTX2, nên tải nhẹ nhưng tốn bộ nhớ card đồ hoạ hơn. Chạy lại khi mẫu gốc đổi:
+
+```bash
+BLENDER=<đường dẫn blender> node tools/asset-pipeline/src/build-actors.ts
+```
+
+`@hvf/render` không phát chuyển động dựng sẵn. Mỗi khung hình nó đặt từng xương theo capsule tay, đầu, ngực và hông của sim, nên bàn tay nhìn thấy trùng với bàn tay dùng để tính trúng. Tỉ lệ mẫu gốc (đầu to, tay chân ngắn) được co giãn theo cơ thể trong sim. `actors.test.ts` kiểm vị trí từng đốt ngón tay, kích thước đầu và kích thước ruồi.
+
+**Ảnh menu.** `build-menu-art.ts` nén ảnh duyệt trong `assets/source/ui/concepts/moon/` thành WebP trong `apps/web/src/ui/art/`.
+
 ## 9. Bản đồ MVP: phòng ngủ
 
 ![Phòng ngủ với đèn ngủ đang bật, nhìn từ cuối giường](phong-ngu.jpg)

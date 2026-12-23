@@ -28,7 +28,7 @@ export interface PostureShape {
   readonly eye: readonly [number, number, number];
   /** Centre of the head collision box. */
   readonly head: readonly [number, number, number];
-  /** Middle of the hips (for drawing the placeholder body). */
+  /** Middle of the hips (for drawing the body). */
   readonly hips: readonly [number, number, number];
 }
 

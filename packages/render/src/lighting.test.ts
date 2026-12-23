@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { POSE_HAND_CAPSULES, poseLength, snapshotLength } from '@hvf/core';
+import { poseLength, snapshotLength } from '@hvf/core';
 import { BEDROOM_GRAYBOX } from '@hvf/maps';
 import {
   addMapDebugBoxes,
@@ -15,6 +15,9 @@ import {
   lightLevelTotal,
   surfaceLook,
 } from './index.ts';
+import { shippedModels } from './test-models.ts';
+
+const models = await shippedModels();
 
 describe('MVP-PERF-02 renderer effects', () => {
   it('independently switches the street shadow and output tone mapping on a live rig', () => {
@@ -41,7 +44,7 @@ describe('MVP-PERF-02 renderer effects', () => {
 
   it('casts shadows from the human, hands and moving props onto the room', () => {
     const scene = new THREE.Scene();
-    const actors = createActorViews(scene);
+    const actors = createActorViews(scene, models);
     const agents = new Float32Array(snapshotLength(1));
     agents.set([0, 1, 0, 0]);
     const pose = new Float32Array(poseLength(1, 0, 0));
@@ -51,7 +54,9 @@ describe('MVP-PERF-02 renderer effects', () => {
     scene.traverse((obj) => {
       if (obj.castShadow) casters.push(obj);
     });
-    expect(casters).toHaveLength(2 + POSE_HAND_CAPSULES);
+    expect(casters.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['head-face', 'head-hair', 'body-skin', 'body-base']),
+    );
     const room = addMapDebugBoxes(scene, BEDROOM_GRAYBOX);
     createPropViews(scene, BEDROOM_GRAYBOX, room);
     expect(scene.getObjectByName('lamp-base')?.castShadow).toBe(true);
@@ -63,20 +68,25 @@ describe('MVP-PERF-02 renderer effects', () => {
 describe('MVP-MAP-02 three light states', () => {
   it('shows a flushed face in a Rage shot and restores it on exit', () => {
     const scene = new THREE.Scene();
-    const actors = createActorViews(scene);
+    const actors = createActorViews(scene, models);
     actors.update(new Float32Array([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1]), new Float32Array(0));
     const head = scene.getObjectByName('human-head');
-    if (!(head instanceof THREE.Mesh) || !(head.material instanceof THREE.MeshStandardMaterial))
-      throw new Error('missing face');
-    const base = head.material.color.clone();
+    const color = (name: string): THREE.Color => {
+      const mesh = scene.getObjectByName(name);
+      if (!(mesh instanceof THREE.Mesh)) throw new Error(`missing ${name}`);
+      return (mesh.material as THREE.MeshStandardMaterial).color.clone();
+    };
+    const face = color('head-skin');
+    const hands = color('body-skin');
     actors.setHeadVisible(false);
-    expect(head.visible).toBe(false);
+    expect(head?.visible).toBe(false);
     actors.setHeadVisible(true);
     actors.setFlush(1);
-    expect(head.visible).toBe(true);
-    expect(head.material.color.g).toBeLessThan(base.g);
+    expect(head?.visible).toBe(true);
+    expect(color('head-skin').g).toBeLessThan(face.g);
+    expect(color('body-skin')).toEqual(hands);
     actors.setFlush(0);
-    expect(head.material.color).toEqual(base);
+    expect(color('head-skin')).toEqual(face);
   });
 
   it('extends the bedding over the sleeper and restores the original mesh on replay', () => {

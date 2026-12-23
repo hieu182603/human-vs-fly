@@ -1,6 +1,6 @@
 # Phase 1: biên bản tiến độ (MVP phòng ngủ)
 
-Phase 1 theo lộ trình là toàn bộ MVP phòng ngủ, chia 7 mốc M1 đến M7 (kế hoạch tuần 6 đến 38, spec mục 12). Ruồi, người và hiệu ứng vẫn là khối tạm; chủ dự án dựng bản thật trong Blender sau. File này ghi từng mốc: đã làm gì, test nào chứng minh, còn thiếu gì.
+Phase 1 theo lộ trình là toàn bộ MVP phòng ngủ, chia 7 mốc M1 đến M7 (kế hoạch tuần 6 đến 38, spec mục 12). Người và bốn loài ruồi đã dùng mẫu Blender của chủ dự án từ 2026-12-23 (cách dựng ở `docs/architecture.md` mục 8); hiệu ứng vẫn là bản tạm. Các mốc cũ bên dưới có thể còn nhắc tới khối tạm của lúc đó. File này ghi từng mốc: đã làm gì, test nào chứng minh, còn thiếu gì.
 
 Phần người đo ở Gate 0 (3/3 người thử đậu tường và trần trong 2 phút, ms/frame trên máy chủ dự án) chưa có kết quả gửi về; Phase 1 vẫn tiếp tục, hai mục này vẫn mở.
 

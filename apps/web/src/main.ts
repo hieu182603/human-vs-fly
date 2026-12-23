@@ -43,6 +43,7 @@ import {
   createBlanketView,
   backendFromQuery,
   createActorViews,
+  loadActorModels,
   createPropViews,
   createGameRenderer,
   followCamera,
@@ -215,7 +216,14 @@ async function boot(): Promise<void> {
   const bedroom = addBedroom(view.scene, MAP);
   const showBlanket = createBlanketView(bedroom.room);
   const propViews = createPropViews(view.scene, MAP, bedroom.room);
-  const actors = createActorViews(view.scene);
+  const actors = createActorViews(
+    view.scene,
+    await loadActorModels(async (file) => {
+      const response = await fetch(`./models/${file}`);
+      if (!response.ok) throw new Error(`models/${file}: HTTP ${response.status}`);
+      return response.arrayBuffer();
+    }),
+  );
   const wideMenu = matchMedia('(min-width: 48rem) and (min-aspect-ratio: 4/3)');
   // Audio (MVP-AUD-01..04): the engine starts on the first click, key or touch.
   const audioEngine = new AudioEngine();
@@ -974,12 +982,16 @@ async function boot(): Promise<void> {
     const eye = v3(eyeArr[0], eyeArr[1], eyeArr[2]);
     const ls = humanPoint(at, bodyPose, 'leftShoulder');
     const rs = humanPoint(at, bodyPose, 'rightShoulder');
-    actors.setHumanBody(
-      0,
-      humanPoint(at, bodyPose, 'head'),
-      [(ls[0] + rs[0]) / 2, (ls[1] + rs[1]) / 2, (ls[2] + rs[2]) / 2],
-      humanPoint(at, bodyPose, 'hips'),
-    );
+    if (body)
+      actors.setHumanBody(
+        0,
+        {
+          head: humanPoint(at, bodyPose, 'head'),
+          chest: [(ls[0] + rs[0]) / 2, (ls[1] + rs[1]) / 2, (ls[2] + rs[2]) / 2],
+          hips: humanPoint(at, bodyPose, 'hips'),
+        },
+        body,
+      );
     if (match && match.lights !== lightsShown) {
       lightsShown = match.lights;
       view.setLights(match.lights);
