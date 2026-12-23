@@ -204,7 +204,8 @@ describe('hands never pass through surfaces', () => {
       }
     }
     expect(deepest).toBeGreaterThan(-1e-6);
-  });
+    // About 11 s alone; a busy machine needs several times that.
+  }, 120_000);
 });
 
 describe('M1 body posture', () => {

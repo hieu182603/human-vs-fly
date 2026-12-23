@@ -4,6 +4,8 @@ export default defineConfig({
   testDir: './e2e',
   ...(process.env['HVF_E2E_OUTPUT'] ? { outputDir: process.env['HVF_E2E_OUTPUT'] } : {}),
   timeout: 60_000,
+  // Headless Chromium draws WebGL on the CPU and uses every core, so parallel tests starve each other.
+  workers: 1,
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {

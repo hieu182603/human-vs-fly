@@ -7,3 +7,11 @@ assets/source/**/*.jpg filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.exr filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.hdr filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+assets/**/*.glb filter=lfs diff=lfs merge=lfs -text
+assets/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+# These images ship in the web build (apps/web/src/ui/moon.css). CI checks out without LFS, so they
+# stay in plain git; otherwise the build would bundle LFS pointer files instead of images.
+assets/source/ui/concepts/main-menu-hosting.png -filter -diff -merge -text
+assets/source/ui/concepts/moon/menu.png -filter -diff -merge -text
+assets/source/ui/concepts/moon/match.png -filter -diff -merge -text
+assets/source/ui/concepts/moon/final.png -filter -diff -merge -text

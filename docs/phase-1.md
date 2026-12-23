@@ -159,7 +159,6 @@ Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và c
 - Chưa chấm độ chính xác của Epic Fail trên bộ clip riêng.
 
 - Âm thanh là tổng hợp bằng Web Audio, nghe còn thô; thay bằng bản thu thật (có dòng license) khi chủ dự án có. Nghe thử bằng tai nghe (checklist MVP-AUD-01) cần người.
-- `assets/Nhặng xanh.glb` và `assets/Ruồi nhà.glb` (mỗi file 70 MB) chưa có dòng trong `assets/LICENSES.md`, nên `pnpm assets:check` đang báo lỗi. Chủ dự án cần ghi nguồn, license, ngày; file này không vào `apps/web/public` thì không bị tính dung lượng.
 
 ### Con số khởi đầu mới (chỉnh ở M7)
 
