@@ -575,7 +575,7 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
   },
   humanStart: [0.75, 0.5, -1.3],
   // Lying on the back, head on the pillow (seat point + @hvf/hands lyingEye).
-  humanFace: [0.35, 0.72, -1.68],
+  humanFace: [0.35, 1.02, -1.52],
   flySpawns: [
     [-1.0, 1.5, 1.2], // by the door, next to the wardrobe
     [1.4, 1.6, 0.4], // in front of the curtain

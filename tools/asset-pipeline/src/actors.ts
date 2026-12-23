@@ -1,6 +1,7 @@
 import {
   type Document,
   type Material,
+  type Node,
   type Primitive,
   type Skin,
   type TypedArray,
@@ -10,19 +11,49 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 
 /**
  * Turns the owner's Blender exports into the models the game ships: far fewer triangles, few draw
- * calls, no baked clips (the game poses every bone from the sim), and a head that is its own set
+ * calls, only the acted clips the game plays, and a head that is its own set
  * of meshes so first person can hide it and Rage can redden it.
  */
 
-/** Face shapes the game drives; the export has 35. */
+/** Face shapes the game or its clips drive; the export has 35. */
 export const KEPT_SHAPES = [
   'Blink.L',
   'Blink.R',
-  'BrowKnit',
+  'Gaze.L',
+  'Gaze.R',
+  'Gaze.Up',
+  'Gaze.Down',
+  'Brow.L',
+  'Brow.R',
+  'PupilShrink',
+  'EyesWide',
   'Glare',
+  'BrowKnit',
+  'BrowWorry',
+  'BrowRest',
+  'BrowSurprise',
+  'CheekPuff',
+  'CheekLift',
   'Lips.Sleep',
+  'Lips.O',
+  'Lips.Wince',
+  'Lips.Pout',
   'Lips.Clench',
+  'Lips.Roar',
+  'Lips.Grin',
+  'Lips.Sigh',
+  'Correct.Lips',
 ] as const;
+
+/** Blender performances the game plays, by the name it asks for (@hvf/render human-rig.ts). */
+export const HUMAN_CLIPS: Readonly<Record<string, string>> = {
+  'HVF 08 • Flinch': 'flinch',
+  'HVF 09 • Slap and wince': 'wince',
+  'HVF 11 • Missed again': 'miss',
+  'HVF 14 • Roar': 'roar',
+  'HVF 15 • Victory pump': 'victory',
+  'HVF 16 • Give up': 'give-up',
+};
 
 export const FLY_BODY_TRIANGLES = 9000;
 const FLY_WING_TRIANGLES = 900;
@@ -42,9 +73,6 @@ const HUMAN_TRIANGLES: Readonly<Record<string, number>> = {
   Tongue: Infinity,
   'Mouth interior': Infinity,
 };
-
-/** Distance from the middle of the body where the sleeves already cover the shoulder, metres. */
-const SLEEVE_START = 0.19;
 
 const triangles = (p: Primitive): number => (p.getIndices()?.getCount() ?? 0) / 3;
 const materialKey = (p: Primitive): string =>
@@ -74,10 +102,18 @@ function reduce(prim: Primitive, target: number, textured: boolean): void {
   compactPrimitive(prim);
 }
 
-/** Removes clips and the other characters' empty rigs that Blender exported along. */
-function keepSkinnedOnly(doc: Document): Skin {
+/** Removes the other clips and the other characters' empty rigs that Blender exported along. */
+function keepSkinnedOnly(doc: Document, clips: Readonly<Record<string, string>>): Skin {
   const root = doc.getRoot();
-  for (const a of root.listAnimations()) a.dispose();
+  for (const a of root.listAnimations()) {
+    const name = clips[a.getName()];
+    if (name) a.setName(name);
+    else a.dispose();
+  }
+  const missing = Object.values(clips).filter(
+    (name) => !root.listAnimations().some((a) => a.getName() === name),
+  );
+  if (missing.length > 0) throw new Error(`the export has no clip for ${missing.join(', ')}`);
   const skins = root.listSkins();
   const skin = skins[0];
   if (skins.length !== 1 || !skin) throw new Error(`expected one skin, found ${skins.length}`);
@@ -94,7 +130,11 @@ function keepSkinnedOnly(doc: Document): Skin {
 
 export async function buildFly(doc: Document): Promise<void> {
   await MeshoptSimplifier.ready;
-  keepSkinnedOnly(doc);
+  keepSkinnedOnly(doc, { Animation: 'flight' });
+  // The sim decides where the fly is.
+  for (const clip of doc.getRoot().listAnimations())
+    for (const channel of clip.listChannels())
+      if (channel.getTargetNode()?.getName() === 'Root') channel.dispose();
   for (const mesh of doc.getRoot().listMeshes()) {
     mesh.setName('fly');
     for (const prim of mesh.listPrimitives()) {
@@ -198,9 +238,91 @@ function merge(
   return out;
 }
 
+/** Longest rim, in edges, of a gap that is a flaw and not an opening (neck, eye sockets, hairline). */
+const MAX_HOLE_EDGES = 16;
+
+/** Open rims of a mesh as directed edges between vertices; vertices at one spot count as one. */
+export function openRims(prim: Primitive): [number, number][][] {
+  const position = prim.getAttribute('POSITION');
+  const index = prim.getIndices();
+  if (!position || !index) throw new Error('expected indexed triangles');
+  const first = new Map<string, number>();
+  const spot = Array.from({ length: position.getCount() }, (_, i) => {
+    const key = position
+      .getElement(i, [])
+      .map((v) => Math.round(v * 1e5))
+      .join();
+    if (!first.has(key)) first.set(key, i);
+    return first.get(key) as number;
+  });
+  const edges = new Map<string, [number, number]>();
+  for (let i = 0; i < index.getCount(); i += 3)
+    for (let j = 0; j < 3; j++) {
+      const a = spot[index.getScalar(i + j)] as number;
+      const b = spot[index.getScalar(i + ((j + 1) % 3))] as number;
+      if (a !== b && !edges.delete(`${b},${a}`)) edges.set(`${a},${b}`, [a, b]);
+    }
+  const rims: [number, number][][] = [];
+  for (const edge of edges.values()) {
+    const touching = rims.filter((r) => r.some((e) => e.some((v) => edge.includes(v))));
+    for (const r of touching) rims.splice(rims.indexOf(r), 1);
+    rims.push([...touching.flat(), edge]);
+  }
+  return rims;
+}
+
+/** Closes the little gaps left where the simplifier dropped a patch of another material. */
+export function fillSmallHoles(prim: Primitive): void {
+  const index = prim.getIndices();
+  const added = openRims(prim)
+    .filter((rim) => rim.length <= MAX_HOLE_EDGES)
+    .flatMap((rim) => {
+      const apex = (rim[0] as [number, number])[0];
+      return rim.flatMap(([a, b]) => (a === apex || b === apex ? [] : [apex, b, a]));
+    });
+  const old = index?.getArray();
+  if (!index || !old || added.length === 0) return;
+  index.setArray(
+    old instanceof Uint16Array
+      ? Uint16Array.from([...old, ...added])
+      : Uint32Array.from([...old, ...added]),
+  );
+}
+
+/**
+ * Points the face tracks of every clip at the new face mesh, with only the kept shapes. Tracks of
+ * the skin around the face go: those shapes are not in the shipped model.
+ */
+function keepShapes(
+  doc: Document,
+  from: Node | undefined,
+  face: Node,
+  kept: readonly number[],
+  total: number,
+): void {
+  for (const clip of doc.getRoot().listAnimations())
+    for (const channel of clip.listChannels()) {
+      if (channel.getTargetPath() !== 'weights') continue;
+      if (channel.getTargetNode() !== from) {
+        channel.dispose();
+        continue;
+      }
+      const output = channel.getSampler()?.getOutput();
+      const all = output?.getArray();
+      if (!output || !all) throw new Error(`${clip.getName()} has an empty face track`);
+      const values = new Float32Array((all.length / total) * kept.length);
+      for (let key = 0; key < all.length / total; key++)
+        kept.forEach((shape, i) => {
+          values[key * kept.length + i] = all[key * total + shape] ?? 0;
+        });
+      channel.getSampler()?.setOutput(output.clone().setArray(values));
+      channel.setTargetNode(face);
+    }
+}
+
 export async function buildHuman(doc: Document): Promise<void> {
   await MeshoptSimplifier.ready;
-  const skin = keepSkinnedOnly(doc);
+  const skin = keepSkinnedOnly(doc, HUMAN_CLIPS);
   const headJoint = skin.listJoints().findIndex((j) => j.getName() === 'Head');
   if (headJoint < 0) throw new Error('no Head bone');
   const root = doc.getRoot();
@@ -211,6 +333,8 @@ export async function buildHuman(doc: Document): Promise<void> {
   const hair: Part[] = [];
   const beard: Part[] = [];
   let shapes: number[] = [];
+  let shapeCount = 0;
+  let faceNode: Node | undefined;
   for (const node of nodes) {
     const mesh = node.getMesh();
     if (!mesh) continue;
@@ -218,6 +342,8 @@ export async function buildHuman(doc: Document): Promise<void> {
     const isFace = names.includes('Blink.L');
     if (isFace) {
       shapes = KEPT_SHAPES.map((s) => names.indexOf(s));
+      shapeCount = names.length;
+      faceNode = node;
       if (shapes.includes(-1)) throw new Error('a face shape is missing from the export');
     }
     for (const prim of mesh.listPrimitives()) {
@@ -241,18 +367,9 @@ export async function buildHuman(doc: Document): Promise<void> {
     const weights = prim.getAttribute('WEIGHTS_0')?.getElement(vertex, []) ?? [];
     return joints.reduce((s, j, i) => s + (j === joint ? (weights[i] ?? 0) : 0), 0);
   };
-  const upperArms = ['UpperArm.L', 'UpperArm.R'].map((name) =>
-    skin.listJoints().findIndex((j) => j.getName() === name),
-  );
   const onHead = (prim: Primitive, vertex: number): boolean =>
     weightOn(prim, vertex, headJoint) > 0.5;
   const offHead = (prim: Primitive, vertex: number): boolean => !onHead(prim, vertex);
-  /** The base body under the separate sleeves pokes through them once the arm bends. */
-  const underSleeve = (prim: Primitive, vertex: number): boolean =>
-    Math.abs(prim.getAttribute('POSITION')?.getElement(vertex, [])[0] ?? 0) > SLEEVE_START &&
-    upperArms.some((joint) => weightOn(prim, vertex, joint) > 0.5);
-  const uncovered = (prim: Primitive, vertex: number): boolean =>
-    offHead(prim, vertex) && !underSleeve(prim, vertex);
   const material = (name: string, from?: Material | null): Material =>
     (from ? from.clone() : doc.createMaterial().setMetallicFactor(0).setRoughnessFactor(0.65))
       .setName(name)
@@ -265,17 +382,20 @@ export async function buildHuman(doc: Document): Promise<void> {
     ['head-hair', hair, true, [], () => true, hair[0]?.prim.getMaterial()],
     ['head-beard', beard, true, [], () => true, beard[0]?.prim.getMaterial()],
     ['body-skin', flat, false, [], offHead, null],
-    ['body-base', cloth, true, [], uncovered, clothMaterial],
+    ['body-base', cloth, true, [], offHead, clothMaterial],
   ] as const;
   const scene = root.listScenes()[0];
   for (const [name, parts, uv, kept, keep, from] of groups) {
     const prim = merge(doc, parts, { uv, shapes: kept, keep });
     if (!prim) throw new Error(`${name} is empty`);
+    if (name === 'head-base' || name === 'head-beard') fillSmallHoles(prim);
     const mesh = doc.createMesh(name).addPrimitive(prim.setMaterial(material(name, from)));
     if (kept.length > 0) {
       mesh.setWeights(kept.map(() => 0));
     }
-    scene?.addChild(doc.createNode(name).setMesh(mesh).setSkin(skin));
+    const node = doc.createNode(name).setMesh(mesh).setSkin(skin);
+    scene?.addChild(node);
+    if (kept.length > 0) keepShapes(doc, faceNode, node, kept, shapeCount);
   }
   for (const node of nodes) node.dispose();
 }

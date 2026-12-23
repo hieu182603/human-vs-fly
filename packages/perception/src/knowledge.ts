@@ -11,9 +11,11 @@ import type { LightsView } from './types.ts';
  */
 
 /** Palm centre reach from the shoulder, metres (same as @hvf/hands DEFAULT_HAND_PARAMS.reach). */
-export const HAND_REACH = 0.8;
+export const HAND_REACH = 1;
+/** Half size of the human's head: across, up, front to back, metres (same as @hvf/hands headHalfExtents). */
+export const HEAD_HALF: readonly [number, number, number] = [0.26, 0.29, 0.27];
 /** A light switch can be used when a shoulder is this close, metres (same as @hvf/sim SWITCH_REACH). */
-export const SWITCH_REACH = 0.7;
+export const SWITCH_REACH = 0.9;
 
 export interface FoodPoint {
   readonly id: string;

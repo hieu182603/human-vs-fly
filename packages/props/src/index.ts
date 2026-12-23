@@ -83,6 +83,8 @@ export interface Pusher {
   /** Unit quaternion x, y, z, w. */
   readonly rotation: readonly [number, number, number, number];
   readonly halfExtents: readonly [number, number, number];
+  /** False: it is there but moves nothing (a hand that only waits). Left out: it pushes. */
+  readonly pushes?: boolean;
 }
 
 export interface PropState {
@@ -228,6 +230,7 @@ export function createPropsSystem(
         hand = { body, collider };
         hands.set(p.id, hand);
       }
+      hand.collider.setEnabled(p.pushes !== false);
       hand.body.setNextKinematicTranslation(t);
       hand.body.setNextKinematicRotation(r);
     }

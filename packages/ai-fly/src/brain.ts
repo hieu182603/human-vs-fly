@@ -20,8 +20,11 @@ import {
   type FlyCommand,
   type SimEvent,
   type StateHasher,
+  type StaticBox,
+  type SweepHit,
   type V3,
 } from '@hvf/core';
+import { HEAD_HALF } from '@hvf/perception';
 import type {
   FlySelf,
   HumanObservation,
@@ -351,6 +354,19 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     return cmd(flags, [0, 0, 0], self.forward);
   }
 
+  type BoxFilter = (box: StaticBox) => boolean;
+
+  /**
+   * First obstacle on a flight, with `r` of clearance. A sweep skips a box it already touches, so a
+   * fly resting against the mattress would see straight through it; the thin second sweep does not.
+   */
+  function blockedBy(from: V3, delta: V3, r: number, filter: BoxFilter): SweepHit | null {
+    return (
+      sweepSphere(k.obstacles(), from, delta, r, filter) ??
+      sweepSphere(k.obstacles(), from, delta, 0, filter)
+    );
+  }
+
   const ignoreOf = (ids: readonly string[]) => (b: { id: string }) => !ids.includes(b.id);
 
   /** Direction to fly toward `to`, bent around anything in the way (look-ahead of 0.5 m). */
@@ -361,7 +377,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     if (!avoid || dist < 0.12) return dir;
     const ahead = Math.min(dist, 0.5);
     const filter = ignoreOf(ignore);
-    let hit = sweepSphere(k.obstacles(), self.position, vScale(dir, ahead), 0.015, filter);
+    let hit = blockedBy(self.position, vScale(dir, ahead), 0.015, filter);
     if (!hit) return dir;
     let n = hit.normal;
     let slide = vSub(dir, vScale(n, vDot(dir, n)));
@@ -370,7 +386,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
       slide = Math.abs(n.y) > 0.9 ? v3(1, 0, 0) : UP;
     }
     let alt = vNorm(vAdd(vNorm(slide), vScale(n, 0.5)), UP);
-    hit = sweepSphere(k.obstacles(), self.position, vScale(alt, 0.3), 0.015, filter);
+    hit = blockedBy(self.position, vScale(alt, 0.3), 0.015, filter);
     if (hit) {
       n = hit.normal;
       alt = vNorm(vAdd(UP, vScale(n, 0.5)), UP);
@@ -392,8 +408,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
   let airLinks: number[][] = [];
 
   const clearLine = (a: V3, b: V3, ignore: readonly string[] = []): boolean =>
-    sweepSphere(
-      k.obstacles(),
+    blockedBy(
       a,
       vSub(b, a),
       0.02,
@@ -554,7 +569,7 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
     const sign = tauntSide === 'right' ? 1 : -1;
     const upright = obs && obs.posture !== 'lying' ? obs : null;
     const ear = vAdd(
-      vAdd(head, vScale(right, 0.125 * sign)),
+      vAdd(head, vScale(right, (HEAD_HALF[0] + 0.045) * sign)),
       upright ? vScale(upright.gaze, params.earOffset ?? 0.112) : v3(0, 0.02, 0),
     );
     if (upright && self.mode !== 'landed') {
@@ -563,13 +578,13 @@ export function createFlyBrain(opts: FlyBrainOptions): FlyBrain {
         if (rng.nextFloat() < (params.passChance ?? 0.4)) passUntil = tick + ticksOf(1.5);
       }
       if (tick < passUntil) {
-        const front = vAdd(head, vScale(upright.gaze, 0.34));
+        const front = vAdd(head, vScale(upright.gaze, HEAD_HALF[2] + 0.25));
         return flyTo(self, front, 0.03, [], self.buzzReady ? FlyFlag.Buzz : 0).command;
       }
     }
     const asleep = obs !== null && obs.posture === 'lying' && !obs.eyesOpen;
     if (tauntPhase === 'skin') {
-      const top = obs ? obs.faceTop : vAdd(head, v3(0, 0.1, 0));
+      const top = obs ? obs.faceTop : vAdd(head, v3(0, HEAD_HALF[1], 0));
       if (self.mode === 'landed') {
         palm = null;
         // Stay a moment, then lift off again: a landing on skin is worth +8 and a risk.

@@ -8,7 +8,7 @@ import {
   type PoseFly,
 } from '@hvf/core';
 import type { CameraMode } from './camera.ts';
-import { createFlyRig, type FlyRig } from './fly-rig.ts';
+import { createFlyRig, type FlyPosture, type FlyRig } from './fly-rig.ts';
 import type { FlyModels } from './models.ts';
 
 const LIGHT: Record<FlySpecies, number> = {
@@ -105,10 +105,12 @@ export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
     group.add(marker);
     const rigs = new Map<FlySpecies, FlyRig>();
     let shown: FlyRig | undefined;
-    /** Shows one species in the given wing pose; `material` replaces the model's own look. */
+    /** Shows one species in the given pose; `material` replaces the model's own look. */
     function draw(
       species: FlySpecies,
-      flap: number | null,
+      posture: FlyPosture,
+      attitude: THREE.Quaternion,
+      seconds: number,
       alive: boolean,
       material?: THREE.Material,
     ): void {
@@ -125,7 +127,9 @@ export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
       }
       rig.body.material = material ?? (alive ? rig.skin : deadBody(species, rig.skin));
       rig.wings.material = material ?? rig.membrane;
-      rig.pose(flap);
+      for (const ghost of rig.blur) ghost.material = material ?? rig.blurred;
+      rig.object.quaternion.copy(attitude);
+      rig.pose(posture, seconds);
     }
     return { group, marker, draw };
   }
@@ -179,6 +183,62 @@ export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
   let active = false;
   let alive = false;
 
+  /** Tilt of the drawn body on top of the sim's facing. */
+  const attitude = new THREE.Quaternion();
+  const tilt = new THREE.Euler();
+  const facing = new THREE.Vector3();
+  const lastFacing = new THREE.Vector3();
+  const lastAt = new THREE.Vector3();
+  let lastTick = -1;
+  let walked = 0;
+  let moving = 0;
+  let still = 0;
+  let limpFor = 0;
+
+  /** Follows how the fly moves: banks into turns, steps with its crawl, rolls over when it falls. */
+  function move(mode: number, tick: number): FlyPosture {
+    const seconds = (tick - lastTick) / SIM_HZ;
+    facing.copy(FORWARD).applyQuaternion(group.quaternion);
+    const step = group.position.distanceTo(lastAt);
+    if (lastTick < 0 || seconds < 0 || seconds > 0.25) {
+      // A new match, a seek or a long stall: nothing to follow from.
+      tilt.set(0, 0, 0);
+      moving = still = limpFor = 0;
+    } else if (seconds > 0) {
+      const settle = 1 - Math.exp(-seconds * 10);
+      const airborne = mode === 0 || mode === 2;
+      const turning = Math.atan2(
+        lastFacing.z * facing.x - lastFacing.x * facing.z,
+        lastFacing.x * facing.x + lastFacing.z * facing.z,
+      );
+      const bank = airborne ? THREE.MathUtils.clamp((turning / seconds) * 0.14, -0.9, 0.9) : 0;
+      const nose = airborne ? -Math.min(step / seconds, 2.5) * 0.12 : 0;
+      limpFor = mode === 3 || mode === 4 ? limpFor + seconds : 0;
+      if (mode === 4) tilt.z += (Math.PI - tilt.z) * settle;
+      else if (mode === 3) tilt.z = Math.sin(limpFor * 22) * 0.6 * Math.exp(-limpFor);
+      else tilt.z += (bank - tilt.z) * settle;
+      tilt.x += (nose - tilt.x) * settle;
+      const crawling = mode === 1 && step > 1e-6 && step / seconds < 0.1;
+      if (crawling) walked += step;
+      moving += ((crawling ? 1 : 0) - moving) * settle;
+      still = crawling || mode !== 1 ? 0 : still + seconds;
+    }
+    if (seconds !== 0) {
+      lastAt.copy(group.position);
+      lastFacing.copy(facing);
+      lastTick = tick;
+    }
+    attitude.setFromEuler(tilt);
+    if (mode === 1) {
+      // A resting fly cleans its front legs every few seconds.
+      const beat = (still % 4) - 1.5;
+      const rubbing = THREE.MathUtils.clamp(Math.min(beat, 1.6 - beat) * 5, 0, 1);
+      return { kind: 'ground', walked, moving, rubbing };
+    }
+    // A caught fly (mode 5) beats its wings in the hand.
+    return mode === 3 || mode === 4 ? { kind: 'limp' } : { kind: 'air' };
+  }
+
   function scatter(t: number, species: FlySpecies): void {
     const broken = species === 'bluebottle';
     const sand = species === 'sandfly';
@@ -225,9 +285,9 @@ export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
       halo.color.setHex(LIGHT[species]);
       for (const { marker } of [fly, ...copies]) marker.material.color.copy(halo.color);
       shimmer.opacity = 0.085 + 0.035 * Math.sin(age * 11);
-      const flying = pose.mode === 0 || pose.mode === 2;
-      const flap = flying ? 0.42 * Math.sin(tick * 0.54) + 0.28 : null;
-      fly.draw(species, flap, alive, cloaked ? shimmer : undefined);
+      const posture = move(pose.mode, tick);
+      const seconds = tick / SIM_HZ;
+      fly.draw(species, posture, attitude, seconds, alive, cloaked ? shimmer : undefined);
       armor.visible = active && species === 'bluebottle';
       if (armor.visible) {
         armor.scale.setScalar(0.014 * Math.min(1, 0.54 + age * 6, 0.54 + skillTicks * 0.04));
@@ -255,7 +315,14 @@ export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
         const clone = species === 'fruitfly' && active ? pose.clones[i] : undefined;
         c.group.visible = dashing || clone !== undefined;
         if (!c.group.visible) continue;
-        c.draw(species, flap, alive, dashing ? c.ghost : undefined);
+        c.draw(
+          species,
+          posture,
+          attitude,
+          seconds + i * 0.03,
+          alive,
+          dashing ? c.ghost : undefined,
+        );
         if (clone) {
           c.group.position.set(...clone);
           axis.subVectors(c.group.position, origin);

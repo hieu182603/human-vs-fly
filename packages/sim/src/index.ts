@@ -103,6 +103,8 @@ export function handPusher(h: HandState): Pusher {
     center: vMad(h.palm, h.fingers, HAND_PUSHER_HALF[2] - 0.048),
     rotation: quatFromBasis(across, h.facing, h.fingers),
     halfExtents: HAND_PUSHER_HALF,
+    // Looking around must not knock the lamp over: only a hand that does something moves things.
+    pushes: h.phase !== 'idle' && h.phase !== 'holding',
   };
 }
 

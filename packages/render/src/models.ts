@@ -16,8 +16,11 @@ export async function loadActorModels(
   read: (file: string) => Promise<ArrayBuffer>,
 ): Promise<ActorModels> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const load = async (name: string): Promise<THREE.Object3D> =>
-    (await loader.parseAsync(await read(`${name}.glb`), '')).scene;
+  const load = async (name: string): Promise<THREE.Object3D> => {
+    const { scene, animations } = await loader.parseAsync(await read(`${name}.glb`), '');
+    scene.animations = animations;
+    return scene;
+  };
   const [human, ...flies] = await Promise.all([load('human'), ...FLY_SPECIES.map(load)]);
   return {
     human,

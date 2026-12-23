@@ -161,21 +161,56 @@ export function createPropViews(
   };
 }
 
+/** Where the sleeper's body and big head push the pulled-up blanket, metres in the room. */
+const SLEEPER = { x: 0.35, head: -1.5, height: 0.6, headHeight: 0.24 } as const;
+
+/** The blanket pulled over the head: laid over the sleeper instead of lying flat. */
+function drapeOverSleeper(blanket: THREE.Object3D): Map<THREE.Mesh, THREE.BufferGeometry> {
+  const draped = new Map<THREE.Mesh, THREE.BufferGeometry>();
+  blanket.updateMatrixWorld(true);
+  const p = new THREE.Vector3();
+  const plateau = (t: number): number => Math.exp(-(t ** 4));
+  blanket.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const geometry = (o.geometry as THREE.BufferGeometry).clone();
+    const vertices = geometry.getAttribute('position');
+    const toMesh = o.matrixWorld.clone().invert();
+    for (let i = 0; i < vertices.count; i++) {
+      p.fromBufferAttribute(vertices, i).applyMatrix4(o.matrixWorld);
+      const across = p.x - SLEEPER.x;
+      const around = Math.hypot(across, p.z - SLEEPER.head) / 0.56;
+      p.y += SLEEPER.height * plateau(across / 0.52) * plateau((p.z + 0.95) / 1.1);
+      p.y += SLEEPER.headHeight * plateau(around);
+      p.applyMatrix4(toMesh);
+      vertices.setXYZ(i, p.x, p.y, p.z);
+    }
+    geometry.computeVertexNormals();
+    draped.set(o, geometry);
+  });
+  return draped;
+}
+
 /** Pull the bedding up in the forfeit shot. No collision changes during play. */
 export function createBlanketView(room: THREE.Group): (covered: boolean) => void {
   const blanket = room.getObjectByName('blanket');
   const fold = room.getObjectByName('blanket-fold');
   if (!blanket) return () => {};
   const rest = blanket.position.clone();
+  const flat = new Map<THREE.Mesh, THREE.BufferGeometry>();
+  let draped: Map<THREE.Mesh, THREE.BufferGeometry> | undefined;
   return (covered) => {
     if (fold) fold.visible = !covered;
     blanket.position.copy(rest);
     blanket.scale.set(1, 1, 1);
     if (covered) {
-      blanket.position.y += 0.26;
       blanket.position.z -= 0.34;
-      blanket.scale.set(1, 3, 1.55);
+      blanket.scale.set(1, 1, 1.5);
+      if (!draped) {
+        draped = drapeOverSleeper(blanket);
+        for (const mesh of draped.keys()) flat.set(mesh, mesh.geometry as THREE.BufferGeometry);
+      }
     }
+    for (const [mesh, geometry] of (covered && draped) || flat) mesh.geometry = geometry;
   };
 }
 

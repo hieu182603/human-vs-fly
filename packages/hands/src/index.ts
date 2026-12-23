@@ -132,12 +132,14 @@ export interface HandParams {
   readonly strikeHoldSeconds: number;
   /** Top speed while moving to the aim (not striking), m/s. */
   readonly aimSpeed: number;
-  /** Palm centre reach from the shoulder, metres (MVP-HAND-01: arm about 0.7 m). */
+  /** Palm centre reach from the shoulder, metres (MVP-HAND-01); the short cartoon arm and torso stretch to it. */
   readonly reach: number;
   /** Where the hand waits when the aim point is in open air: this fraction of the way from shoulder to aim. */
   readonly hoverFraction: number;
   /** Where the hand waits when the aim point is on a surface: this far off the surface, palm facing it. */
   readonly hoverHeight: number;
+  /** A hand waiting in open air keeps this far from the own head, metres. */
+  readonly headClearance: number;
   /** A miss on a hard surface faster than this along its normal hurts the hand, m/s (MVP-HAND-06). */
   readonly handPainSpeed: number;
   /** While the hand hurts, its top speeds are scaled by this and its aim error is multiplied. */
@@ -168,9 +170,10 @@ export const DEFAULT_HAND_PARAMS: HandParams = {
   strikeOvershoot: 0.08,
   strikeHoldSeconds: 0.12,
   aimSpeed: 2.5,
-  reach: 0.8,
-  hoverFraction: 0.6,
+  reach: 1,
+  hoverFraction: 0.48,
   hoverHeight: 0.18,
+  headClearance: 0.14,
   handPainSpeed: 6,
   handPainSpeedFactor: 0.6,
   handPainDeviationFactor: 2,
@@ -182,6 +185,9 @@ export const DEFAULT_HAND_PARAMS: HandParams = {
   waveAmplitude: 0.25,
   waveSpeed: 3,
 };
+
+/** Extra room under the chin for fingers that point up, metres. */
+const FINGER_ROOM = 0.1;
 
 export const HAND_PHASES = ['idle', 'strike', 'hold', 'clap', 'grab', 'holding', 'wave'] as const;
 export type HandPhase = (typeof HAND_PHASES)[number];
@@ -429,8 +435,37 @@ export function createHandsSystem(
     };
   }
 
+  /**
+   * Side of a head the aim point lies on. The big head overhangs the shoulders, so the ray used for
+   * other surfaces would come in through the chin.
+   */
+  function headSide(aim: V3): V3 | null {
+    for (const b of heads) {
+      const p = [aim.x, aim.y, aim.z] as const;
+      let best = 0.03;
+      let normal: V3 | null = null;
+      for (let i = 0; i < 3; i++) {
+        const low = (p[i] as number) - (b.min[i] as number);
+        const high = (b.max[i] as number) - (p[i] as number);
+        if (low < -0.03 || high < -0.03) {
+          normal = null;
+          break;
+        }
+        const d = Math.min(Math.abs(low), Math.abs(high));
+        if (d >= best) continue;
+        best = d;
+        const s = Math.abs(low) < Math.abs(high) ? -1 : 1;
+        normal = v3(i === 0 ? s : 0, i === 1 ? s : 0, i === 2 ? s : 0);
+      }
+      if (normal) return normal;
+    }
+    return null;
+  }
+
   /** Normal of the surface the aim point lies on (ray from the shoulder), or null in open air. */
   function aimSurface(shoulder: V3, aim: V3): V3 | null {
+    const own = headSide(aim);
+    if (own) return own;
     const toAim = vSub(aim, shoulder);
     const len = vLen(toAim);
     if (len < 1e-6) return null;
@@ -439,10 +474,23 @@ export function createHandsSystem(
     return hit.normal;
   }
 
+  /** Fingers point up, or forward when the palm faces down, so the wrist never bends backwards. */
   function fingersFor(facing: V3, forward: V3 = BODY_FORWARD): V3 {
-    const f = vMad(forward, facing, -vDot(forward, facing));
-    if (vLen(f) > 0.2) return vNorm(f);
-    return vNorm(vMad(WORLD_UP, facing, -vDot(WORLD_UP, facing)), v3(1, 0, 0));
+    return squareTo(facing, vMad(WORLD_UP, forward, 0.35));
+  }
+
+  /** The part of a direction that lies in the palm's plane. */
+  function squareTo(facing: V3, want: V3): V3 {
+    return vNorm(vMad(want, facing, -vDot(want, facing)), v3(1, 0, 0));
+  }
+
+  /** Turns the fingers toward their place at a hand's pace, square to the palm. */
+  function easeFingers(h: HandState, forward: V3, dt: number): void {
+    const turned = rotateTowards(h.fingers, fingersFor(h.facing, forward), 10 * dt);
+    h.fingers = vNorm(
+      vMad(turned, h.facing, -vDot(turned, h.facing)),
+      fingersFor(h.facing, forward),
+    );
   }
 
   /** Moves the hand by delta, stopping at the first surface any capsule end meets. */
@@ -528,12 +576,53 @@ export function createHandsSystem(
     return vNorm(vCross(forwardOf(human), WORLD_UP), v3(1, 0, 0));
   }
 
+  /** Moves a waiting place out of the way of the own big head, by the shortest way round or under. */
+  function besideHead(human: AgentId, at: V3): V3 {
+    const box = headByHuman.get(human);
+    if (!box) return at;
+    const gap = params.headClearance;
+    const ways: [number, V3][] = [
+      [at.x - (box.min[0] - gap), v3(box.min[0] - gap, at.y, at.z)],
+      [box.max[0] + gap - at.x, v3(box.max[0] + gap, at.y, at.z)],
+      [at.z - (box.min[2] - gap), v3(at.x, at.y, box.min[2] - gap)],
+      [box.max[2] + gap - at.z, v3(at.x, at.y, box.max[2] + gap)],
+      // Below the chin the fingers point up at it, so the palm needs more room.
+      [at.y - (box.min[1] - gap - FINGER_ROOM), v3(at.x, box.min[1] - gap - FINGER_ROOM, at.z)],
+    ];
+    if (at.y >= box.max[1] + gap || ways.some(([depth]) => depth <= 0)) return at;
+    return ways.reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+  }
+
+  /** Bends the way of a waiting hand around the own head instead of pressing against it. */
+  function roundHead(human: AgentId, palm: V3, vel: V3): V3 {
+    const box = headByHuman.get(human);
+    if (!box) return vel;
+    const near = (p: number, i: 0 | 1 | 2): number => Math.max(box.min[i], Math.min(box.max[i], p));
+    const away = vSub(palm, v3(near(palm.x, 0), near(palm.y, 1), near(palm.z, 2)));
+    const d = vLen(away);
+    if (d < 1e-6) return vel;
+    const n = vScale(away, 1 / d);
+    const room = params.headClearance - 0.02 + (n.y < -0.5 ? FINGER_ROOM : 0);
+    const into = -vDot(vel, n);
+    if (d >= room || into <= 0) return vel;
+    const slid = vMad(vel, n, into);
+    const speed = vLen(vel);
+    if (vLen(slid) > 0.5 * speed) return slid;
+    // Straight at it: go under the chin, or out to the hand's side when already there.
+    const out =
+      n.y < -0.5 ? v3(palm.x < (box.min[0] + box.max[0]) / 2 ? -1 : 1, 0, 0) : v3(0, -1, 0);
+    return vMad(slid, out, speed);
+  }
+
   /** Hover point the hand waits at for an aim (off the aimed surface, or part way in open air). */
   function hoverFor(h: HandState, shoulder: V3, aim: V3): { hover: V3; surface: V3 | null } {
     const surface = aimSurface(shoulder, aim);
     const raw = surface
       ? vMad(aim, surface, params.hoverHeight * (1 + 0.5 * h.charge))
-      : vMad(shoulder, vSub(aim, shoulder), params.hoverFraction - 0.15 * h.charge);
+      : besideHead(
+          h.human,
+          vMad(shoulder, vSub(aim, shoulder), params.hoverFraction - 0.15 * h.charge),
+        );
     return { hover: vAdd(shoulder, vClampLen(vSub(raw, shoulder), params.reach)), surface };
   }
 
@@ -662,7 +751,8 @@ export function createHandsSystem(
       vel = vClampLen(vScale(off, 1 / ctx.dt), params.waveSpeed * 1.5);
       const dir = dcos(w * t) >= 0 ? side : vScale(side, -1);
       h.facing = rotateTowards(h.facing, dir, 30 * ctx.dt);
-      h.fingers = fingersFor(h.facing, forward);
+      // The air is pushed along the fingers, so they point ahead.
+      h.fingers = squareTo(h.facing, vMad(forward, WORLD_UP, 0.1));
     } else {
       // Idle or holding: wait off the aimed surface (or part way to an aim in open air).
       const { hover, surface } = hoverFor(h, shoulder, aim);
@@ -670,9 +760,10 @@ export function createHandsSystem(
       // Settled hands stand still (cheap, and no drift in the hash).
       const aimSpeed = params.aimSpeed * (h.painTimer > 0 ? params.handPainSpeedFactor : 1);
       vel = vLen(off) < 1e-5 ? v3(0, 0, 0) : vClampLen(vScale(off, 12), aimSpeed);
+      vel = roundHead(h.human, h.palm, vel);
       const look = surface ? vScale(surface, -1) : vNorm(vSub(aim, h.palm), h.facing);
       h.facing = rotateTowards(h.facing, look, 10 * ctx.dt);
-      h.fingers = fingersFor(h.facing, forward);
+      easeFingers(h, forward, ctx.dt);
       const target =
         params.spreadAtRest + (params.spreadAtFullPower - params.spreadAtRest) * h.charge;
       h.spread += (target - h.spread) * 0.02;
@@ -689,6 +780,18 @@ export function createHandsSystem(
     // Speed the hand moved at; it may have moved only part of the substep (moveFraction).
     h.vel = vel;
     h.moveFraction = t;
+    if (hit && t < 1 && (h.phase === 'idle' || h.phase === 'holding')) {
+      // A waiting hand slides along what is in the way (the lamp) instead of hanging on to it.
+      const rest = vScale(delta, 1 - t);
+      const slide = vMad(rest, hit.normal, -vDot(rest, hit.normal));
+      writeHandCapsules(h.palm, h.facing, h.fingers, h.side, h.spread, h.caps, h.curl);
+      const next = moveWithCollision(h, slide);
+      const slid = vScale(slide, next ? next.t : 1);
+      h.palm = vAdd(h.palm, slid);
+      if (next) h.palm = vMad(h.palm, next.normal, SKIN);
+      h.vel = vScale(vAdd(moved, slid), 1 / ctx.dt);
+      h.moveFraction = 1;
+    }
     if (hit && (h.phase === 'strike' || h.phase === 'clap')) {
       const speed = -vDot(vel, hit.normal);
       h.impact = { box: hit.box, normal: hit.normal, speed };

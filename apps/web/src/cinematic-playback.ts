@@ -19,6 +19,8 @@ import { interpolateSnapshots } from '@hvf/render';
 export const SKIP_GRACE_SECONDS = 0.6;
 
 export interface CinematicFrame {
+  /** Real seconds since the clip started. */
+  readonly elapsed: number;
   readonly agents: Float32Array;
   readonly pose: Float32Array;
   readonly camera: ShotCamera;
@@ -124,6 +126,7 @@ export class CinematicPlayback {
       agents: this.agents,
       pose: this.pose,
       camera,
+      elapsed: this.elapsed,
       flush: kind === 'rage' ? Math.min(1, s.progress * 3) : 0,
       overlay: player.clip.kind === 'near-miss' && mm !== undefined ? formatMillimetres(mm) : null,
     };

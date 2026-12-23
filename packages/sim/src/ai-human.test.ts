@@ -10,6 +10,7 @@ import {
   decodeCommand,
   encodeCommand,
   v3,
+  vAdd,
   type AgentId,
   type SimEvent,
   type V3,
@@ -473,7 +474,7 @@ describe('human brain', () => {
     const brain = newBrain();
     let tick = drive(brain, 0, 120, 45);
     const start = tick;
-    const at = v3(0.75, 1.15, -1.62);
+    const at = v3(0.75, 1.15, -1.8);
     for (let beat = 0; beat < 12; beat++) {
       tick += AI_TICK_DIVISOR;
       const command = decodeCommand(
@@ -499,7 +500,7 @@ describe('human brain', () => {
         tick += AI_TICK_DIVISOR;
         // First sighting outside reach, then a single chance to initiate a clap.
         const contacts =
-          beat < 2 ? [flyContact(tick, v3(0.75, 1.15, -2.1 + (beat === 0 ? 0 : distance)))] : [];
+          beat < 2 ? [flyContact(tick, v3(0.75, 1.15, -2.3 + (beat === 0 ? 0 : distance)))] : [];
         brain.think(
           { ...snapshot(tick, brain.state, contacts), self: { ...selfFor(brain.state), rage } },
           45,
@@ -512,6 +513,33 @@ describe('human brain', () => {
     expect(intercept(false, 0.16)).toBeNull();
     expect(intercept(true, 0.16)).toBeGreaterThanOrEqual(0.25 * SIM_HZ);
     expect(intercept(true, 0.26)).toBeNull();
+  });
+
+  it('never swings through its own head, but slaps a fly it feels on the face', () => {
+    const swings = (felt: boolean): number => {
+      const brain = newBrain();
+      let tick = drive(brain, 0, 120, 45);
+      for (let beat = 0; beat < 40; beat++) {
+        tick += AI_TICK_DIVISOR;
+        const snap = snapshot(tick, brain.state);
+        const self = selfFor(brain.state);
+        // The hands wait in front of the head; the fly is behind it.
+        const at = vAdd(self.head, v3(0, 0, 0.4));
+        const hand = { ...self.left, palm: vAdd(self.head, v3(0, -0.1, -0.5)) };
+        brain.think(
+          {
+            ...snap,
+            self: { ...self, left: hand, right: hand },
+            seen: [flyContact(tick, at)],
+            touched: felt ? [{ target: FLY, position: at, tick }] : [],
+          },
+          45,
+        );
+      }
+      return brain.log.strikes.length;
+    };
+    expect(swings(false)).toBe(0);
+    expect(swings(true)).toBeGreaterThan(0);
   });
 
   it('gives up when the match rules say so, from any state', () => {

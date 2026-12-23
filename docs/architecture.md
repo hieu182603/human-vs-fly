@@ -171,13 +171,25 @@ Server Node chạy chính `@hvf/sim` (package `@hvf/server` sẽ tạo ở Phase
 
 Blender (nguồn `.blend` trong Git LFS) → export `.glb` → `tools/asset-pipeline` (dedup, prune, weld, Meshopt) → texture KTX2 bằng `toktx` (KTX-Software) → `apps/web/public/maps/<map>/`. Mỗi asset ghi nguồn và license vào `assets/LICENSES.md`.
 
-**Người và ruồi.** `tools/asset-pipeline/src/build-actors.ts` đọc bản GLB xuất từ Blender trong `assets/source/animation/`, giảm số tam giác, bỏ các đoạn chuyển động có sẵn, tách đầu khỏi thân và ghi vào `apps/web/public/models/`. Ảnh của các mẫu này là WebP do Blender nén, chưa dùng KTX2, nên tải nhẹ nhưng tốn bộ nhớ card đồ hoạ hơn. Chạy lại khi mẫu gốc đổi:
+**Người và ruồi.** `tools/asset-pipeline/src/build-actors.ts` đọc bản GLB xuất từ Blender trong `assets/source/animation/`, giảm số tam giác, giữ sáu động tác của người và một đoạn bay của mỗi loài ruồi, tách đầu khỏi thân, vá các lỗ nhỏ trên mặt và ghi vào `apps/web/public/models/`. Ảnh của các mẫu này là WebP do Blender nén, chưa dùng KTX2, nên tải nhẹ nhưng tốn bộ nhớ card đồ hoạ hơn. Chạy lại khi mẫu gốc đổi:
 
 ```bash
 BLENDER=<đường dẫn blender> node tools/asset-pipeline/src/build-actors.ts
 ```
 
-`@hvf/render` không phát chuyển động dựng sẵn. Mỗi khung hình nó đặt từng xương theo capsule tay, đầu, ngực và hông của sim, nên bàn tay nhìn thấy trùng với bàn tay dùng để tính trúng. Tỉ lệ mẫu gốc (đầu to, tay chân ngắn) được co giãn theo cơ thể trong sim. `actors.test.ts` kiểm vị trí từng đốt ngón tay, kích thước đầu và kích thước ruồi.
+**Tỉ lệ người.** Cơ thể trong sim (`DEFAULT_BODY_PARAMS`) đo từ mẫu Blender phóng 1,15 lần: đầu to, thân dài, chân ngắn. Hộp đầu để tính trúng rộng 52 cm, cao 58 cm. Tay với được 1 m tính từ vai; khi với xa, thân nghiêng theo và cánh tay dài ra. Riêng bàn tay giữ cỡ của sim nên nhỏ hơn bản Blender.
+
+**Chuyển động.** Mỗi khung hình `human-rig.ts` đặt từng xương theo capsule tay, đầu, ngực và hông của sim, nên bàn tay nhìn thấy trùng với bàn tay dùng để tính trúng. Bước chân tính từ quãng đường đi được, bàn chân chạm sàn không trượt. `human-acts.ts` chọn động tác Blender phủ lên trên:
+
+| Lúc nào                         | Động tác             | Phần cơ thể |
+| ------------------------------- | -------------------- | ----------- |
+| Ruồi đậu lên mặt                | `flinch`             | Mặt         |
+| Đau tay hoặc tự tát             | `wince`              | Mặt         |
+| Đánh hụt                        | `miss`               | Mặt         |
+| Cảnh quay nổi điên              | `roar`               | Từ hông lên |
+| Hết trận, người thắng hoặc thua | `victory`, `give-up` | Từ hông lên |
+
+Trong lúc chơi chỉ có mặt diễn, vì tay phải khớp với phép tính trúng. Ruồi dùng đoạn bay của Blender với cánh vỗ nhanh hơn; dáng bò ba chân, xoa chân và nghiêng khi rẽ được tính trong `fly-rig.ts` và `fly-view.ts`. `actors.test.ts` kiểm vị trí từng đốt ngón tay, kích thước đầu, bàn chân không trượt, sáu động tác và kích thước ruồi.
 
 **Ảnh menu.** `build-menu-art.ts` nén ảnh duyệt trong `assets/source/ui/concepts/moon/` thành WebP trong `apps/web/src/ui/art/`.
 

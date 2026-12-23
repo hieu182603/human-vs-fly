@@ -10,7 +10,7 @@ import {
 } from '@hvf/core';
 import type { CameraMode } from './camera.ts';
 import { createFlyView } from './fly-view.ts';
-import { createHumanRig, type HumanBodyPoints, type HumanRig } from './human-rig.ts';
+import { createHumanRig, type ActPose, type HumanBodyPoints, type HumanRig } from './human-rig.ts';
 import type { ActorModels } from './models.ts';
 
 /**
@@ -35,6 +35,8 @@ export interface ActorViews {
     camera: THREE.PerspectiveCamera,
     reduceMotion?: boolean,
   ): void;
+  /** Plays a Blender performance on the human, or stops it. Call before setHumanBody. */
+  setAct(act: ActPose | null): void;
   /** Poses a human around its body points from the sim. Call after update. */
   setHumanBody(id: number, points: HumanBodyPoints, body: PoseBody): void;
 }
@@ -48,6 +50,7 @@ export function createActorViews(parent: THREE.Scene, models: ActorModels): Acto
   const flies = new Map<number, ReturnType<typeof createFlyView>>();
   let headVisible = true;
   let haloVisible = true;
+  let tick = 0;
 
   function human(id: number): HumanRig {
     let h = humans.get(id);
@@ -75,6 +78,7 @@ export function createActorViews(parent: THREE.Scene, models: ActorModels): Acto
       scene.visible = visible;
     },
     update(agents, pose) {
+      tick = agents[0] ?? 0;
       const count = agents[1] ?? 0;
       for (let i = 0; i < count; i++) {
         const o = SNAPSHOT_HEADER + i * SNAPSHOT_AGENT_STRIDE;
@@ -113,7 +117,10 @@ export function createActorViews(parent: THREE.Scene, models: ActorModels): Acto
       for (const h of humans.values()) h.setFlush(amount);
     },
     setHumanBody(id, points, body) {
-      humans.get(id)?.setBody(points, body);
+      humans.get(id)?.setBody(points, body, tick);
+    },
+    setAct(act) {
+      for (const h of humans.values()) h.setAct(act);
     },
     setFlyHalo(visible) {
       haloVisible = visible;

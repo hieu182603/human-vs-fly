@@ -161,7 +161,7 @@ export function humanShotCamera(
   const lying =
     (body.from === 'lying' ? 1 - body.progress : 0) + (body.to === 'lying' ? body.progress : 0);
   const wide = kind === 'epic-fail';
-  const radius = wide ? 1.85 : 0.34 + 1.05 * ease;
+  const radius = wide ? 2.05 : 0.58 + 1.12 * ease;
   const drop = (1 - lying) * (wide ? 0.36 : 0.24 * ease);
   const target = vAdd(head, v3(0, -drop, 0));
   const angle = Math.PI - body.yaw + (wide ? 0.65 : 0.18) + 0.25 * ease;

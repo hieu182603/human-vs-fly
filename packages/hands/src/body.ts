@@ -59,36 +59,38 @@ export interface BodyParams {
  * Starting values, set for the bedroom: the agent position is the seat point on the right bed
  * edge (0.75, 0.5, -1.3). Lying is on the back, head on the pillow toward -Z, so the person's
  * left is +X. Standing offsets are relative to the standing spot after standUpShift.
+ * Sizes are those of the Blender character drawn at 1.15 times (@hvf/render human-rig.ts): a huge
+ * head on a long torso with very short legs, so sitting on the bed is higher than standing.
  */
 export const DEFAULT_BODY_PARAMS: BodyParams = {
   shapes: {
     lying: {
-      leftShoulder: [-0.21, 0.16, -0.15],
-      rightShoulder: [-0.59, 0.16, -0.15],
-      eye: [-0.4, 0.22, -0.38],
-      head: [-0.4, 0.16, -0.4],
-      hips: [-0.4, 0.12, 0.3],
+      leftShoulder: [-0.167, 0.24, 0.19],
+      rightShoulder: [-0.633, 0.24, 0.19],
+      eye: [-0.4, 0.52, -0.22],
+      head: [-0.4, 0.36, -0.2],
+      hips: [-0.4, 0.2, 0.85],
     },
     sitting: {
-      leftShoulder: [-0.19, 0.55, 0],
-      rightShoulder: [0.19, 0.55, 0],
-      eye: [0, 0.72, 0.02],
-      head: [0, 0.7, 0.08],
-      hips: [0, 0.05, 0.05],
+      leftShoulder: [-0.233, 0.8, 0],
+      rightShoulder: [0.233, 0.8, 0],
+      eye: [0, 1.21, -0.02],
+      head: [0, 1.19, 0],
+      hips: [0, 0.14, 0],
     },
     standing: {
-      leftShoulder: [-0.19, 0.95, 0],
-      rightShoulder: [0.19, 0.95, 0],
-      eye: [0, 1.15, 0.02],
-      head: [0, 1.13, 0.08],
-      hips: [0, 0.45, 0.02],
+      leftShoulder: [-0.233, 0.69, 0],
+      rightShoulder: [0.233, 0.69, 0],
+      eye: [0, 1.1, -0.02],
+      head: [0, 1.08, 0],
+      hips: [0, 0.03, 0],
     },
     crouching: {
-      leftShoulder: [-0.19, 0.5, -0.05],
-      rightShoulder: [0.19, 0.5, -0.05],
-      eye: [0, 0.68, -0.04],
-      head: [0, 0.66, 0.02],
-      hips: [0, 0.2, 0.1],
+      leftShoulder: [-0.233, 0.42, -0.14],
+      rightShoulder: [0.233, 0.42, -0.14],
+      eye: [0, 0.8, -0.14],
+      head: [0, 0.78, -0.12],
+      hips: [0, -0.2, 0.08],
     },
   },
   sitUpSeconds: 1.2,
@@ -100,7 +102,7 @@ export const DEFAULT_BODY_PARAMS: BodyParams = {
   turnRate: 6,
   bodyRadius: 0.2,
   bodySphereHeights: [0, 0.75],
-  headHalfExtents: [0.08, 0.09, 0.09],
+  headHalfExtents: [0.26, 0.29, 0.27],
 };
 
 export interface HumanBody {

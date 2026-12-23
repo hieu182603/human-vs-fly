@@ -3,6 +3,7 @@ import {
   sweepSphere,
   v3,
   vAdd,
+  vCross,
   vMad,
   vNorm,
   vScale,
@@ -35,12 +36,14 @@ export interface ThirdPersonRig {
   readonly back: number;
   /** Height above the actor, metres. */
   readonly up: number;
+  /** Distance to the actor's right, metres: past a head too big to look over. */
+  readonly side: number;
   /** Radius kept clear of every surface, metres. */
   readonly clearance: number;
 }
 
-export const FLY_RIG: ThirdPersonRig = { back: 0.07, up: 0.02, clearance: 0.004 };
-export const HUMAN_RIG: ThirdPersonRig = { back: 0.8, up: 0.25, clearance: 0.05 };
+export const FLY_RIG: ThirdPersonRig = { back: 0.07, up: 0.02, side: 0, clearance: 0.004 };
+export const HUMAN_RIG: ThirdPersonRig = { back: 1.05, up: 0.2, side: 0.55, clearance: 0.05 };
 
 const UP = v3(0, 1, 0);
 
@@ -72,8 +75,9 @@ export function followCamera(
     const eye = vMad(anchor, UP, firstPersonLift);
     return { eye, target: vAdd(eye, dir) };
   }
-  const desired = vMad(vMad(anchor, dir, -rig.back), UP, rig.up);
+  const right = vScale(vNorm(vCross(dir, UP), v3(1, 0, 0)), rig.side);
+  const desired = vAdd(vMad(vMad(anchor, dir, -rig.back), UP, rig.up), right);
   const eye = clearPath(boxes, anchor, desired, rig.clearance);
-  // Look a little ahead of the actor so it sits in the lower middle of the screen.
-  return { eye, target: vAdd(anchor, vScale(dir, rig.back * 2.5)) };
+  // Look a little ahead of the actor so it sits below (or beside) the middle of the screen.
+  return { eye, target: vAdd(vMad(anchor, dir, rig.back * 2.5), right) };
 }

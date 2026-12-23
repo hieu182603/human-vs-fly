@@ -24,6 +24,7 @@ import {
   DEFAULT_HAND_PARAMS,
   HAND_CAPSULES,
   createHandsSystem,
+  createHeadBoxes,
   DEFAULT_BODY_PARAMS,
   bodyPointOffset,
   type HandParams,
@@ -249,5 +250,39 @@ describe('M1 body posture', () => {
     expect(bodyPointOffset(DEFAULT_BODY_PARAMS, sitting, 'eye')).toEqual(
       v3(...DEFAULT_BODY_PARAMS.shapes.sitting.eye),
     );
+  });
+});
+
+describe('fingers', () => {
+  it('never bend backwards: up for a palm facing ahead, ahead for a palm facing down', () => {
+    const held = (boxes: Parameters<typeof setup>[0], aim: V3) => {
+      const { world, hands } = setup(boxes);
+      command(world, aim, 0, 0);
+      for (let t = 0; t < 240; t++) tick(world, hands);
+      const h = hands.get(0, 'right');
+      if (!h) throw new Error('no hand');
+      return h;
+    };
+    const s = DEFAULT_BODY_PARAMS.shapes.sitting.rightShoulder;
+    expect(held([], v3(s[0], s[1], s[2] - 1)).fingers.y).toBeGreaterThan(0.9);
+    expect(held([TABLE], v3(0.2, 0.05, -0.5)).fingers.z).toBeLessThan(-0.9);
+  });
+});
+
+describe('the big head', () => {
+  it('has the waiting hands beside it, not inside it, wherever they aim', () => {
+    const world = createWorld(1, [{ role: 'human', controller: 'ai', spawn: [0, 0, 0] }]);
+    const heads = createHeadBoxes(world);
+    const head = heads[0];
+    if (!head) throw new Error('no head');
+    const hands = createHandsSystem(heads, DEFAULT_HAND_PARAMS, heads);
+    hands.init?.(world);
+    const rng = new SeededRng(5);
+    for (let n = 0; n < 40; n++) {
+      const aim = v3(rng.nextFloat() - 0.5, 0.6 + rng.nextFloat(), 0.4 - rng.nextFloat());
+      command(world, aim, 0, 0);
+      for (let t = 0; t < 120; t++) tick(world, hands);
+      for (const h of hands.all()) expect(pointBoxDistance(head, h.palm)).toBeGreaterThan(0.01);
+    }
   });
 });

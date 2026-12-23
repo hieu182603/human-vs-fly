@@ -20,7 +20,7 @@ import {
 import { createMatch, type Simulation } from './index.ts';
 
 // At rest, the seated left palm is 0.48 m forward from the shoulder.
-const palm = v3(-0.19, 1.55, 0.72);
+const palm = v3(-0.233, 1.8, 0.72);
 const start = v3(palm.x, palm.y, palm.z + 0.06);
 
 function rig(z = start.z): Promise<Simulation> {
@@ -80,7 +80,7 @@ function approach(visible: boolean): Command {
     self: { ...self, mode: 'landed', surfaceId: 'face:0' },
     events: [{ type: 'FlyLanded', tick: 0, fly: 1, surfaceId: 'face:0' }],
   });
-  const dx = brain.log.approaches[0]?.side === 'right' ? 0.125 : -0.125;
+  const dx = brain.log.approaches[0]?.side === 'right' ? 0.305 : -0.305;
   const head = v3(start.x - dx, start.y - 0.02, start.z);
   const beat = (tick: number): Command => {
     const human: HumanObservation = {
@@ -90,7 +90,7 @@ function approach(visible: boolean): Command {
       gaze: v3(0, 1, 0),
       head,
       right: v3(1, 0, 0),
-      faceTop: v3(head.x, head.y + 0.1, head.z),
+      faceTop: v3(head.x, head.y + 0.29, head.z),
       tick,
     };
     const hand: VisualContact = {
@@ -143,8 +143,8 @@ describe('MVP-AIF-02, MVP-FLY-03: landing on a hand', () => {
       encodeCommand({
         kind: CommandKind.Human,
         flags: 0,
-        leftTarget: [-0.19, 0.55, -0.76],
-        rightTarget: [0.19, 0.55, -0.8],
+        leftTarget: [-0.233, 0.8, -0.95],
+        rightTarget: [0.233, 0.8, -1],
         leftPower: 0,
         rightPower: 0,
         leftStrikeSeq: 0,

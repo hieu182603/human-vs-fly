@@ -57,7 +57,7 @@ Drag khi choáng 8/s (rơi tối đa khoảng 1,2 m/s); tốc độ tối đa kh
 | MVP-HIT-06       | Tay di chuyển đẩy không khí phía trước: trong 6 cm đi cùng tốc độ tay, giảm dần tới 0 ở 15 cm; ruồi bị không khí kéo theo; ruồi đậu bị thổi bay nếu gió mạnh kéo dài hơn 0,1 giây (cú đập thì ngắn hơn) | `hands-m2.test.ts`: tay 1 m/s chạm ruồi lơ lửng dưới 5% của 1.000 ca; tay 8 m/s chạm ít nhất 30% của 1.000 ca                                                  |
 | MVP-HAND-06      | Đập bề mặt cứng trên 6 m/s mà không trúng ruồi thì đau tay 3 giây: tốc độ còn 60%, lệch gấp đôi                                                                                                         | `body-m2.test.ts`: 100/100 ca trên tủ đầu giường; không đau dưới 6 m/s, trên chăn mềm, hoặc khi đập chết ruồi; tốc độ 60%; lệch gấp đôi                        |
 | MVP-HAND-07      | Tay chạm mặt mình trên 2,5 m/s là tự tát; mặt là bề mặt cứng nên ruồi đậu trên mặt bị kẹp vẫn chết                                                                                                      | `body-m2.test.ts`: tát má ở 3 m/s ra SelfSlap, 2 m/s thì không; ruồi trên má chết theo luật kẹp                                                                |
-| MVP-HAND-09      | Nằm, Space ngồi dậy, Space lần nữa đứng dậy cạnh giường; đứng thì WASD đi tối đa 1,2 m/s, giữ C cúi (0,6 m/s), thân quay theo camera; E bật tắt đèn khi vai cách công tắc không quá 0,7 m               | `body-m2.test.ts`: đi ngẫu nhiên 10 lượt x 30 giây không xuyên tường, giường, tủ, không vượt tốc độ; `room.test.ts`: công tắc theo tầm với 0,7 m ở 150+ vị trí |
+| MVP-HAND-09      | Nằm, Space ngồi dậy, Space lần nữa đứng dậy cạnh giường; đứng thì WASD đi tối đa 1,2 m/s, giữ C cúi (0,6 m/s), thân quay theo camera; E bật tắt đèn khi vai cách công tắc không quá 0,9 m               | `body-m2.test.ts`: đi ngẫu nhiên 10 lượt x 30 giây không xuyên tường, giường, tủ, không vượt tốc độ; `room.test.ts`: công tắc theo tầm với 0,9 m ở 150+ vị trí |
 | MVP-HAND-08      | Tay là khối động học trong Rapier, đẩy đồ một chiều; đồ bị đẩy thì ruồi, tay và luật trúng thấy vị trí mới                                                                                              | `props-m2.test.ts`: tay quét cốc khỏi tủ, tay 10 m/s không xuyên qua cốc, chạm nhẹ không vỡ, cùng đường tay cùng hash Rapier mỗi tick                          |
 | MVP-MAP-06       | Đèn ngủ (vỡ thì tắt hẳn), cốc (đổ, vỡ), điện thoại (rơi xuống sàn tính thiệt hại, vẫn nằm đó); ngưỡng vỡ và thiệt hại trong data (cốc 50, đèn ngủ 150, điện thoại 200 theo spec); tối đa 8 vật          | `props-m2.test.ts`: để yên 10 giây không xê dịch quá 1 mm, cốc vỡ đúng một lần, điện thoại rơi tính đúng một lần; `room.test.ts`: đèn ngủ vỡ thì tắt ngay      |
 | Đèn 3 trạng thái | Sim giữ đèn trần và đèn ngủ; trạng thái đèn nằm trong pose buffer; bản chơi thử đổi độ sáng tạm (tối, đèn ngủ, đèn trần)                                                                                | `room.test.ts`, Playwright `m2.spec.ts` (E bật tắt đèn ngủ)                                                                                                    |
@@ -144,7 +144,7 @@ Ghép vào bản chơi (`apps/web`): `worker/cinematics-host.ts` (recorder và c
 ### Bổ sung M4 và M6
 
 - Worker lập lịch cả bốn clip từ replay thật, tính cả tốc độ chậm và khung cuối vào chung ngân sách 10%. Đặt trước thời gian cho Kill Cam và Rage. Bỏ qua vẫn tính cả clip. Đổi cài đặt không cấp lại ngân sách. `rules.test.ts` và `cinematic.test.ts` kiểm tổng thời gian và hồi chiêu.
-- `cinematic-glue.test.ts` kiểm dừng ngay giữa nhóm tick, phát tiếp, tắt phim, ưu tiên cú hạ gục, camera theo đầu và các góc máy. Rage dùng 2 giây trước sự kiện ở tốc độ 0,5, tối đa 10 giây thực. Epic Fail chiếu từ 2,5 giây trước tới 1 giây sau sự kiện ở góc rộng. Mặt nhân vật đỏ dần rồi về màu cũ khi hết clip (`lighting.test.ts`). Nhân vật hiện là hình khối, chưa có nét mặt chi tiết.
+- `cinematic-glue.test.ts` kiểm dừng ngay giữa nhóm tick, phát tiếp, tắt phim, ưu tiên cú hạ gục, camera theo đầu và các góc máy. Rage dùng 2 giây trước sự kiện ở tốc độ 0,5, tối đa 10 giây thực. Epic Fail chiếu từ 2,5 giây trước tới 1 giây sau sự kiện ở góc rộng. Mặt nhân vật đỏ dần rồi về màu cũ khi hết clip (`lighting.test.ts`). Trong cảnh Rage nhân vật diễn động tác gầm lấy từ Blender (`human-acts.test.ts`).
 - Tạo bộ chấm bằng `node tools/sim-bench/src/near-cli.ts generate test-results/near-miss-review --matches 500` vào thư mục mới. Chỉ đưa `review.html` cho người chấm. Trang chạy ngoại tuyến, có hai góc nhìn, tua chậm và xuất `labels.json`. Chạy `node tools/sim-bench/src/near-cli.ts score test-results/near-miss-review test-results/near-miss-review/labels.json` để đối chiếu với kết quả máy trong `predictions.json`. Mẫu gồm 25 lần báo Near Miss và 25 cú hụt gần không báo, trộn theo seed. `near.test.ts` kiểm cắt khung, tách nhãn, từ chối thiếu nhãn và ngưỡng 45/50.
 
 ### Bổ sung giọng người M4
@@ -288,6 +288,23 @@ Trong khi đồng hồ Rage chạy, AI người thử đánh ruồi bay tới 2 
 | Người thắng Khó    | 85/200 (42,5%)  | 99/200 (49,5%) |
 
 Bot-match qua 14/14 test. Cả 600 trận cân bằng kết thúc không lỗi. Khoảng tin cậy Wilson 95% ở Thường là 46,1–59,8%. Tỉ lệ hạ trong Rage chỉ cao hơn sàn một lần hạ ruồi (32/128 là 25%). Kết quả áp dụng cho bộ seed đã đo, chưa có playtest. Playwright qua 12/12 ca, hash vàng giữ nguyên.
+
+### Cân bằng sau khi theo đúng nhân vật Blender
+
+Đầu to hơn và vai cao hơn làm thay đổi khoảng cách, nên cân bằng đã lệch và **chưa đạt** MVP-MATCH-04. Cùng lệnh, cùng seed 1–200 cho mỗi độ khó, không lỗi, không trận dở dang.
+
+| Chỉ số             | Trước          | Sau          | Tin cậy 95% sau |
+| ------------------ | -------------- | ------------ | --------------- |
+| Người thắng Dễ     | 122/200 (61%)  | 38/200 (19%) | 14,2–25,0%      |
+| Người thắng Thường | 106/200 (53%)  | 70/200 (35%) | 28,7–41,8%      |
+| Người thắng Khó    | 99/200 (49,5%) | 88/200 (44%) | 37,3–50,9%      |
+
+Thứ tự Dễ ≥ Thường ≥ Khó cũng bị ngược. AI người còn tự tát trung bình 2,5 lần mỗi trận ở Dễ, 1,5 ở Thường và 0,5 ở Khó. Cần chỉnh số ở bước sau.
+
+Sửa kèm theo:
+
+- Ruồi nằm sát nệm không còn ấn mình xuống nệm khi tìm chỗ nấp (`ai-fly.test.ts`).
+- Tay đang chờ không làm đổ đồ và trượt theo vật cản thay vì kẹt lại; tay đang đánh, chộp, vỗ hoặc xua vẫn đẩy đồ (`room.test.ts`).
 
 ### Bổ sung phát hành M7
 

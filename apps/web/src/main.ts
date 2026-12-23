@@ -35,6 +35,7 @@ import {
   withHumanGaze,
   type PadState,
 } from '@hvf/input';
+import { humanShotCamera } from '@hvf/cinematic';
 import { BEDROOM_GRAYBOX, toStaticBoxes } from '@hvf/maps';
 import {
   FLY_RIG,
@@ -92,7 +93,12 @@ import { AudioEngine } from '@hvf/audio';
 import { AudioHost } from './audio-host.ts';
 import { CameraShake } from './camera-shake.ts';
 import type { ClipMessage, CinematicSettingMessage } from './cinematic-messages.ts';
-import { CinematicPlayback, createCinematicOverlay } from './cinematic-playback.ts';
+import {
+  CinematicPlayback,
+  SKIP_GRACE_SECONDS,
+  createCinematicOverlay,
+} from './cinematic-playback.ts';
+import { FINALE_SECONDS, HumanActs } from './human-acts.ts';
 import {
   DEFAULT_MATCH_SECONDS,
   DETERMINISM_GOLDEN,
@@ -234,13 +240,16 @@ async function boot(): Promise<void> {
   const cinema = new CinematicPlayback(BOXES);
   const showCinemaText = createCinematicOverlay(document.body);
   let deferredResult: MatchSummary | undefined;
+  /** When the human started to celebrate or give up; the result screen waits for it. */
+  let finaleAt: number | null = null;
   let cinemaStopsSim = false;
   let cinemaSeed = 0;
   let skipRequested = false;
   let padWasDown = false;
   for (const type of ['keydown', 'pointerdown', 'touchstart'] as const)
     addEventListener(type, (ev) => {
-      if (cinema.active && !(ev instanceof KeyboardEvent && ev.repeat)) skipRequested = true;
+      if ((cinema.active || finaleAt !== null) && !(ev instanceof KeyboardEvent && ev.repeat))
+        skipRequested = true;
     });
   let lightsShown = '';
   // Quality preset (MVP-PERF-02): Mobile on a touch-first device, else High; ?quality= overrides.
@@ -297,6 +306,8 @@ async function boot(): Promise<void> {
   let hadLock = false;
   let aimRange = AIM_RANGE_MAX;
   let ended = false;
+  let winner: 'human' | 'fly' | null = null;
+  const acts = new HumanActs();
 
   let prev: Float32Array | undefined;
   let next: Float32Array | undefined;
@@ -417,6 +428,8 @@ async function boot(): Promise<void> {
     mode = m;
     status.textContent = '';
     ended = false;
+    winner = null;
+    acts.reset();
     paused = false;
     document.body.dataset['paused'] = 'false';
     delete document.body.dataset['result'];
@@ -473,8 +486,8 @@ async function boot(): Promise<void> {
     }
     // Human: look toward the right nightstand, from the pillow (match) or the bed edge (sandbox).
     if (role === 'human') {
-      input.yaw = m === 'match' ? 0.9 : 0.72;
-      input.pitch = m === 'match' ? 0.35 : -0.84;
+      input.yaw = m === 'match' ? 0.9 : 0.77;
+      input.pitch = m === 'match' ? 0.35 : -1.11;
     } else {
       input.yaw = 0;
       input.pitch = -0.1;
@@ -488,6 +501,8 @@ async function boot(): Promise<void> {
     clearCinematic();
     mode = 'menu';
     ended = false;
+    winner = null;
+    acts.reset();
     paused = false;
     flow = { screen: 'title', returnTo: 'title' };
     screens.show('title');
@@ -499,6 +514,7 @@ async function boot(): Promise<void> {
   function onMatchEnded(e: Extract<SimEvent, { type: 'MatchEnded' }>): void {
     if (mode !== 'match') return;
     ended = true;
+    winner = e.winner;
     document.body.dataset['result'] = `${e.winner}:${e.reason}`;
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -535,6 +551,7 @@ async function boot(): Promise<void> {
     cinema.stop();
     cinemaStopsSim = false;
     deferredResult = undefined;
+    finaleAt = null;
     skipRequested = false;
     delete document.body.dataset['cinematic'];
     showCinemaText(null);
@@ -606,12 +623,8 @@ async function boot(): Promise<void> {
     cinemaStopsSim = false;
     send({ type: 'cinematicDone' });
     delete document.body.dataset['cinematic'];
-    if (deferredResult) {
-      // Kill Cam first, then the result screen.
-      const summary = deferredResult;
-      deferredResult = undefined;
-      onResult(summary);
-    }
+    // Kill Cam first, then the finale, then the result screen.
+    if (deferredResult) finaleAt = performance.now();
   }
 
   worker.onmessage = (e: MessageEvent<FromWorker | ClipMessage>) => {
@@ -643,14 +656,15 @@ async function boot(): Promise<void> {
         if (ev.type === 'RageEntered' && mode === 'match') say(t('event.rage'), 2500);
         if (ev.type === 'SelfSlap' && role === 'human' && ev.human === 0)
           shake.kick(performance.now());
+        acts.onEvent(ev, performance.now() / 1000);
         if (ev.type === 'MatchEnded') onMatchEnded(ev);
       }
       audio.onEvents(msg.events);
     } else if (msg.type === 'hud') {
       lastHud = msg.hud;
     } else if (msg.type === 'result') {
-      if (cinema.active) deferredResult = msg.summary;
-      else onResult(msg.summary);
+      deferredResult = msg.summary;
+      if (!cinema.active) finaleAt = performance.now();
     } else if (msg.type === 'selftest') {
       document.body.dataset['selftestHash'] = String(msg.hash);
       document.body.dataset['selftestExpected'] = String(DETERMINISM_GOLDEN.hash);
@@ -852,7 +866,8 @@ async function boot(): Promise<void> {
     const padNow = firstPad();
     const padDown = padNow !== null && padActive(padNow);
     // A new button press skips; a trigger still held from the strike does not.
-    if (skipRequested || (padDown && !padWasDown)) cinema.skip();
+    const skip = skipRequested || (padDown && !padWasDown);
+    if (skip) cinema.skip();
     padWasDown = padDown;
     skipRequested = false;
     // A new match or the menu ends the replay of the old one at once.
@@ -864,6 +879,17 @@ async function boot(): Promise<void> {
       actors.update(agentsNow, poseNow);
       propViews.update(poseNow);
     } else if (cinemaStopsSim) finishCinematic();
+    const finale = finaleAt === null ? 0 : (performance.now() - finaleAt) / 1000;
+    if (
+      !shot &&
+      deferredResult &&
+      (finale >= FINALE_SECONDS || (skip && finale > SKIP_GRACE_SECONDS))
+    ) {
+      const summary = deferredResult;
+      deferredResult = undefined;
+      finaleAt = null;
+      onResult(summary);
+    }
     actors.setFlush(shot?.flush ?? 0);
     showCinemaText(
       shot?.overlay ??
@@ -982,6 +1008,14 @@ async function boot(): Promise<void> {
     const eye = v3(eyeArr[0], eyeArr[1], eyeArr[2]);
     const ls = humanPoint(at, bodyPose, 'leftShoulder');
     const rs = humanPoint(at, bodyPose, 'rightShoulder');
+    actors.setAct(
+      acts.pick({
+        now: now / 1000,
+        shot: shot && { kind: cinema.kind ?? '', elapsed: shot.elapsed },
+        winner,
+        lying: bodyPose.to === 'lying',
+      }),
+    );
     if (body)
       actors.setHumanBody(
         0,
@@ -1123,7 +1157,7 @@ async function boot(): Promise<void> {
       hint = t(`hint.switch.${device}`, { light: switchName(sw.light) });
     else if (inGame && role === 'fly' && fly?.exhausted) hint = t('hint.fly.exhausted');
     hudHint.textContent = hint;
-    show(hudHint, !shot && hint !== '');
+    show(hudHint, !shot && !winner && hint !== '');
     hud.update(
       inGame && mode === 'match'
         ? { hud: lastHud, role, meals: fly?.meals ?? 0, hunger: fly?.hunger ?? 0 }
@@ -1141,6 +1175,18 @@ async function boot(): Promise<void> {
       actors.setHeadVisible(true);
       cam.position.set(shot.camera.eye.x, shot.camera.eye.y, shot.camera.eye.z);
       cam.lookAt(shot.camera.target.x, shot.camera.target.y, shot.camera.target.z);
+    } else if (winner && body) {
+      // Before the result screen: the human celebrates or gives up.
+      const finale = humanShotCamera(
+        'epic-fail',
+        BOXES,
+        v3(...humanPoint(at, body, 'head')),
+        body,
+        0,
+      );
+      actors.setHeadVisible(true);
+      cam.position.set(finale.eye.x, finale.eye.y, finale.eye.z);
+      cam.lookAt(finale.target.x, finale.target.y, finale.target.z);
     }
     // Audio: the ears are the camera, the buzz sits on the fly (MVP-AUD-01).
     cam.updateMatrixWorld();

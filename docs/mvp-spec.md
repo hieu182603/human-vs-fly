@@ -212,7 +212,7 @@ Mọi kết quả đến từ vật lý thật: tay là chuỗi capsule quét gi
 
 ### 6.1 Tay (vai người)
 
-Tay trong sim là skeleton rút gọn: vai, khuỷu, cổ tay, 5 ngón x 3 đốt, mỗi đốt một capsule, cộng một hộp lòng bàn tay (TDD 3.6). Tầm với khoảng 0,7 m từ vai.
+Tay trong sim là skeleton rút gọn: vai, khuỷu, cổ tay, 5 ngón x 3 đốt, mỗi đốt một capsule, cộng một hộp lòng bàn tay (TDD 3.6). Tầm với 1 m từ vai (tăng ngày 23/12/2026 để hợp đầu và thân của mẫu Blender).
 
 #### MVP-HAND-01 Di chuyển và nhắm (P0)
 
@@ -256,7 +256,7 @@ Tay trong sim là skeleton rút gọn: vai, khuỷu, cổ tay, 5 ngón x 3 đố
 #### MVP-HAND-09 Di chuyển thân người (P0)
 
 - Trên giường: nằm, ngồi dậy. Khi đứng: đi tối đa 1,2 m/s, cúi. Bật tắt đèn ngủ và đèn trần bằng phím Tương tác khi tay với tới công tắc.
-- Chấp nhận: không đi xuyên tường, giường, tủ (Vitest với map collision); công tắc chỉ dùng được trong tầm với 0,7 m.
+- Chấp nhận: không đi xuyên tường, giường, tủ (Vitest với map collision); công tắc chỉ dùng được khi vai cách không quá 0,9 m.
 
 ### 6.2 Ruồi
 

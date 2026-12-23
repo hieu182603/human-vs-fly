@@ -112,7 +112,7 @@ export function createAi(inp: AiInputs): AiParts {
       (cmd.kind === CommandKind.Human &&
         cmd.move !== undefined &&
         (cmd.move[0] !== 0 || cmd.move[1] !== 0));
-    const ear = 0.09;
+    const ear = hands.bodyParams.headHalfExtents[0] + 0.01;
     return {
       agent: id,
       position: at,

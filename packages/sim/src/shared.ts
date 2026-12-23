@@ -35,6 +35,7 @@ export function humanPoint(
  * The Node test and the Playwright test in Chromium both compare against it, so Node and the
  * browser are proven to produce the same state on every tick (MVP-TECH-01). When a change to the
  * sim legitimately changes the result, update the hash here in the same commit.
- * Includes the 3.9 m by 4.3 m bedroom, workstation collisions, assisted flight and sliding.
+ * Includes the 3.9 m by 4.3 m bedroom, workstation collisions, assisted flight and sliding, and
+ * the proportions of the Blender character.
  */
-export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 16916174 } as const;
+export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 1157823049 } as const;

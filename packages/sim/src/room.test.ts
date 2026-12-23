@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   CommandKind,
   HumanFlag,
+  POSE_HAND_HEADER,
   createWorld,
   encodeCommand,
   readPoseMatch,
   readPoseProp,
   poseCounts,
+  poseHandOffset,
   v3,
   vAdd,
   vDist,
@@ -170,5 +172,72 @@ describe('MVP-MAP-06 nightlight breaking', () => {
     expect(glass).toMatchObject({ index: 1, broken: false });
     expect(glass.position[0]).toBeCloseTo(-1.18, 2);
     expect(glass.rotation[3]).toBeCloseTo(1, 3);
+  });
+});
+
+describe('a waiting hand and the props', () => {
+  type Aim = readonly [number, number, number];
+  const FREE: Aim = [0, 1.1, -0.35];
+
+  /** Stands by the bed, holds the hands at `wait`, then may strike at `strike`; did the lamp break? */
+  async function lampBreaks(wait: Aim, strike?: Aim): Promise<boolean> {
+    const s = await sim([1.15, 0.5, -1.3], 'standing');
+    let broken = false;
+    for (let i = 0; i < 240; i++) {
+      s.setCommand(
+        0,
+        encodeCommand({
+          kind: CommandKind.Human,
+          flags: 0,
+          leftTarget: FREE,
+          rightTarget: strike && i >= 100 ? strike : wait,
+          leftPower: 0,
+          rightPower: 1,
+          leftStrikeSeq: 0,
+          rightStrikeSeq: strike && i >= 104 ? 1 : 0,
+        }),
+      );
+      for (const e of s.step(false))
+        if (e.type === 'PropBroken' && e.prop === 'lamp') broken = true;
+    }
+    return broken;
+  }
+
+  it('aiming around the nightstand does not knock the lamp over, strikes at it can', async () => {
+    for (const x of [-0.15, 0, 0.1])
+      for (const z of [-0.55, -0.4]) expect(await lampBreaks([x, 0.05, z])).toBe(false);
+    let strikes = 0;
+    for (const x of [0, 0.05, 0.1, 0.15])
+      for (const y of [0.2, 0.3, 0.45]) if (await lampBreaks(FREE, [x, y, -0.58])) strikes++;
+    expect(strikes).toBeGreaterThan(0);
+  });
+
+  it('slides off the lamp on its way down instead of hanging on to it', async () => {
+    const s = await sim([0.75, 0.5, -1.3], 'sitting');
+    const aim: Aim = [0.45, 0.05, -0.38];
+    for (let i = 0; i < 360; i++) {
+      s.setCommand(
+        0,
+        encodeCommand({
+          kind: CommandKind.Human,
+          flags: 0,
+          leftTarget: FREE,
+          rightTarget: aim,
+          leftPower: 0,
+          rightPower: 0,
+          leftStrikeSeq: 0,
+          rightStrikeSeq: 0,
+        }),
+      );
+      s.step(false);
+    }
+    // Middle of the four palm capsules of the right hand (two ends each).
+    const o = poseHandOffset(1) + POSE_HAND_HEADER;
+    const caps = s.writePose().subarray(o, o + 24);
+    const mean = (axis: number): number =>
+      [0, 1, 2, 3, 4, 5, 6, 7].reduce((sum, k) => sum + (caps[k * 3 + axis] ?? 0), 0) / 8;
+    // The shade tops out at 1.03 m; the hand waits below that, over the aim.
+    expect(mean(1)).toBeLessThan(0.95);
+    expect(Math.hypot(mean(0) - 1.2, mean(2) + 1.68)).toBeLessThan(0.12);
   });
 });

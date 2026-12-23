@@ -24,6 +24,7 @@ import {
 } from '@hvf/core';
 import {
   HAND_REACH,
+  HEAD_HALF,
   SWITCH_REACH,
   type HumanSelf,
   type MapKnowledge,
@@ -96,6 +97,8 @@ export interface HumanBrainOptions {
   readonly seed: number;
 }
 
+/** Room a swinging hand needs beside the own head, metres. */
+const HAND_GIRTH = 0.09;
 /** How long the AI remembers a sighting, ticks (MVP-AIH-04: 20 s). */
 export const MEMORY_TICKS = 20 * SIM_HZ;
 const HEAT_CELL = 0.3;
@@ -567,6 +570,13 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
     // Lead a moving fly by the time the swing takes.
     const lead = vScale(target.velocity, 0.05);
     const aim = vAdd(target.position, vLen(lead) > 0.15 ? vScale(lead, 0.15 / vLen(lead)) : lead);
+    // The head is wider than the shoulders: a swing through it would only slap the own face.
+    const onFace = touch !== null && tick - touch.tick < 0.5 * SIM_HZ;
+    const reaching = onFace
+      ? pick.hand
+      : [pick.hand, pick.hand === 'left' ? ('right' as const) : ('left' as const)].find(
+          (side) => !headInWay(self, self[side].palm, aim),
+        );
     if (!engagement) {
       if (!target.visible) return false;
       // The shorter Rage wind-up makes a passing fly worth intercepting. Use the
@@ -576,7 +586,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
       const clap =
         !eyesClosed &&
         !surface &&
-        vDist(self.head, target.position) > 0.2 &&
+        vDist(self.head, target.position) > HEAD_HALF[1] + 0.1 &&
         Math.max(
           vDist(self.leftShoulder, target.position),
           vDist(self.rightShoulder, target.position),
@@ -584,7 +594,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
           HAND_REACH - 0.06;
       const r = reactionTicks(params);
       engagement = {
-        hand: pick.hand,
+        hand: reaching ?? pick.hand,
         kind: clap ? 'clap' : surface === 'soft' ? 'grab' : 'strike',
         fireAt: tick + r.ticks,
         reactionMs: r.ms,
@@ -604,13 +614,29 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
       engagement = null;
       return true;
     }
-    if (tick >= e.fireAt) {
+    const used = e.kind === 'clap' ? (['left', 'right'] as const) : ([e.hand] as const);
+    const blocked = used.some((side) => headInWay(self, self[side].palm, aim));
+    if (tick >= e.fireAt && (onFace || !blocked)) {
       const noiseR = noiseRadius(self, params, eyesClosed);
       fire(self, e, aim, level, params, noiseR);
       engagement = null;
       coolUntil = tick + Math.ceil((0.5 + params.patienceSeconds * 0.1) * SIM_HZ);
     }
     return true;
+  }
+
+  /** The own head lies between a hand and the point it would strike. */
+  function headInWay(self: HumanSelf, palm: V3, aim: V3): boolean {
+    const { x, y, z } = self.head;
+    const [hx, hy, hz] = HEAD_HALF;
+    const head: StaticBox = {
+      id: 'own-head',
+      min: [x - hx, y - hy, z - hz],
+      max: [x + hx, y + hy, z + hz],
+      hardness: 'hard',
+      landable: true,
+    };
+    return sweepSphere([head], palm, vSub(aim, palm), HAND_GIRTH) !== null;
   }
 
   function lookAt(self: HumanSelf, point: V3): void {

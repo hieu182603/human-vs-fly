@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Document } from '@gltf-transform/core';
-import { prune } from '@gltf-transform/functions';
+import { prune, resample } from '@gltf-transform/functions';
 import { buildFly, buildHuman } from './actors.ts';
 import { createIO, optimizeDocument } from './optimize.ts';
 import { writeWebp } from './webp.ts';
@@ -54,7 +54,7 @@ for (const [name, file, build, sizes] of MODELS) {
   if (only && only !== name) continue;
   const doc = await io.read(join(SOURCE, file));
   await build(doc);
-  await doc.transform(prune());
+  await doc.transform(resample(), prune());
   resizeTextures(doc, sizes);
   await optimizeDocument(doc);
   const out = join(OUT, `${name}.glb`);

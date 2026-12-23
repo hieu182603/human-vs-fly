@@ -249,7 +249,9 @@ describe('MVP-CINE-03/04 human cameras', () => {
     const fail = humanShotCamera('epic-fail', [], head, body, 0);
     expect(open.target).toEqual(head);
     expect(open.eye.z).toBeLessThan(head.z);
-    expect(vDist(open.eye, head)).toBeLessThan(0.4);
+    // Close, but outside the big head.
+    expect(vDist(open.eye, head)).toBeGreaterThan(0.45);
+    expect(vDist(open.eye, head)).toBeLessThan(0.7);
     expect(vDist(end.eye, end.target)).toBeGreaterThan(1.2);
     expect(vDist(fail.eye, fail.target)).toBeGreaterThan(1.7);
     expect(fail.target.y).toBeLessThan(head.y);

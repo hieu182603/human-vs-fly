@@ -57,10 +57,13 @@ describe('M1 cameras', () => {
     expect(pose.target.z).toBeCloseTo(-1, 9);
   });
 
-  it('places the third-person camera behind and above the actor in open space', () => {
+  it('places the third-person camera behind, above and beside the actor in open space', () => {
     const pose = followCamera(boxes, v3(0, 1.3, 0.5), v3(0, 0, -1), 'third', HUMAN_RIG);
     expect(pose.eye.z).toBeCloseTo(0.5 + HUMAN_RIG.back, 6);
     expect(pose.eye.y).toBeCloseTo(1.3 + HUMAN_RIG.up, 6);
+    // Over the right shoulder: the middle of the screen passes beside the 26 cm half-wide head.
+    expect(pose.eye.x).toBeCloseTo(HUMAN_RIG.side, 6);
+    expect(pose.target.x).toBeGreaterThan(0.4);
   });
 
   it('never puts the third-person camera inside or behind a wall (1,000 random spots)', () => {
@@ -86,7 +89,7 @@ describe('M1 cameras', () => {
           ...boxes.map((b) => pointBoxDistance(b, anchor) * 0.9),
         );
         for (const b of boxes) expect(pointBoxDistance(b, pose.eye)).toBeGreaterThan(room * 0.9);
-        if (vDist(pose.eye, anchor) < Math.hypot(rig.back, rig.up) - 1e-6) pulledIn++;
+        if (vDist(pose.eye, anchor) < Math.hypot(rig.back, rig.up, rig.side) - 1e-6) pulledIn++;
       }
     }
     // Near walls the camera is pulled in; in the middle of the room it is not.

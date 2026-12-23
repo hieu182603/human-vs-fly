@@ -16,7 +16,7 @@ import type { LightSwitch, MapDefinition, RoomLight } from '@hvf/maps';
 import type { PropsSystem } from '@hvf/props';
 
 /** MVP-HAND-09: a switch can be used when a shoulder is this close, metres. */
-export const SWITCH_REACH = 0.7;
+export const SWITCH_REACH = 0.9;
 
 export interface RoomLights {
   ceiling: boolean;

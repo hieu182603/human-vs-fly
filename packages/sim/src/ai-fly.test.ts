@@ -283,3 +283,27 @@ describe('fly brain', () => {
     expect(SIM_HZ).toBe(120);
   });
 });
+
+describe('MVP-AIF-04 finding the way to a hiding place', () => {
+  it('lifts off the mattress it brushes against instead of pushing down into it', () => {
+    const brain = newBrain();
+    // Centre 3 mm above the mattress, closer than the clearance the route is planned with.
+    const at = v3(0.53, 0.503, -1.3);
+    const standing = { posture: 'standing', head: v3(0.2, 1.6, 1.5), gaze: v3(0, 0, -1) } as const;
+    let up = 0;
+    let beats = 0;
+    for (let t = STEP; t <= 2 * SIM_HZ; t += STEP) {
+      const c = brain.think({
+        ...snap(t, at, [], observation(t, standing)),
+        lights: { ceiling: true, nightlight: true, nightlightBroken: false },
+      });
+      if (brain.behaviour !== 'hide' || !('look' in c) || !('boost' in c)) continue;
+      // The first beat of hiding only picks the place.
+      if (c.thrust.every((x) => x === 0)) continue;
+      beats++;
+      if ((c.look[1] ?? 0) >= 0) up++;
+    }
+    expect(beats).toBeGreaterThan(5);
+    expect(up).toBe(beats);
+  });
+});
