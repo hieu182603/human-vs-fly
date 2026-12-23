@@ -27,9 +27,47 @@
   border-radius: 1rem;
   text-align: center;
 }
+/* Keep the room in focus on the title screen. Other dialogs still dim the match. */
+body[data-screen='title'] #screens {
+  backdrop-filter: none;
+  background: rgba(10, 11, 14, 0.26);
+}
+@media (orientation: portrait) {
+  body[data-screen='title'] #screens {
+    align-items: flex-end;
+    background: linear-gradient(transparent 25%, #0a0912d9 60%, #0a0912);
+  }
+  #screen-title {
+    width: min(100%, 26rem);
+    padding-bottom: max(4vh, 1.25rem, env(safe-area-inset-bottom));
+    background: transparent;
+  }
+}
+@media (min-width: 48rem) and (min-aspect-ratio: 4/3) {
+  body[data-screen='title'] #screens {
+    justify-content: flex-start;
+    background: linear-gradient(90deg, #0a0912f2, #0a091299 26%, transparent 56%);
+  }
+  #screen-title {
+    margin-inline-start: 4vw;
+    width: min(24rem, 32vw);
+    padding-inline: 0.4rem;
+    text-align: left;
+    background: transparent;
+  }
+}
 .screen h1 {
   margin: 0;
   font-size: 1.75rem;
+}
+@media (orientation: landscape) and (max-height: 27rem) {
+  #screen-title {
+    padding-block: 0.5rem;
+    gap: 0.5rem;
+  }
+  #screen-title h1 {
+    font-size: 1.375rem;
+  }
 }
 .screen h2 {
   margin: 0;

@@ -87,9 +87,8 @@ export async function createGameRenderer(
 }
 
 /**
- * Props that move (MVP-MAP-06): the debug boxes of each prop's surfaces, grouped so the group
- * follows the prop's body pose from the pose buffer. A shattered prop is hidden and a few
- * placeholder shards appear where it broke (blocks, until the Blender effects arrive).
+ * Keep each prop's named surfaces together as its body moves. A shattered prop is hidden
+ * and a few shards appear where it broke.
  */
 export interface PropViews {
   update(pose: Float32Array): void;
@@ -98,7 +97,7 @@ export interface PropViews {
 export function createPropViews(
   scene: THREE.Scene,
   map: MapDefinition,
-  debug: THREE.Group,
+  room: THREE.Group,
 ): PropViews {
   const shardMat = new THREE.MeshStandardMaterial({ color: 0xc9d6e3, roughness: 0.3 });
   const views = map.props.map((def) => {
@@ -121,10 +120,12 @@ export function createPropViews(
     );
     group.position.copy(origin);
     for (const s of boxes) {
-      const mesh = debug.getObjectByName(s.id);
+      const mesh = room.getObjectByName(s.id);
       if (!mesh) continue;
-      debug.remove(mesh);
-      mesh.castShadow = true;
+      room.remove(mesh);
+      mesh.traverse((part) => {
+        part.castShadow = true;
+      });
       mesh.position.sub(origin);
       group.add(mesh);
     }
@@ -152,15 +153,15 @@ export function createPropViews(
         const gone = p.broken && v.def.shatters;
         v.group.visible = !gone;
         if (gone && !v.shards.visible) {
-          v.shards.visible = true;
           v.shards.position.set(p.position[0], 0, p.position[2]);
         }
+        v.shards.visible = gone;
       }
     },
   };
 }
 
-/** Pull the existing gray-box bedding up in the forfeit shot. No collision changes during play. */
+/** Pull the bedding up in the forfeit shot. No collision changes during play. */
 export function createBlanketView(room: THREE.Group): (covered: boolean) => void {
   const blanket = room.getObjectByName('blanket');
   const fold = room.getObjectByName('blanket-fold');
@@ -178,7 +179,7 @@ export function createBlanketView(room: THREE.Group): (covered: boolean) => void
   };
 }
 
-/** Debug view of map collision boxes (gray box). Real art replaces it from M4. */
+/** Debug view for inspecting the physical map separately from the bedroom artwork. */
 export function addMapDebugBoxes(scene: THREE.Scene, map: MapDefinition): THREE.Group {
   const group = new THREE.Group();
   group.name = `debug:${map.id}`;

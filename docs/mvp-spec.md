@@ -422,7 +422,7 @@ Phòng ngủ ban đêm là bản đồ duy nhất của MVP; mọi cinematic d�
 
 #### MVP-MAP-01 Bố cục (P0)
 
-- Phòng khoảng 3,5 x 4 x 2,7 m (đề xuất): giường đôi, 2 tủ đầu giường, đèn ngủ, cốc nước ngọt, điện thoại, tủ quần áo, rèm cửa sổ, công tắc đèn trần cạnh cửa, đèn trần có chụp.
+- Phòng 3,9 × 4,3 × 2,7 m có giường đôi, 2 tủ đầu giường, đèn ngủ, cốc nước ngọt, điện thoại, tủ quần áo, góc máy tính có bàn ghế và màn hình, rèm cửa sổ, công tắc đèn trần cạnh cửa và đèn trần có chụp.
 - Dữ liệu map JSON khai báo bề mặt đậu được, độ cứng, nguồn thức ăn, vùng tối, chỗ nấp, đồ vỡ, đường đi của người, điểm xuất phát.
 - Chấp nhận: validator @hvf/maps không lỗi; mỗi bề mặt có hardness.
 

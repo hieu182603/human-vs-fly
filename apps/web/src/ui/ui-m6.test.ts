@@ -159,6 +159,11 @@ describe('MVP-FLOW screen flow', () => {
     expect(run(['loaded', 'openSettings', 'back']).screen).toBe('title');
     expect(run(['loaded', 'play', 'start', 'pause', 'openSettings', 'back']).screen).toBe('paused');
   });
+  it('keeps the lobby preview separate from playable matches', () => {
+    const path: FlowEvent[] = ['loaded', 'openHosting', 'previewLobby'];
+    expect(run([...path, 'start']).screen).toBe('lobby');
+    expect(run([...path, 'back', 'back']).screen).toBe('title');
+  });
   it('reaches tutorial, about, and the error screen from anywhere', () => {
     expect(run(['loaded', 'openTutorial']).screen).toBe('tutorial');
     expect(run(['loaded', 'openAbout', 'back']).screen).toBe('title');

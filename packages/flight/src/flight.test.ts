@@ -237,7 +237,8 @@ describe('MVP-FLY-03 landing, crawling and take-off', () => {
     },
     {
       name: 'east wall',
-      point: (r) => v3(1.75 - P.radius, 1 + r.nextFloat(), 1 + r.nextFloat() * 0.5),
+      point: (r) =>
+        v3(BEDROOM_GRAYBOX.bounds.max[0] - P.radius, 1 + r.nextFloat(), 1 + r.nextFloat() * 0.5),
       normal: v3(-1, 0, 0),
     },
   ];

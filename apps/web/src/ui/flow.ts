@@ -7,6 +7,8 @@ export const SCREENS = [
   'title',
   'setup',
   'tutorial',
+  'hosting',
+  'lobby',
   'about',
   'settings',
   'match',
@@ -21,6 +23,8 @@ export type FlowEvent =
   | 'loadFailed'
   | 'play'
   | 'openTutorial'
+  | 'openHosting'
+  | 'previewLobby'
   | 'openAbout'
   | 'openSettings'
   | 'back'
@@ -55,6 +59,7 @@ export function nextFlow(s: FlowState, e: FlowEvent): FlowState {
     case 'title':
       if (e === 'play') return go('setup');
       if (e === 'openTutorial') return go('tutorial', 'title');
+      if (e === 'openHosting') return go('hosting');
       if (e === 'openAbout') return go('about', 'title');
       if (e === 'openSettings') return go('settings', 'title');
       return s;
@@ -62,6 +67,11 @@ export function nextFlow(s: FlowState, e: FlowEvent): FlowState {
       if (e === 'start') return go('match');
       if (e === 'back' || e === 'toTitle') return go('title');
       return s;
+    case 'hosting':
+      if (e === 'previewLobby') return go('lobby');
+      return e === 'back' ? go('title') : s;
+    case 'lobby':
+      return e === 'back' ? go('hosting') : s;
     case 'tutorial':
     case 'about':
       return e === 'back' ? go('title') : s;

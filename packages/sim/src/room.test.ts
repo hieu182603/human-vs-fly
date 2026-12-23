@@ -101,7 +101,7 @@ describe('MVP-HAND-09 light switches', () => {
   });
 
   it('standing by the door, the ceiling light comes on and wins over the nightlight', async () => {
-    const at = [-0.6, 0.5, 1.6] as const;
+    const at = [-0.6, 0.5, BEDROOM_GRAYBOX.bounds.max[2] - 0.4] as const;
     expect(reachTo(at, 'standing', CEILING?.position ?? [])).toBeLessThanOrEqual(SWITCH_REACH);
     const s = await sim(at, 'standing');
     expect(lights(press(s))).toMatchObject([{ light: 'ceiling', on: true }]);
@@ -116,8 +116,9 @@ describe('MVP-HAND-09 light switches', () => {
     hands.init?.(world);
     const room = createRoomSystem(BEDROOM_GRAYBOX, hands);
     let n = 0;
-    for (let x = -1.6; x <= 1.6; x += 0.4) {
-      for (let z = -1.8; z <= 1.9; z += 0.2) {
+    const { min, max } = BEDROOM_GRAYBOX.bounds;
+    for (let x = min[0] + 0.15; x <= max[0]; x += 0.4) {
+      for (let z = min[2] + 0.2; z <= max[2]; z += 0.2) {
         const a = world.agents[0];
         a?.position.set([x, 0.5, z]);
         const sw = room.reachableSwitch(world, 0);

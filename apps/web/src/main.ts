@@ -8,7 +8,6 @@ import {
   readPoseMatch,
   sweepSphere,
   v3,
-  vAdd,
   vDist,
   vMad,
   type AgentSpec,
@@ -40,7 +39,7 @@ import { BEDROOM_GRAYBOX, toStaticBoxes } from '@hvf/maps';
 import {
   FLY_RIG,
   HUMAN_RIG,
-  addMapDebugBoxes,
+  addBedroom,
   createBlanketView,
   backendFromQuery,
   createActorViews,
@@ -87,6 +86,7 @@ import { navAction, moveFocus } from './ui/pad-nav.ts';
 import { buildResultView } from './ui/result-view.ts';
 import { createScreens, type MatchChoice, type ScreensHost } from './ui/screens.ts';
 import './ui/styles.css';
+import './ui/moon.css';
 import { AudioEngine } from '@hvf/audio';
 import { AudioHost } from './audio-host.ts';
 import { CameraShake } from './camera-shake.ts';
@@ -212,10 +212,11 @@ async function boot(): Promise<void> {
     urlBackend !== 'auto' ? urlBackend : saveData.settings.backend,
   );
   loadStep(0.55, 'load.step.sim');
-  const debugBoxes = addMapDebugBoxes(view.scene, MAP);
-  const showBlanket = createBlanketView(debugBoxes);
-  const propViews = createPropViews(view.scene, MAP, debugBoxes);
+  const bedroom = addBedroom(view.scene, MAP);
+  const showBlanket = createBlanketView(bedroom.room);
+  const propViews = createPropViews(view.scene, MAP, bedroom.room);
   const actors = createActorViews(view.scene);
+  const wideMenu = matchMedia('(min-width: 48rem) and (min-aspect-ratio: 4/3)');
   // Audio (MVP-AUD-01..04): the engine starts on the first click, key or touch.
   const audioEngine = new AudioEngine();
   audioEngine.setSurfaces(MAP.surfaces);
@@ -330,6 +331,11 @@ async function boot(): Promise<void> {
     skillSeq = (skillSeq + 1) & 0x7fff;
   }
   input.onPress = (code) => {
+    // A quick tap can start and end between two frames on slower devices.
+    if (code === 'Escape') {
+      setPaused(true);
+      return;
+    }
     if (bindings.fly.skill.includes(code)) requestSkill();
   };
   touch.fly.onSkill = requestSkill;
@@ -672,6 +678,12 @@ async function boot(): Promise<void> {
         case 'tutorial':
           go('openTutorial');
           break;
+        case 'hosting':
+          go('openHosting');
+          break;
+        case 'previewLobby':
+          go('previewLobby');
+          break;
         case 'about':
           go('openAbout');
           break;
@@ -900,9 +912,7 @@ async function boot(): Promise<void> {
     const playing = inGame && !paused && !ended && !cinema.active;
     touch.setRole(touch.enabled() && playing ? role : null);
     // Keys and buttons that act once per press.
-    // Esc only pauses (when the mouse is locked the browser also unlocks it, which pauses too);
-    // resuming is the Tiếp tục button. Start on the pad toggles.
-    if (input.pressed('Escape') && inGame) setPaused(true);
+    // Start on the pad toggles pause.
     if (p !== null && pad.justPressed(PAD.Start) && inGame) setPaused(!paused);
     // Menus with a gamepad (MVP-CTRL-02): D-pad moves, A presses, B goes back.
     if (p !== null && flow.screen !== 'match' && flow.screen !== 'loading') {
@@ -973,6 +983,7 @@ async function boot(): Promise<void> {
     if (match && match.lights !== lightsShown) {
       lightsShown = match.lights;
       view.setLights(match.lights);
+      bedroom.setLights(match.lights);
       document.body.dataset['lights'] = match.lights;
     }
 
@@ -1054,11 +1065,18 @@ async function boot(): Promise<void> {
       const cmd = encodeCommand(withHumanGaze(cmdObj, input));
       if (playing) send({ type: 'command', agent: 0, command: cmd }, [cmd.buffer]);
     } else {
-      // Menu: slow orbit around the room.
-      const a = now / 9000;
-      const c = vAdd(v3(0.2, 1.7, -0.4), v3(Math.sin(a) * 1.3, 0, Math.cos(a) * 1.3));
-      cam.position.set(c.x, c.y, c.z);
-      cam.lookAt(0.4, 0.6, -1.2);
+      // Stay on the open side of the room, with both the desk and bed in shot.
+      const drift = settings().reduceMotion ? 0 : Math.sin(now / 9000);
+      const title = document.body.dataset['screen'] === 'title';
+      if (title && cam.aspect <= 1) {
+        // Frame the print and headboard above the controls on portrait screens.
+        cam.position.set(0.62 + 0.18 * drift, 1.2, 1.69);
+        cam.lookAt(0, 0.25, -1.96);
+      } else {
+        const wideTitle = title && wideMenu.matches;
+        cam.position.set(1.1 + 0.18 * drift, 1.2, 1.57 - 0.12 * drift);
+        cam.lookAt(wideTitle ? -1.41 : -0.43, 1.1, wideTitle ? -0.7 : -1.03);
+      }
     }
 
     // HUD.
@@ -1134,7 +1152,9 @@ async function boot(): Promise<void> {
       cam,
       settings().reduceMotion,
     );
-    view.render();
+    actors.setVisible(inGame || !readyStarted);
+    // Full-screen artwork covers the room after the initial shader warm-up.
+    if (mode !== 'menu' || flow.screen === 'loading') view.render();
     if (showDiagnostics || mode === 'sandbox') {
       const sorted = [...frameTimes].sort((x, y) => x - y);
       const avg = frameTimes.reduce((s, v) => s + v, 0) / Math.max(1, frameTimes.length);

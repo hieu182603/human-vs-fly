@@ -187,6 +187,7 @@ describe('ReplayRecorder (MVP-TECH-02 ring)', () => {
 
 describe('shot planning (MVP-CINE-01)', () => {
   const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
+  const { min, max } = BEDROOM_GRAYBOX.bounds;
   const fakeFrame = (fly: [number, number, number]): ReplayFrame => {
     const agents = new Float32Array(snapshotLength(2));
     agents.set([0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, fly[0], fly[1], fly[2], 0, 0, 0, 1], 0);
@@ -198,9 +199,9 @@ describe('shot planning (MVP-CINE-01)', () => {
     let checked = 0;
     for (let i = 0; i < 1000; i++) {
       const fly = v3(
-        -1.7 + rng.nextFloat() * 3.4,
+        min[0] + 0.05 + rng.nextFloat() * (max[0] - min[0] - 0.1),
         0.02 + rng.nextFloat() * 2.5,
-        -1.9 + rng.nextFloat() * 3.8,
+        min[2] + 0.1 + rng.nextFloat() * (max[2] - min[2] - 0.2),
       );
       // Skip spots inside furniture: a living fly is never there.
       if (boxes.some((b) => pointBoxDistance(b, fly) < 0.02)) continue;
@@ -227,7 +228,7 @@ describe('shot planning (MVP-CINE-01)', () => {
 
   it('chooses an open angle in the open room and a different one in a corner', () => {
     const open = planShot(boxes, v3(0, 1.5, 0), KILL_CAM_RIG);
-    const corner = planShot(boxes, v3(-1.7, 2.6, 1.9), KILL_CAM_RIG);
+    const corner = planShot(boxes, v3(min[0] + 0.05, 2.6, max[2] - 0.1), KILL_CAM_RIG);
     expect(
       vDist(
         shotCamera(open, boxes, fakeFrame([0, 1.5, 0]), 1, 0)?.eye ?? v3(0, 0, 0),

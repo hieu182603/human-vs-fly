@@ -77,7 +77,7 @@ function edgeRays(): THREE.BufferGeometry {
 }
 
 /** Render exclusively from pose time so pauses, replay seeks and dropped frames agree. */
-export function createFlyView(scene: THREE.Scene) {
+export function createFlyView(scene: THREE.Object3D) {
   const ball = new THREE.SphereGeometry(1, 14, 9);
   const shell = new THREE.MeshStandardMaterial({ roughness: 0.4 });
   const wing = new THREE.MeshBasicMaterial({

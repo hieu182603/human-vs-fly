@@ -69,7 +69,7 @@ Cạnh được phép giữa các package nằm ở `tech-stack.json` → `layer
 | `@hvf/sim`        | Ráp các system theo thứ tự cố định, giao thức worker                                                                        | Worker, Node, Server | Chạy thật: luật trận (đếm ngược, đồng hồ, thắng thua), test deterministic                            |
 | `@hvf/net`        | Transport multiplayer                                                                                                       | Node, trình duyệt    | Interface + loopback (Phase 5)                                                                       |
 | `@hvf/input`      | Adapter thiết bị → Command                                                                                                  | Main                 | Bàn phím, chuột, đổi phím và gamepad chạy thật (M1); cảm ứng M5                                      |
-| `@hvf/render`     | three.js WebGPURenderer, nội suy snapshot                                                                                   | Main                 | Gray box, khối tạm; camera thứ nhất và thứ ba có va chạm (M1)                                        |
+| `@hvf/render`     | three.js WebGPURenderer, nội suy snapshot                                                                                   | Main                 | Phòng ngủ 3D, camera thứ nhất và thứ ba có va chạm                                                   |
 | `@hvf/audio`      | Web Audio HRTF, bus âm lượng                                                                                                | Main                 | Engine mở khoá khi người chơi bấm (M4)                                                               |
 | `@hvf/cinematic`  | Camera director dựng Kill Cam, Near Miss, Epic Fail, Rage                                                                   | Main                 | Luật giới hạn tần suất GDD 2.6 (M4)                                                                  |
 | `apps/web`        | App Vite, khởi động renderer và worker                                                                                      | Trình duyệt          | Chạy được, smoke test Playwright                                                                     |
@@ -173,11 +173,19 @@ Blender (nguồn `.blend` trong Git LFS) → export `.glb` → `tools/asset-pipe
 
 ## 9. Bản đồ MVP: phòng ngủ
 
+![Phòng ngủ với đèn ngủ đang bật, nhìn từ cuối giường](phong-ngu.jpg)
+
+Phòng rộng 3,9 m, dài 4,3 m, cao 2,7 m. Diện tích sàn là 16,77 m². Tường đầu giường giữ nguyên vị trí. Mỗi bên giường có thêm 20 cm và lối đi cuối giường có thêm 30 cm.
+
+[`addBedroom`](../packages/render/src/bedroom.ts) dựng nội thất bằng three.js khi tải phòng. Bàn, màn hình, ghế, giường và rèm lấy vị trí từ các hộp va chạm trong `@hvf/maps`. Bản đồ giữ mã `bedroom-graybox` để tương thích với trận đã lưu. Tranh sói, hình nền màn hình, vân gỗ và vải được tạo tại chỗ.
+
+Ánh sáng trang trí từ dải LED và đèn rọi đầu giường được tính vào màu đỉnh khi dựng phòng. Khi đổi trạng thái đèn, game cập nhật cường độ nguồn sáng và độ phát sáng của chụp đèn tương ứng. Mô phỏng vẫn dùng ba trạng thái cũ.
+
 Chủ dự án chốt ngày 20/12/2026: bản đồ đầu tiên là phòng ngủ ban đêm, bếp chuyển sang Alpha (GDD mục 2.12). Ảnh hưởng tới kiến trúc:
 
 | Yếu tố phòng ngủ                          | Package chịu trách nhiệm                      | Việc cần làm                                                                                                                               |
 | ----------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| 3 trạng thái đèn (tối, đèn ngủ, đèn trần) | `@hvf/maps`, `@hvf/perception`, `@hvf/render` | Schema map thêm trạng thái đèn và độ sáng từng vùng (M3); Perception dùng độ sáng hiện tại; render đổi lightmap đã bake (M4)               |
+| 3 trạng thái đèn (tối, đèn ngủ, đèn trần) | `@hvf/maps`, `@hvf/perception`, `@hvf/render` | Đồng bộ ánh sáng trong phòng với trạng thái đèn của mô phỏng                                                                               |
 | Người bắt đầu nằm ngủ                     | `@hvf/ai-human`                               | Trạng thái `asleep`, `drowsy`, `switching-light-on`, `sitting-up` (đã khai báo trong `HUMAN_AI_STATES`); khi ngủ chỉ nghe và cảm giác chạm |
 | Chăn, gối, nệm, rèm mềm                   | `@hvf/maps`, `@hvf/hit`                       | Bề mặt `hardness: 'soft'` (đã có trong schema): đập chỉ làm choáng                                                                         |
 | Ít đồ vỡ (đèn ngủ, cốc, điện thoại)       | `@hvf/props`                                  | Ít vật Rapier hơn, nhẹ hơn cho điện thoại                                                                                                  |

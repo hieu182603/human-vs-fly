@@ -12,10 +12,12 @@ import type { CameraMode } from './camera.ts';
 import { createFlyView } from './fly-view.ts';
 
 /**
- * Lightweight actors for the gray-box room. Hands are drawn straight from the sim's capsules,
+ * Lightweight actors for the room. Hands are drawn straight from the sim's capsules,
  * so what you see is exactly what the hit test uses.
  */
 export interface ActorViews {
+  /** Hide all characters and effects for the empty-room title shot. */
+  setVisible(visible: boolean): void;
   /** Updates from an interpolated agent snapshot and pose buffer (see @hvf/sim writePose). */
   update(agents: Float32Array, pose: Float32Array): void;
   /** Hide the head in first person so the camera is not inside it. */
@@ -45,7 +47,10 @@ export interface ActorViews {
 
 const CAPSULES = POSE_HAND_CAPSULES;
 
-export function createActorViews(scene: THREE.Scene): ActorViews {
+export function createActorViews(parent: THREE.Scene): ActorViews {
+  const scene = new THREE.Group();
+  scene.name = 'actors';
+  parent.add(scene);
   const skin = new THREE.MeshStandardMaterial({ color: 0xd9a27e, roughness: 0.7 });
   const face = skin.clone();
   const flush = new THREE.Color(0xe04624);
@@ -127,6 +132,9 @@ export function createActorViews(scene: THREE.Scene): ActorViews {
   }
 
   return {
+    setVisible(visible) {
+      scene.visible = visible;
+    },
     update(agents, pose) {
       const count = agents[1] ?? 0;
       for (let i = 0; i < count; i++) {

@@ -1,0 +1,416 @@
+/* Each sheet holds four equal scenes. Keep a small bleed inside each quadrant. */
+#screens,
+#loading {
+  --menu-art: url('../../../../assets/source/ui/concepts/moon/menu.png');
+  --match-art: url('../../../../assets/source/ui/concepts/moon/match.png');
+  --end-art: url('../../../../assets/source/ui/concepts/moon/final.png');
+  --cover-art: url('../../../../assets/source/ui/concepts/main-menu-hosting.png');
+  --left: 0.5%;
+  --right: 99.5%;
+  --shade: linear-gradient(90deg, #020d29e8, #06143897 43%, transparent 78%);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+body[data-screen] #screens,
+#loading {
+  background:
+    var(--shade),
+    var(--scene, none) var(--x, 0.5%) var(--y, 0.5%) / 202% 202% no-repeat,
+    #071631;
+}
+body[data-screen='title'] #screens {
+  background:
+    var(--cover-art) center/contain no-repeat,
+    #061735;
+  justify-content: center;
+  align-items: center;
+}
+#screens .screen {
+  --muted: #f3ecdc;
+  --text: #fff6df;
+  color: var(--text);
+  background: transparent;
+  border-radius: 0;
+  scrollbar-color: #ffcc53 #07183a;
+  padding: 1.5rem;
+  gap: 1rem;
+  text-shadow: 0 2px 5px #031337;
+}
+#screens .screen h2 {
+  color: #fff1ce;
+  font-weight: 1000;
+  font-size: clamp(1.65rem, 4vw, 3.5rem);
+  line-height: 1.2;
+  text-shadow:
+    0 3px #af6b28,
+    0 6px #041337,
+    0 7px 15px #00102d;
+  margin-bottom: 0.5rem;
+}
+#screens button {
+  color: #fff6df;
+  font-weight: 800;
+  background: linear-gradient(#2957a3, #0c2860 85%);
+  border: 2px solid #5c88ce;
+  outline: 1px dashed #abd1ffb0;
+  outline-offset: -6px;
+  border-radius: 1.15rem;
+  box-shadow:
+    inset 0 3px 5px #a3dbff40,
+    0 4px #031232,
+    0 7px 12px #0004;
+  text-shadow: 0 2px 2px #071638;
+  padding-block: 0.5rem;
+}
+#screens button.primary,
+#screens button.chip[aria-pressed='true'] {
+  background: linear-gradient(#ffe974, #ffcb0b 37%, #ffa405 89%, #ff8300);
+  color: #051849;
+  text-shadow: 0 1px #ffec90;
+  border-color: #fff6a3;
+  outline-color: #fffee3;
+  box-shadow:
+    0 4px #b54b03,
+    0 4px 18px #f995164d;
+}
+#screens button.primary {
+  min-height: 3.4rem;
+  font-size: 1.25rem;
+}
+#screens button:hover {
+  filter: brightness(1.17);
+}
+#screens button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+#screens button:active {
+  transform: translateY(2px);
+}
+#screens .species-list button[aria-pressed='true'] {
+  border-color: var(--skill);
+  background: #062044;
+}
+#screens #screen-title {
+  position: relative;
+  width: min(100vw, 177.78vh);
+  height: min(100vh, 56.25vw);
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+#screen-title h1,
+#screen-title p {
+  position: absolute;
+  clip-path: inset(100%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+/* The approved cover includes the lettering. Use native named controls for its hotspots. */
+#screens #screen-title button:not(.credits) {
+  position: absolute;
+  left: 6%;
+  width: 27%;
+  height: 10%;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: transparent;
+  text-shadow: none;
+  border-radius: 4vmin;
+}
+#screens #screen-title button:nth-of-type(1) {
+  top: 43.5%;
+  height: 14%;
+  width: 28%;
+}
+#screen-title button:nth-of-type(2) {
+  top: 59.4%;
+}
+#screen-title button:nth-of-type(3) {
+  top: 70.9%;
+}
+#screen-title button:nth-of-type(4) {
+  top: 82.4%;
+}
+#screens #screen-title button:not(.credits):is(:hover, :focus-visible) {
+  outline: 3px solid #fff4bb;
+  outline-offset: 2px;
+  box-shadow: 0 0 22px #ffce58;
+}
+#screen-title .credits {
+  position: absolute;
+  right: 2%;
+  bottom: 3%;
+  font-size: 0.9rem;
+}
+body[data-screen='setup'] #screens {
+  --scene: var(--menu-art);
+  --shade: linear-gradient(transparent 12%, #03102b44 34%, #030d29ec 63%, #061538);
+  align-items: end;
+}
+#screens #screen-setup {
+  width: min(72rem, 100%);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem 2rem;
+}
+#screen-setup h2 {
+  grid-column: 1/-1;
+}
+.setup-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.setup-side .field {
+  justify-content: center;
+  gap: 0.65rem;
+}
+.setup-side .field-label {
+  font-weight: 800;
+}
+.setup-side .chip {
+  padding-inline: 0.8rem;
+}
+.setup-side .species-list {
+  grid-template-columns: repeat(4, 1fr);
+}
+.setup-side .species-list button {
+  min-width: 0;
+}
+#screens .setup-side .species-list button {
+  padding: 0.5rem 0.3rem;
+}
+body[data-screen='tutorial'] #screens {
+  --scene: var(--menu-art);
+  --x: var(--right);
+  --shade: linear-gradient(transparent, transparent);
+}
+#screens #screen-tutorial {
+  display: grid;
+  row-gap: 0.4rem;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 8vw;
+  width: 77%;
+  max-height: 71%;
+  padding: 0.5rem 1.5rem;
+  text-shadow: none;
+  color: #242948;
+  --text: #28385c;
+  --muted: #70371e;
+}
+#screen-tutorial .page :is(th, td) {
+  padding-block: 0.18rem;
+}
+#screen-tutorial .chips button {
+  padding-inline: 0.7rem;
+}
+#screen-tutorial > :is(.chips, button) {
+  align-self: end;
+}
+#screen-tutorial h2,
+#screen-tutorial > p {
+  grid-column: 1/-1;
+}
+#screens #screen-tutorial h2 {
+  color: #263969;
+  text-shadow: none;
+  font-size: 1.7rem;
+  margin: 0;
+}
+.page h3 {
+  color: #1e4484;
+  font-size: 1.5rem;
+}
+.page + .page h3 {
+  color: #993310;
+}
+.page :is(td, th) {
+  border-bottom: 1px solid #63351145;
+  font-weight: 600;
+}
+#screen-tutorial .page {
+  min-width: 0;
+}
+body[data-screen='settings'] #screens,
+body[data-screen='hosting'] #screens {
+  --scene: var(--menu-art);
+  --y: var(--right);
+}
+body[data-screen='hosting'] #screens,
+body[data-screen='lobby'] #screens {
+  --x: var(--right);
+}
+body[data-screen='lobby'] #screens,
+body[data-screen='about'] #screens {
+  --scene: var(--match-art);
+}
+body[data-screen='lobby'] #screens {
+  --shade: linear-gradient(#05153033, #04133766);
+}
+#screen-lobby h3 {
+  font-size: 1.8rem;
+  color: #ffda47;
+}
+body:is(
+    [data-screen='hosting'],
+    [data-screen='about'],
+    [data-screen='settings'],
+    [data-screen='result']
+  )
+  #screens {
+  justify-content: start;
+  padding-left: 4vw;
+}
+#screen-settings fieldset {
+  background: #051738bb;
+  min-width: 0;
+}
+#screen-settings input {
+  accent-color: #ffbf15;
+}
+#screen-about {
+  overflow-wrap: anywhere;
+}
+body[data-screen='result'] #screens,
+#loading,
+body[data-screen='error'] #screens {
+  --scene: var(--end-art);
+}
+body[data-screen='result'] #screens[data-winner='fly'] {
+  --x: var(--right);
+}
+#screen-result .total {
+  font-size: 1.4rem;
+}
+#loading {
+  --y: var(--right);
+  justify-content: end;
+  padding-bottom: 8vh;
+  --shade: linear-gradient(transparent 50%, #030e29);
+}
+#loading-text {
+  font-weight: 900;
+  font-size: 1.4rem;
+}
+body[data-screen='error'] #screens {
+  --x: var(--right);
+  --y: var(--right);
+  --shade: linear-gradient(#06143388, #06143388);
+}
+body[data-screen='paused'] #screens {
+  background: #05153799;
+  backdrop-filter: blur(6px);
+}
+#screens :is(#screen-paused, #screen-error) {
+  width: min(30rem, 93%);
+  border-radius: 3rem 1.5rem;
+  padding: 2rem;
+  background: linear-gradient(150deg, #fff8dc, #ffbe5e);
+  border: 5px solid #fff6d7;
+  box-shadow:
+    0 8px #a64d16,
+    0 16px 48px #04113088;
+  --muted: #142d57;
+  text-shadow: none;
+}
+#screens :is(#screen-paused, #screen-error) h2 {
+  color: #152f66;
+  text-shadow: none;
+  font-size: 2.2rem;
+}
+#screens :is(#screen-paused, #screen-error) button.primary {
+  background: linear-gradient(#ff8049, #c92310);
+  color: white;
+  text-shadow: 0 2px #a93507;
+}
+body[data-screen='match'] #clock {
+  background: #041942df;
+  color: #ffdc62;
+  border: 2px solid #5786c9;
+  padding: 0.45rem 0.85rem;
+  border-radius: 1rem;
+}
+@media (max-width: 55rem), (max-height: 36rem) {
+  #screens .screen {
+    gap: 0.65rem;
+    padding: 0.8rem;
+  }
+  #screens #screen-setup {
+    gap: 0.6rem 1rem;
+  }
+  .setup-side .species-list {
+    grid-template-columns: 1fr 1fr;
+  }
+  #screens .setup-side .species-list button {
+    grid-template-columns: auto 1fr;
+    padding: 0.3rem;
+  }
+  #screens #screen-tutorial {
+    width: 92%;
+    max-height: 92%;
+    background: #fff0cf;
+    border-radius: 1.5rem;
+    column-gap: 1rem;
+  }
+  #screens :is(#screen-paused, #screen-error) {
+    gap: 0.65rem;
+    padding: 0.9rem 1.5rem;
+  }
+  #screens #screen-setup h2 {
+    font-size: 1.4rem;
+  }
+}
+@media (max-width: 42rem), (max-aspect-ratio: 1/1) {
+  #screens #screen-setup,
+  #screens #screen-tutorial {
+    display: flex;
+  }
+  #screens #screen-title {
+    display: flex;
+    gap: 0.7rem;
+    justify-content: end;
+    padding: 1rem;
+    width: min(100%, 25rem);
+    height: 100%;
+    overflow: auto;
+  }
+  body[data-screen='title'] #screens {
+    background:
+      linear-gradient(transparent, #051030 70%),
+      var(--cover-art) right top/160% auto no-repeat,
+      #051030;
+  }
+  #screens #screen-title button:not(.credits),
+  #screens #screen-title .credits {
+    position: static;
+    width: 100%;
+    height: auto;
+    min-height: 2.75rem;
+    background: #163975;
+    color: white;
+  }
+  #screens #screen-title button.primary {
+    background: #ffcf28;
+    color: #051439;
+  }
+  #screen-title h1 {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
+  #screens #screen-title > * {
+    flex-shrink: 0;
+  }
+  body[data-screen='setup'] #screens {
+    --shade: linear-gradient(#03102bae, #03102bfa);
+  }
+}

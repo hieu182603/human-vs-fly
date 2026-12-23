@@ -49,6 +49,8 @@ export interface ScreensHost {
     to:
       | 'play'
       | 'tutorial'
+      | 'hosting'
+      | 'previewLobby'
       | 'about'
       | 'settings'
       | 'back'
@@ -78,7 +80,16 @@ export interface Screens {
 }
 
 export type ScreenName =
-  'title' | 'setup' | 'tutorial' | 'about' | 'settings' | 'paused' | 'result' | 'error';
+  | 'title'
+  | 'setup'
+  | 'tutorial'
+  | 'hosting'
+  | 'lobby'
+  | 'about'
+  | 'settings'
+  | 'paused'
+  | 'result'
+  | 'error';
 
 const btn = (key: StringKey, onClick: () => void, className = '', id?: string): HTMLButtonElement =>
   h('button', {
@@ -119,7 +130,23 @@ export function createScreens(host: ScreensHost, licensesMarkdown: string): Scre
     btn('title.play', () => host.go('play'), 'primary', 'btn-play'),
     btn('title.tutorial', () => host.go('tutorial')),
     btn('title.settings', () => host.go('settings')),
-    btn('title.about', () => host.go('about')),
+    btn('title.hosting', () => host.go('hosting')),
+    btn('title.about', () => host.go('about'), 'credits'),
+  );
+  section(
+    'hosting',
+    h('h2', { text: t('screen.hosting') }),
+    h('h3', { text: t('hosting.room') }),
+    h('p', { text: t('hosting.notice') }),
+    btn('hosting.preview', () => host.go('previewLobby'), 'primary'),
+    btn('common.back', () => host.go('back')),
+  );
+  section(
+    'lobby',
+    h('h2', { text: t('screen.lobby') }),
+    h('h3', { text: t('hosting.code') }),
+    h('p', { text: t('hosting.notice') }),
+    btn('common.back', () => host.go('back')),
   );
 
   // --- Setup (rebuilt on show so it reflects the saved last match) -----------------------------
@@ -255,10 +282,13 @@ export function createScreens(host: ScreensHost, licensesMarkdown: string): Scre
     tutorial.replaceChildren(
       h('h2', { text: t('tutorial.title') }),
       h('p', { text: t('tutorial.device', { device: t(`device.${device}` as StringKey) }) }),
-      h('h3', { text: t('role.human') }),
-      table(HUMAN_HELP[device]),
-      h('h3', { text: t('role.fly') }),
-      table(FLY_HELP[device]),
+      h(
+        'div',
+        { className: 'page' },
+        h('h3', { text: t('role.human') }),
+        table(HUMAN_HELP[device]),
+      ),
+      h('div', { className: 'page' }, h('h3', { text: t('role.fly') }), table(FLY_HELP[device])),
       h(
         'div',
         { className: 'chips' },
@@ -475,6 +505,7 @@ export function createScreens(host: ScreensHost, licensesMarkdown: string): Scre
   // --- Result -------------------------------------------------------------------------------------
   const resultEl = section('result');
   function showResult(v: ResultView): void {
+    root.dataset['winner'] = v.won === (v.role === 'human') ? 'human' : 'fly';
     const lines = v.score.lines
       .filter((l) => l.points !== 0 || l.count !== 0)
       .map((l) =>
@@ -538,7 +569,11 @@ export function createScreens(host: ScreensHost, licensesMarkdown: string): Scre
     for (const [n, el] of sections) el.style.display = n === name ? '' : 'none';
     root.style.display = name === null ? 'none' : '';
     document.body.dataset['screen'] = name ?? 'match';
-    if (name) queueMicrotask(() => focusables(sections.get(name) as HTMLElement)[0]?.focus());
+    if (name) {
+      const active = sections.get(name) as HTMLElement;
+      active.scrollTop = 0;
+      queueMicrotask(() => focusables(active)[0]?.focus({ preventScroll: true }));
+    }
   }
 
   return {

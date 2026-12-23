@@ -2,12 +2,8 @@ import * as THREE from 'three/webgpu';
 import type { LightState } from '@hvf/core';
 
 /**
- * Room lighting for the three states (MVP-MAP-02): dark with only the street light through the
- * curtain, the nightlight on, the ceiling light on.
- *
- * Honest status: this is a hand-set analytic rig, NOT baked lightmaps. A bake needs the finished
- * room model from Blender (owner's task); until then each state is a set of numbers for the same
- * lights, which already gives the three moods and costs nothing at runtime.
+ * The three gameplay states share the window light and the fixed decorative lighting baked
+ * into the bedroom vertices. The nightstand and overhead fixtures switch independently.
  *
  * Switching only changes numbers on lights that always exist in the scene. No light is added or
  * removed, so three.js does not rebuild any shader and the change costs no frame.
@@ -32,27 +28,27 @@ export const CEILING_LIGHT_AT: readonly [number, number, number] = [0, 2.45, 0];
 
 export const LIGHT_LEVELS: Readonly<Record<LightState, LightLevel>> = {
   off: {
-    sky: 0.35,
-    street: 0.35,
-    streetColor: 0x8fa6d8,
+    sky: 1.23,
+    street: 0.88,
+    streetColor: 0xadc9ff,
     lamp: 0,
     ceiling: 0,
     background: 0x07080b,
   },
   nightlight: {
-    sky: 0.45,
-    street: 0.3,
-    streetColor: 0x8fa6d8,
-    lamp: 2.2,
+    sky: 1.4,
+    street: 0.82,
+    streetColor: 0xadc9ff,
+    lamp: 1.25,
     ceiling: 0,
     background: 0x0d0c0b,
   },
   ceiling: {
-    sky: 0.9,
-    street: 0.3,
-    streetColor: 0x8fa6d8,
+    sky: 2.05,
+    street: 0.74,
+    streetColor: 0xadc9ff,
     lamp: 0,
-    ceiling: 6,
+    ceiling: 5,
     background: 0x15171c,
   },
 };
@@ -74,11 +70,11 @@ export class LightRig {
   private shown: LightState | undefined;
 
   constructor(scene: THREE.Scene) {
-    this.sky = new THREE.HemisphereLight(0xffffff, 0x404050, 0);
+    this.sky = new THREE.HemisphereLight(0xfff9ff, 0xb5acaf, 0);
     this.street = new THREE.DirectionalLight(0xffffff, 0);
     // Street light enters through the curtain on the east wall.
     // Place the shadow camera outside the bedroom while preserving the light direction.
-    this.street.position.set(4, 6, 2);
+    this.street.position.set(4, 5, 3);
     const shadow = this.street.shadow;
     shadow.mapSize.set(512, 512);
     shadow.normalBias = 0.005;

@@ -378,23 +378,33 @@ const box = (
   landable = true,
 ): Surface => ({ id, box: { min, max }, hardness, material, landable, contrast });
 
+// Grow from the headboard, so the bed, the human's reach and the movable props stay put.
+const WEST = -1.95;
+const EAST = 1.95;
+const SOUTH = 2.3;
+
 /**
- * Phase 0 bedroom gray box: the MVP room (spec MVP-MAP-01, 3.5 x 2.7 x 4 m) built from plain
- * boxes so flight, hands and hit rules can be tested in the real layout before any art exists.
- * Sizes are proposals; the final layout and art arrive in M3 and M4. Hard and soft surfaces
- * follow MVP-MAP-03.
+ * Bedroom collision layout (MVP-MAP-01, 3.9 x 2.7 x 4.3 m). Keep the original id for saved
+ * matches. The renderer anchors its furniture to these boxes by surface id.
  */
 export const BEDROOM_GRAYBOX: MapDefinition = {
   id: 'bedroom-graybox',
-  name: 'Phòng ngủ (khối xám)',
-  bounds: { min: [-1.75, 0, -2], max: [1.75, 2.7, 2] },
+  name: 'Phòng ngủ',
+  bounds: { min: [WEST, 0, -2], max: [EAST, 2.7, SOUTH] },
   surfaces: [
-    box('floor', [-1.75, -0.05, -2], [1.75, 0, 2], 'hard', 'wood', 0.6),
-    box('ceiling', [-1.75, 2.7, -2], [1.75, 2.75, 2], 'hard', 'wall', 0.85),
-    box('wall-north', [-1.8, 0, -2.05], [1.8, 2.7, -2], 'hard', 'wall', 0.8),
-    box('wall-south', [-1.8, 0, 2], [1.8, 2.7, 2.05], 'hard', 'wall', 0.8),
-    box('wall-west', [-1.8, 0, -2], [-1.75, 2.7, 2], 'hard', 'wall', 0.8),
-    box('wall-east', [1.75, 0, -2], [1.8, 2.7, 2], 'hard', 'wall', 0.8),
+    box('floor', [WEST, -0.05, -2], [EAST, 0, SOUTH], 'hard', 'wood', 0.6),
+    box('ceiling', [WEST, 2.7, -2], [EAST, 2.75, SOUTH], 'hard', 'wall', 0.85),
+    box('wall-north', [WEST - 0.05, 0, -2.05], [EAST + 0.05, 2.7, -2], 'hard', 'wall', 0.8),
+    box(
+      'wall-south',
+      [WEST - 0.05, 0, SOUTH],
+      [EAST + 0.05, 2.7, SOUTH + 0.05],
+      'hard',
+      'wall',
+      0.8,
+    ),
+    box('wall-west', [WEST - 0.05, 0, -2], [WEST, 2.7, SOUTH], 'hard', 'wall', 0.8),
+    box('wall-east', [EAST, 0, -2], [EAST + 0.05, 2.7, SOUTH], 'hard', 'wall', 0.8),
     box('headboard', [-0.85, 0, -2], [0.85, 1.05, -1.94], 'hard', 'wood', 0.5),
     box('mattress', [-0.8, 0.2, -1.94], [0.8, 0.5, 0.06], 'soft', 'fabric', 0.8),
     box('blanket', [-0.8, 0.5, -1.2], [0.8, 0.54, 0.06], 'soft', 'fabric', 0.7),
@@ -407,10 +417,29 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
     box('lamp-shade', [1.13, 0.85, -2], [1.37, 1.03, -1.76], 'hard', 'plastic', 0.9),
     box('soda-glass', [-1.21, 0.55, -1.81], [-1.15, 0.67, -1.75], 'hard', 'glass', 0.6),
     box('phone', [0.98, 0.55, -1.76], [1.06, 0.558, -1.6], 'hard', 'plastic', 0.3),
-    box('wardrobe', [-1.75, 0, 0.6], [-1.15, 2.1, 1.8], 'hard', 'wood', 0.4),
+    box('wardrobe', [WEST, 0, SOUTH - 1.4], [WEST + 0.6, 2.1, SOUTH - 0.2], 'hard', 'wood', 0.4),
     // The curtain hangs 6 cm off the east wall, so a fly can hide in the gap behind it.
-    box('curtain', [1.61, 0.3, -0.8], [1.69, 2.4, 0.8], 'soft', 'fabric', 0.5),
+    box('curtain', [EAST - 0.14, 0.3, -0.8], [EAST - 0.06, 2.4, 0.8], 'soft', 'fabric', 0.5),
     box('ceiling-lamp', [-0.2, 2.55, -0.2], [0.2, 2.7, 0.2], 'hard', 'plastic', 0.9),
+    // Leave the aisle open along the west side of the bed, including the chair tucked in.
+    box('desk', [WEST, 0.71, -1.28], [WEST + 0.26, 0.75, 0.43], 'hard', 'wood', 0.6),
+    box('monitor', [WEST, 0.89, -0.71], [WEST + 0.06, 1.32, 0.09], 'hard', 'glass', 0.95),
+    box(
+      'chair-seat',
+      [WEST + 0.02, 0.42, -0.64],
+      [WEST + 0.35, 0.48, -0.22],
+      'soft',
+      'fabric',
+      0.4,
+    ),
+    box(
+      'chair-back',
+      [WEST + 0.34, 0.46, -0.64],
+      [WEST + 0.41, 1.14, -0.22],
+      'soft',
+      'fabric',
+      0.4,
+    ),
   ],
   food: [{ id: 'soda', position: [-1.18, 0.68, -1.78], prop: 'glass' }],
   darkZones: [
@@ -450,7 +479,7 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
   ],
   switches: [
     // Beside the door, on the wall at the foot of the bed.
-    { id: 'switch-ceiling', position: [-0.6, 1.2, 1.99], light: 'ceiling' },
+    { id: 'switch-ceiling', position: [-0.6, 1.2, SOUTH - 0.01], light: 'ceiling' },
     // Pull switch on the nightlight's cord, on the right nightstand.
     { id: 'switch-nightlight', position: [1.15, 0.58, -1.62], light: 'nightlight' },
   ],
@@ -474,12 +503,12 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
     {
       id: 'behind-curtain',
       surface: 'wall-east',
-      position: [1.75, 1.2, 0],
+      position: [EAST, 1.2, 0],
       normal: [-1, 0, 0],
       entry: [
-        [1.45, 2.55, 0],
-        [1.72, 2.55, 0],
-        [1.72, 1.2, 0],
+        [EAST - 0.3, 2.55, 0],
+        [EAST - 0.03, 2.55, 0],
+        [EAST - 0.03, 1.2, 0],
       ],
       light: 0.2,
     },
@@ -517,7 +546,7 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
       light: 0.6,
     },
   ],
-  // MVP-AIH-06: the floor the human can walk. Nodes keep 0.28 m clear of furniture and walls.
+  // MVP-AIH-06: the walking paths leave room for the body between the chair and bed.
   humanNav: {
     nodes: [
       { id: 'bed-head', position: [1.15, 0, -1.3] },
@@ -525,7 +554,7 @@ export const BEDROOM_GRAYBOX: MapDefinition = {
       { id: 'right-foot', position: [1.15, 0, 0.5] },
       { id: 'foot-right', position: [0.9, 0, 1.3] },
       { id: 'foot-mid', position: [0, 0, 1.3] },
-      { id: 'door', position: [-0.6, 0, 1.5] },
+      { id: 'door', position: [-0.6, 0, SOUTH - 0.5] },
       { id: 'foot-left', position: [-0.7, 0, 0.9] },
       { id: 'left-foot', position: [-0.95, 0, 0.35] },
       { id: 'left-mid', position: [-1.28, 0, 0.25] },
@@ -566,7 +595,7 @@ export function toStaticBoxes(map: MapDefinition): StaticBox[] {
   }));
 }
 
-/** Maps known to the build, by id. The finished bedroom (MVP map) arrives in M3 and M4; the kitchen follows in Alpha. */
+/** Maps known to the build, by id. */
 export const MAPS: Readonly<Record<string, MapDefinition>> = {
   [GRAYBOX_ROOM.id]: GRAYBOX_ROOM,
   [BEDROOM_GRAYBOX.id]: BEDROOM_GRAYBOX,

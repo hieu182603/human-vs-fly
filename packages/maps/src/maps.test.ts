@@ -108,11 +108,11 @@ describe('MVP-MAP-01 layout', () => {
   const size = (axis: number): number =>
     (BEDROOM_GRAYBOX.bounds.max[axis] as number) - (BEDROOM_GRAYBOX.bounds.min[axis] as number);
 
-  it('is about 3.5 x 4 x 2.7 m', () => {
-    expect(size(0)).toBeGreaterThan(3.2);
-    expect(size(0)).toBeLessThan(4);
-    expect(size(2)).toBeGreaterThan(3.8);
-    expect(size(2)).toBeLessThan(4.2);
+  it('gives the bedroom 16.77 square metres without moving the headboard', () => {
+    expect(size(0)).toBeCloseTo(3.9, 2);
+    expect(size(2)).toBeCloseTo(4.3, 2);
+    expect(size(0) * size(2)).toBeCloseTo(16.77, 2);
+    expect(BEDROOM_GRAYBOX.bounds.min[2]).toBe(-2);
     expect(size(1)).toBeCloseTo(2.7, 1);
   });
 
@@ -125,6 +125,10 @@ describe('MVP-MAP-01 layout', () => {
       'soda-glass',
       'phone',
       'wardrobe',
+      'desk',
+      'monitor',
+      'chair-seat',
+      'chair-back',
       'curtain',
       'ceiling',
     ])
@@ -214,6 +218,27 @@ describe('MVP-MAP-04 hiding places', () => {
 });
 
 describe('human walking graph (MVP-AIH-06)', () => {
+  it('fits a walking human along every edge, including the aisle between chair and bed', () => {
+    const nav = BEDROOM_GRAYBOX.humanNav;
+    const nodes = new Map(nav.nodes.map((node) => [node.id, node.position]));
+    const boxes = toStaticBoxes(BEDROOM_GRAYBOX);
+    for (const [a, b] of nav.edges) {
+      const start = nodes.get(a);
+      const end = nodes.get(b);
+      if (!start || !end) throw new Error('Missing path endpoint');
+      // Match the two body sweeps used by clearWalk in the human AI.
+      for (const height of [0.5, 1.25]) {
+        const hit = sweepSphere(
+          boxes,
+          v3(start[0], height, start[2]),
+          v3(end[0] - start[0], 0, end[2] - start[2]),
+          0.21,
+        );
+        expect(hit, `${a} to ${b}`).toBeNull();
+      }
+    }
+  });
+
   it('is connected, in bounds and clear of furniture', () => {
     const nav = BEDROOM_GRAYBOX.humanNav;
     expect(nav.nodes.length).toBeGreaterThanOrEqual(8);
