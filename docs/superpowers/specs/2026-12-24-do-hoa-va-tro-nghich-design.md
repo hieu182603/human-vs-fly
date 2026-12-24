@@ -28,7 +28,7 @@ Menu trông như phim hoạt hình, còn trong trận thì ánh sáng phẳng, r
 ## Trò nghịch
 
 - Mỗi trận chọn 3 trò cho mỗi vai từ seed: một dễ, một vừa, một khó. Cùng seed cho cùng trò. Mỗi trò xong là 1 sao và 150 điểm.
-- Mức khó đặt theo số đo 44 trận máy đấu máy. Né sát tay chỉ xảy ra ở 23% trận nên cần 1 lần, không phải 3 lần như bản nháp.
+- Mức khó đặt theo số đo 44 trận máy đấu máy. Né sát tay chỉ xảy ra ở 23% trận nên cần 1 lần, không phải 3 lần như bản nháp. (Đã đặt lại theo 250 trận sau khi sửa sim, xem `docs/phase-1.md`.)
 - Tiến độ chỉ tính từ sự kiện mô phỏng. AI không đọc trò nghịch.
 - Sổ trò nghịch lưu các trò đã từng làm được, để người chơi muốn sưu tập đủ.
 

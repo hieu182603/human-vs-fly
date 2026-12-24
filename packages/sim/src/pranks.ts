@@ -77,15 +77,16 @@ interface Prank {
 }
 
 /** Most misses the `sharp` prank allows; the UI names the number. */
-export const SHARP_MISSES = 6;
+export const SHARP_MISSES = 3;
 
 /**
- * Targets and tiers come from 44 five-minute bot matches: an easy prank happens by itself in most
- * matches, a medium one in about half, a hard one in about a quarter or less. Two are easier for a
- * player than for a bot: `drum` (bots do not hit furniture on purpose) and `catch` (bots never grab).
+ * Targets and tiers come from 250 five-minute Normal bot matches: an easy prank happens by itself
+ * in most matches, a medium one in about half, a hard one in about a quarter or less. Two are easier
+ * for a player than for a bot: `drum` (bots do not hit furniture on purpose) and `snack` (bots eat
+ * only when hungry).
  */
 export const PRANKS = [
-  { id: 'tour', role: 'fly', tier: 0, target: 4, count: (t) => t.perches.size },
+  { id: 'tour', role: 'fly', tier: 0, target: 3, count: (t) => t.perches.size },
   { id: 'show', role: 'fly', tier: 0, target: 3, count: (t) => t.skills },
   { id: 'bait', role: 'fly', tier: 0, target: 5, count: (_t, s) => s.misses },
   { id: 'snack', role: 'fly', tier: 1, target: 2, count: (_t, s) => s.meals },
@@ -98,10 +99,10 @@ export const PRANKS = [
   { id: 'applause', role: 'human', tier: 0, target: 3, count: (t) => t.claps },
   { id: 'drum', role: 'human', tier: 0, target: 2, count: (t) => t.drummed.size },
   { id: 'stun', role: 'human', tier: 1, target: 2, count: (t) => t.stuns },
-  { id: 'catch', role: 'human', tier: 1, target: 1, count: (t) => t.catches },
-  { id: 'graze', role: 'human', tier: 1, target: 1, count: (_t, s) => s.nearMisses },
-  { id: 'tidy', role: 'human', tier: 2, target: 1, holds: (_t, s) => s.propsBroken === 0 },
-  { id: 'calm', role: 'human', tier: 2, target: 1, holds: (t) => t.rages === 0 },
+  { id: 'tidy', role: 'human', tier: 1, target: 1, holds: (_t, s) => s.propsBroken === 0 },
+  { id: 'calm', role: 'human', tier: 1, target: 1, holds: (t) => t.rages === 0 },
+  { id: 'catch', role: 'human', tier: 2, target: 1, count: (t) => t.catches },
+  { id: 'graze', role: 'human', tier: 2, target: 1, count: (_t, s) => s.nearMisses },
   { id: 'sharp', role: 'human', tier: 2, target: 1, holds: (_t, s) => s.misses <= SHARP_MISSES },
 ] as const satisfies readonly Prank[];
 

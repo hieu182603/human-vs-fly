@@ -299,12 +299,45 @@ Bot-match qua 14/14 test. Cả 600 trận cân bằng kết thúc không lỗi. 
 | Người thắng Thường | 106/200 (53%)  | 70/200 (35%) | 28,7–41,8%      |
 | Người thắng Khó    | 99/200 (49,5%) | 88/200 (44%) | 37,3–50,9%      |
 
-Thứ tự Dễ ≥ Thường ≥ Khó cũng bị ngược. AI người còn tự tát trung bình 2,5 lần mỗi trận ở Dễ, 1,5 ở Thường và 0,5 ở Khó. Cần chỉnh số ở bước sau.
+Thứ tự Dễ ≥ Thường ≥ Khó cũng bị ngược. AI người còn tự tát trung bình 2,5 lần mỗi trận ở Dễ, 1,5 ở Thường và 0,5 ở Khó. Nguyên nhân và cách sửa ở mục kế tiếp.
 
 Sửa kèm theo:
 
 - Ruồi nằm sát nệm không còn ấn mình xuống nệm khi tìm chỗ nấp (`ai-fly.test.ts`).
 - Tay đang chờ không làm đổ đồ và trượt theo vật cản thay vì kẹt lại; tay đang đánh, chộp, vỗ hoặc xua vẫn đẩy đồ (`room.test.ts`).
+
+### Cân bằng sau khi sửa vòng lặp substep và AI người (24/12/2026)
+
+Hai nguyên nhân làm người thua, đều đo được trong trận thật:
+
+1. **Lỗi của sim, có từ commit đầu.** Mỗi tick, tay chạy đủ 4 substep rồi luật trúng mới chạy, nên luật trúng chỉ thấy 13–25% quãng đường của cú đập và không bao giờ thấy cú bóp hay ném (0 trên 9). Người chơi thật cũng bị: bắt được ruồi rồi mà không giết và không ném được. Giờ ba hệ chạy xen kẽ từng substep, luật trúng thấy 100% cả hai (ADR 0008). `substeps.test.ts` chạy qua `Simulation` thật và trượt với vòng lặp cũ.
+2. **AI người không nhìn lên xuống.** Ruồi ở dưới sàn hay sát đầu thì AI không thấy, không cúi, và đứng yên khi đầu mình chắn tay. Giờ AI nhìn theo ruồi, xoay người về phía ruồi trong lúc chờ ra đòn và cúi khi ruồi ở dưới sàn.
+
+Để người không thắng quá nhiều sau khi sửa, AI người nhắm kém hơn khi ruồi đang bay nhanh. Trong cơn cuồng nộ, AI nghỉ giữa hai đòn bằng nửa bình thường. Bốn test mới trong `ai-human.test.ts` trượt với cách cũ. Luật thắng thua, luật trúng và bảng độ khó không đổi. Hash vàng đổi từ `1157823049` sang `2294449343`, bản ghi cũ không phát lại đúng.
+
+**Cách đo sửa theo spec ở hai điểm:**
+
+- Spec cần "bot đại diện người chơi", nhưng bộ chạy cũ đổi tay nghề của cả hai bên theo độ khó. Giờ `balance --player human|fly` giữ bot đại diện ở mức Thường, chỉ đối thủ đổi.
+- Bộ chạy cũ đo trận 3 phút trong khi game mặc định 5 phút. Trận dài hơn có lợi cho người. Giờ bộ chạy mặc định 5 phút.
+
+Seed 1–200 cho mỗi cột, không lỗi, không trận dở dang. Ở Thường hai bên ngang tay nghề nên hai vai dùng chung một lượt đo:
+
+| Vai của bot đại diện | Độ dài trận          | Thắng ở Dễ      | Thắng ở Thường  | Thắng ở Khó     |
+| -------------------- | -------------------- | --------------- | --------------- | --------------- |
+| Người                | 5 phút (mặc định)    | 144/200 (72%)   | 111/200 (55,5%) | 83/200 (41,5%)  |
+| Người                | 3 phút               | 125/200 (62,5%) | 100/200 (50%)   | 63/200 (31,5%)  |
+| Người                | 8 phút               | 148/200 (74%)   | 113/200 (56,5%) | 109/200 (54,5%) |
+|                      | Tin cậy 95% (5 phút) | 65,4–77,8%      | 48,6–62,2%      | 34,9–48,4%      |
+| Ruồi                 | 5 phút (mặc định)    | 109/200 (54,5%) | 89/200 (44,5%)  | 55/200 (27,5%)  |
+| Ruồi                 | 3 phút               | 135/200 (67,5%) | 100/200 (50%)   | 66/200 (33%)    |
+| Ruồi                 | 8 phút               | 100/200 (50%)   | 87/200 (43,5%)  | 53/200 (26,5%)  |
+|                      | Tin cậy 95% (5 phút) | 47,6–61,3%      | 37,8–51,4%      | 21,8–34,1%      |
+
+- Đối chứng trên seed 201–400, không dùng để chỉnh số: ở Thường người thắng 114/200 (57%) ở 5 phút, 100/200 (50%) ở 3 phút, 119/200 (59,5%) ở 8 phút.
+- Gộp 400 trận 5 phút ở Thường: người thắng 225 (56,3%), tin cậy 95% 51,4–61,0%. Điểm đo nằm trong khoảng 40–60%, nhưng đầu trên của khoảng tin cậy vượt trần 1 điểm: người hơi có lợi.
+- Hạ ruồi trong Rage ở Thường, trận 5 phút: 32/117 (27%) và 37/118 (31%) trên hai bộ seed, trong khoảng 25–50%.
+- Trước khi chỉnh hai số cuối, đo kiểu cũ (cả hai bên đổi tay nghề, 3 phút) ra người thắng 35,5% ở Dễ, 53,5% ở Thường, 50% ở Khó. Dễ thấp vì AI người ở Dễ cũng vụng hơn; đó không phải điều người chơi gặp.
+- Còn yếu: ruồi thắng ở Dễ trận 8 phút chỉ 50%, và vai người ở Khó trận 8 phút (54,5%) gần bằng Thường (56,5%). Chưa có playtest với người thật.
 
 ### Bổ sung phát hành M7
 
@@ -343,6 +376,6 @@ Theo D-08, D-09 và MVP-MATCH-06. Thiết kế: `docs/superpowers/specs/2026-12-
 | Cảm giác                    | Rung máy theo lực va chạm cho cả hai vai, mở góc nhìn khi ruồi tăng tốc, viền đỏ khi tay lao tới, chuông combo. Tắt theo cài đặt rung hoặc giảm chuyển động                                              | `camera-shake.test.ts`, `screen-feel.test.ts`, `audio.test.ts`    |
 | Điểm trực tiếp của ruồi     | Trước đây luôn cộng sẵn 500 điểm thắng, nên hiện 512 mà kết quả chỉ 30. Giờ chỉ cộng khi người đã thức                                                                                                   | `match-m6.test.ts`                                                |
 
-Độ khó của trò nghịch đặt theo 44 trận máy đấu máy: né sát tay chỉ xảy ra ở 23% trận nên cần 1 lần, không phải 3 lần. Đo lại 24 trận: ruồi máy được 2 sao (trung vị), 8% trận được đủ 3 sao; người máy được 1 sao.
+Độ khó của trò nghịch đặt lại theo 250 trận máy đấu máy 5 phút ở Thường, sau khi sửa vòng lặp substep: né sát tay chỉ xảy ra ở 15–18% trận nên cần 1 lần; “không vỡ đồ” và “không cuồng nộ” xuống hạng vừa, “tóm sống” và “đập sượt sát” lên hạng khó. Kiểm trên 90 trận: ruồi máy được 2 sao (trung vị), 18% trận đủ 3 sao; người máy được 1 sao, 6% trận đủ 3 sao.
 
-Chưa làm: playtest với người thật, đo trên điện thoại và laptop yếu thật. Cân bằng thắng thua vẫn lệch như bảng ở mục M7, phần này không đổi nó.
+Chưa làm: playtest với người thật, đo trên điện thoại và laptop yếu thật. Cân bằng thắng thua được sửa ngay sau đó, xem mục M7.

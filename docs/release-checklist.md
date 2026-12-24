@@ -4,14 +4,14 @@ Dành cho chủ dự án. Phần máy tự làm được đã có công cụ tro
 
 ## 1. Máy tự kiểm (chạy trước mỗi bản phát hành)
 
-| Lệnh                                                                                | Chứng minh                                                                                                  |
-| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `pnpm verify`                                                                       | stack, format, lint, typecheck, test, build, bundle dưới 20 MB                                              |
-| `node tools/sim-bench/src/release-cli.ts apps/web/dist`                             | MVP-REL-01 phần tĩnh: index.html, title, description, ảnh chia sẻ, đường dẫn tương đối, không cần COOP/COEP |
-| `node tools/sim-bench/src/cli.ts determinism --matches 20 --duration 600`           | MVP-TECH-01/03: cùng seed 20 lần ra đúng một hash 10 phút                                                   |
-| `node --expose-gc tools/sim-bench/src/cli.ts stability --matches 100 --duration 60` | MVP-TECH-03: 100 trận liên tiếp, 0 crash, 0 lỗi console                                                     |
-| `node tools/sim-bench/src/cli.ts perf --matches 10 --duration 180`                  | Chi phí mỗi tick của sim trên Node (không thay cho đo máy thật)                                             |
-| `node tools/sim-bench/src/cli.ts balance --difficulty all --matches 200`            | MVP-MATCH-04: tỉ lệ thắng 3 độ khó, khoảng tin cậy 95%                                                      |
+| Lệnh                                                                                                        | Chứng minh                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pnpm verify`                                                                                               | stack, format, lint, typecheck, test, build, bundle dưới 20 MB                                              |
+| `node tools/sim-bench/src/release-cli.ts apps/web/dist`                                                     | MVP-REL-01 phần tĩnh: index.html, title, description, ảnh chia sẻ, đường dẫn tương đối, không cần COOP/COEP |
+| `node tools/sim-bench/src/cli.ts determinism --matches 20 --duration 600`                                   | MVP-TECH-01/03: cùng seed 20 lần ra đúng một hash 10 phút                                                   |
+| `node --expose-gc tools/sim-bench/src/cli.ts stability --matches 100 --duration 60`                         | MVP-TECH-03: 100 trận liên tiếp, 0 crash, 0 lỗi console                                                     |
+| `node tools/sim-bench/src/cli.ts perf --matches 10 --duration 180`                                          | Chi phí mỗi tick của sim trên Node (không thay cho đo máy thật)                                             |
+| `node tools/sim-bench/src/cli.ts balance --difficulty all --matches 200 --player human` (và `--player fly`) | MVP-MATCH-04: bot đại diện người chơi ở từng vai thắng Dễ > Thường > Khó, khoảng tin cậy 95%                |
 
 ## 2. Cần người và máy thật (chưa làm)
 

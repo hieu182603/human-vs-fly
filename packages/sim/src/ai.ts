@@ -46,6 +46,11 @@ import { createSpillSystem, type SpillSystem } from './spill.ts';
 /** Which agents the AI may drive; the AI only ever writes their Command. */
 export interface AiOptions {
   readonly difficulty?: Difficulty;
+  /**
+   * Bot matches only: this side stands in for the player, so it keeps the Normal skill and only its
+   * opponent follows the difficulty (MVP-MATCH-04). Left out: both sides follow it.
+   */
+  readonly player?: 'human' | 'fly';
 }
 
 export interface AiParts {
@@ -83,6 +88,10 @@ export function createAi(inp: AiInputs): AiParts {
   const { map, world, boxes, hands, flight, propsSystem, room, food } = inp;
   const difficulty = inp.options?.difficulty ?? DEFAULT_DIFFICULTY;
   const dp = difficultyParams(difficulty);
+  const skill = (role: 'human' | 'fly'): Difficulty =>
+    inp.options?.player === role ? DEFAULT_DIFFICULTY : difficulty;
+  const humanSkill = difficultyParams(skill('human'));
+  const flySkill = difficultyParams(skill('fly'));
 
   const spill = createSpillSystem(map, propsSystem, boxes, food);
   const knowledge = buildKnowledge(map, {
@@ -122,7 +131,11 @@ export function createAi(inp: AiInputs): AiParts {
       eye: off('eye'),
       gaze:
         cmd.kind === CommandKind.Human && cmd.pitch !== undefined
-          ? rotateYaw([0, dsin(cmd.pitch), -dcos(cmd.pitch)], cmd.yaw ?? 0)
+          ? rotateYaw(
+              [0, dsin(cmd.pitch), -dcos(cmd.pitch)],
+              // A player turns the camera; the AI has no camera, so its eyes turn with the body.
+              a.controller === 'ai' ? body.yaw : (cmd.yaw ?? 0),
+            )
           : lying
             ? FACE_UP
             : forward,
@@ -213,9 +226,9 @@ export function createAi(inp: AiInputs): AiParts {
     perception,
     emotion,
     params: {
-      reactionMs: dp.humanReactionMs,
-      reactionFloorMs: HUMAN_REACTION_FLOOR_MS[difficulty],
-      aimNoiseM: dp.humanAimNoiseM,
+      reactionMs: humanSkill.humanReactionMs,
+      reactionFloorMs: HUMAN_REACTION_FLOOR_MS[skill('human')],
+      aimNoiseM: humanSkill.humanAimNoiseM,
       rageAimNoise: RAGE_COST.aimNoise,
     },
   });
@@ -224,11 +237,11 @@ export function createAi(inp: AiInputs): AiParts {
     knowledge,
     perception,
     params: {
-      reactionMs: dp.flyReactionMs,
-      memorySeconds: dp.flyMemorySeconds,
-      passChance: dp.flyPassChance,
-      earOffset: dp.flyEarOffset,
-      shelterSeconds: dp.flyShelterSeconds,
+      reactionMs: flySkill.flyReactionMs,
+      memorySeconds: flySkill.flyMemorySeconds,
+      passChance: flySkill.flyPassChance,
+      earOffset: flySkill.flyEarOffset,
+      shelterSeconds: flySkill.flyShelterSeconds,
     },
   });
   return {

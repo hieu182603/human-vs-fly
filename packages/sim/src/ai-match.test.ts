@@ -96,7 +96,7 @@ describe(`bot matches (${COUNT} x ${SECONDS} s)`, () => {
     const episodes = reports.filter((r) => r.sim.summary()?.rage.entered);
     const kills = episodes.filter((r) => r.sim.summary()?.rage.outcome === 'killed');
     if (COUNT >= 50) output?.info('MVP-MATCH-05 rage kills', kills.length, '/', episodes.length);
-    if (COUNT >= 200 && SECONDS === 180) {
+    if (COUNT >= 200 && SECONDS >= 180) {
       expect(episodes.length).toBeGreaterThan(0);
       expect(kills.length / episodes.length).toBeGreaterThanOrEqual(0.25);
       expect(kills.length / episodes.length).toBeLessThanOrEqual(0.5);

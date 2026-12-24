@@ -542,6 +542,88 @@ describe('human brain', () => {
     expect(swings(true)).toBeGreaterThan(0);
   });
 
+  /** A standing, chasing brain that keeps seeing the fly at one place; returns its last Commands. */
+  function chasing(at: V3, beats: number, seed = 5) {
+    const brain = newBrain(seed);
+    let tick = drive(brain, 0, 120, 45);
+    const out = [];
+    for (let beat = 0; beat < beats; beat++) {
+      tick += AI_TICK_DIVISOR;
+      const command = decodeCommand(
+        encodeCommand(
+          brain.think(
+            {
+              ...snapshot(tick, brain.state, [flyContact(tick, at)]),
+              lights: { ceiling: true, nightlight: true, nightlightBroken: false },
+            },
+            65,
+          ),
+        ),
+      );
+      if (command.kind === CommandKind.Human && brain.state === 'chasing') out.push(command);
+    }
+    return { brain, commands: out };
+  }
+
+  it('looks down at a fly on the floor and crouches over it, but not for one at head height', () => {
+    const low = chasing(v3(-0.2, 0.01, 0.8), 20).commands.at(-1);
+    expect(low?.pitch).toBeLessThan(-1);
+    expect((low?.flags ?? 0) & HumanFlag.Crouch).not.toBe(0);
+    const high = chasing(v3(-0.2, 1.8, -0.4), 20).commands.at(-1);
+    expect(high?.pitch).toBeGreaterThan(0);
+    expect((high?.flags ?? 0) & HumanFlag.Crouch).toBe(0);
+  });
+
+  it('turns to a fly within reach also while its hand waits to strike', () => {
+    // Beside the right ear: without turning the own head stays between the left hand and the fly.
+    const { commands } = chasing(v3(0.35, 1.6, 1.3), 6);
+    // The first beat of the chase still comes from the sitting body, which cannot turn.
+    expect(commands.length).toBeGreaterThan(2);
+    for (const c of commands.slice(1)) expect(c.yaw).toBeCloseTo(Math.PI / 2, 2);
+  });
+
+  it('aims worse at a flying fly than at one that keeps still', () => {
+    const noise = (step: number): number => {
+      const brain = newBrain();
+      let tick = drive(brain, 0, 120, 45);
+      for (let beat = 0; beat < 12 && brain.log.strikes.length === 0; beat++) {
+        tick += AI_TICK_DIVISOR;
+        const at = v3(0.75 + step * beat, 1.15, -1.8);
+        brain.think(
+          {
+            ...snapshot(tick, brain.state, [flyContact(tick, at)]),
+            self: { ...selfFor(brain.state), rage: true },
+          },
+          45,
+        );
+      }
+      return brain.log.strikes[0]?.noise ?? NaN;
+    };
+    // 3 cm in a 50 ms beat is 0.6 m/s; the hand trails it by 0.04 s.
+    expect(noise(0.03) - noise(0)).toBeGreaterThan(0.6 * 0.04 * 0.8);
+    expect(noise(0.03) - noise(0)).toBeLessThan(0.6 * 0.04 * 1.2);
+  });
+
+  it('strikes again sooner while the Rage clock runs', () => {
+    const strikesIn = (rage: boolean): number => {
+      const brain = newBrain();
+      let tick = drive(brain, 0, 120, 45);
+      const before = brain.log.strikes.length;
+      for (let beat = 0; beat < 20 * 20; beat++) {
+        tick += AI_TICK_DIVISOR;
+        brain.think(
+          {
+            ...snapshot(tick, brain.state, [flyContact(tick, v3(0.75, 1.15, -1.8))]),
+            self: { ...selfFor(brain.state), rage },
+          },
+          45,
+        );
+      }
+      return brain.log.strikes.length - before;
+    };
+    expect(strikesIn(true)).toBeGreaterThan(strikesIn(false) * 1.2);
+  });
+
   it('gives up when the match rules say so, from any state', () => {
     const brain = newBrain();
     drive(brain, 0, 20, 25);

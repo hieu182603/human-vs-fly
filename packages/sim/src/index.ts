@@ -174,14 +174,26 @@ export class Simulation {
     const w = this.world;
     // MVP-FLOW-04: during the countdown the world is frozen; only the commands phase runs.
     const frozen = this.match?.frozen() ?? false;
-    for (const s of this.systems) {
-      if (frozen && s.phase !== 'commands') continue;
-      if (w.tick % s.tickDivisor !== 0) continue;
-      if (SUBSTEP_PHASES.has(s.phase)) {
-        for (let i = 0; i < SUBSTEPS_PER_TICK; i++)
-          s.step(w, { dt: SUBSTEP_SECONDS, tick: w.tick, substep: i });
-      } else {
-        s.step(w, { dt: TICK_SECONDS, tick: w.tick, substep: 0 });
+    for (let i = 0; i < this.systems.length;) {
+      const s = this.systems[i] as SimSystem;
+      if (!SUBSTEP_PHASES.has(s.phase)) {
+        i++;
+        if (frozen && s.phase !== 'commands') continue;
+        if (w.tick % s.tickDivisor === 0) s.step(w, { dt: TICK_SECONDS, tick: w.tick, substep: 0 });
+        continue;
+      }
+      // Hands, flight and hit take each substep together (ADR 0008): the hit rules sweep what the
+      // hand moved in this substep and read the clicks of this substep, so none may be skipped.
+      const from = i;
+      while (i < this.systems.length && SUBSTEP_PHASES.has((this.systems[i] as SimSystem).phase))
+        i++;
+      if (frozen) continue;
+      for (let substep = 0; substep < SUBSTEPS_PER_TICK; substep++) {
+        for (let k = from; k < i; k++) {
+          const sub = this.systems[k] as SimSystem;
+          if (w.tick % sub.tickDivisor === 0)
+            sub.step(w, { dt: SUBSTEP_SECONDS, tick: w.tick, substep });
+        }
       }
     }
     w.tick++;

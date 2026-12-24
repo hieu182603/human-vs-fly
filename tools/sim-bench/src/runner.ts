@@ -12,24 +12,29 @@ import {
 export { DIFFICULTIES, type Difficulty };
 import { mean, percentile, wilson95 } from './stats.ts';
 
-/** Builds one headless match (both roles AI) from a seed. Replace it to bench a difficulty. */
 const gc = (globalThis as { gc?: () => void }).gc;
 
+/** The side a bot plays in the player's place, with Normal skill whatever the difficulty (MVP-MATCH-04). */
+export const PLAYER_ROLES = ['human', 'fly'] as const;
+export type PlayerRole = (typeof PLAYER_ROLES)[number];
+
+/** Builds one headless match (both roles AI) from a seed. Replace it to bench a difficulty. */
 export type MatchFactory = (
   seed: number,
   durationSeconds: number,
   difficulty: Difficulty,
+  player?: PlayerRole,
 ) => Promise<Simulation>;
 
 /** Default factory: bedroom gray box, both agents AI, the real countdown and clock. */
-export const defaultFactory: MatchFactory = async (seed, durationSeconds, difficulty) => {
+export const defaultFactory: MatchFactory = async (seed, durationSeconds, difficulty, player) => {
   const plan = planMatch(seed, BEDROOM_GRAYBOX, 'none', durationSeconds, difficulty);
   return createMatch({
     seed,
     map: BEDROOM_GRAYBOX,
     agents: plan.agents,
     config: plan.config,
-    ai: { difficulty },
+    ai: { difficulty, ...(player ? { player } : {}) },
   });
 };
 
@@ -52,8 +57,9 @@ export interface BotMatchResult {
 
 export interface RunOptions {
   readonly durationSeconds?: number;
-  /** AI difficulty for both sides (MVP-MATCH-04). Default normal. */
+  /** AI difficulty (MVP-MATCH-04), of both sides unless `player` is set. Default normal. */
   readonly difficulty?: Difficulty;
+  readonly player?: PlayerRole;
   readonly factory?: MatchFactory;
   /** Hard cap on ticks, a safety net against a match that never ends. */
   readonly maxTicks?: number;
@@ -75,7 +81,12 @@ export async function runBotMatch(seed: number, opts: RunOptions = {}): Promise<
   let ticks = 0;
   let sim: Simulation | undefined;
   try {
-    sim = await (opts.factory ?? defaultFactory)(seed, duration, opts.difficulty ?? 'normal');
+    sim = await (opts.factory ?? defaultFactory)(
+      seed,
+      duration,
+      opts.difficulty ?? 'normal',
+      opts.player,
+    );
     while (ticks < maxTicks && sim.match?.state.phase !== 'ended') {
       const t0 = opts.timing ? performance.now() : 0;
       const events = sim.step(opts.recordHistory);
@@ -211,9 +222,9 @@ export interface DifficultyRow {
 
 /**
  * MVP-MATCH-04 acceptance over all three difficulties: the same seeds on each. `monotonic` is true
- * when the human AI wins at least as often on easy as on normal and on normal as on hard (a bot
- * standing in for the player: more wins on easy, fewer on hard) and easy beats hard strictly,
- * so an all-zero result does not pass by tie.
+ * when the bot in the player's place (`opts.player`, the human by default) wins at least as often on
+ * easy as on normal and on normal as on hard, and easy beats hard strictly, so an all-zero result
+ * does not pass by tie.
  */
 export async function balanceAllDifficulties(
   count: number,
@@ -229,8 +240,10 @@ export async function balanceAllDifficulties(
     const summary = summarize(results);
     rows.push({ difficulty, summary, verdict: balanceVerdict(summary) });
   }
-  const rate = (d: Difficulty): number =>
-    rows.find((r) => r.difficulty === d)?.summary.humanWinRate ?? 0;
+  const rate = (d: Difficulty): number => {
+    const s = rows.find((r) => r.difficulty === d)?.summary;
+    return s ? (opts.player === 'fly' ? s.flyWins / s.matches : s.humanWinRate) : 0;
+  };
   return {
     rows,
     monotonic:

@@ -38,4 +38,4 @@ export function humanPoint(
  * Includes the 3.9 m by 4.3 m bedroom, workstation collisions, assisted flight and sliding, and
  * the proportions of the Blender character.
  */
-export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 1157823049 } as const;
+export const DETERMINISM_GOLDEN = { seed: 20261220, ticks: 3600, hash: 2294449343 } as const;

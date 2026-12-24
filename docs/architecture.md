@@ -120,6 +120,8 @@ sequenceDiagram
 | 8    | `emotion`    | 120 Hz             | Annoyance                                      |
 | 9    | `replay`     | 120 Hz             | Ghi Command + state hash vào ring buffer       |
 
+Ba bước 480 Hz chạy xen kẽ: mỗi substep đi đủ `hands`, `flight`, `hit` rồi mới sang substep kế (ADR 0008).
+
 Thứ tự là một phần của tính deterministic: đổi thứ tự cần ADR mới.
 
 ### Kỹ năng của ruồi
@@ -221,3 +223,4 @@ Chủ dự án chốt ngày 20/12/2026: bản đồ đầu tiên là phòng ng�
 - [0005 Khoá tech stack và luật thêm mới](adr/0005-locked-stack.md)
 - [0006 TypeScript 6.0 thay vì 7.x](adr/0006-typescript-6.md)
 - [0007 Ranh giới module được kiểm bằng máy](adr/0007-module-boundaries.md)
+- [0008 Tay, ruồi và luật trúng chạy xen kẽ trong từng substep](adr/0008-interleaved-substeps.md)

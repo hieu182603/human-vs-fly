@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SIM_HZ } from '../../../packages/core/src/index.ts';
+import { difficultyParams } from '../../../packages/sim/src/index.ts';
 import { checkRelease } from './release.ts';
 import {
   balanceAllDifficulties,
@@ -14,7 +15,9 @@ import {
   runBotMatch,
   summarize,
   type BatchSummary,
+  type Difficulty,
   type MatchFactory,
+  type PlayerRole,
 } from './runner.ts';
 import { mean, percentile, wilson95 } from './stats.ts';
 
@@ -120,6 +123,20 @@ describe('MVP-MATCH-04 difficulty sweep', () => {
     const { rows } = await balanceAllDifficulties(2, 31, { durationSeconds: 5 });
     expect(rows.map((r) => r.difficulty)).toEqual(['easy', 'normal', 'hard']);
     for (const r of rows) expect(r.summary.matches).toBe(2);
+  });
+
+  it("a bot in the player's place keeps the Normal skill; its opponent follows the difficulty", async () => {
+    // Aim noise of the first swat at a fly on the sleeping face: 1.2 (Irritated) x 2 (eyes closed).
+    const firstNoise = async (difficulty: Difficulty, player?: PlayerRole): Promise<number> => {
+      const sim = await defaultFactory(10, 180, difficulty, player);
+      const strikes = sim.ai?.humanAi.brain(0)?.log.strikes ?? [];
+      for (let i = 0; i < 60 * SIM_HZ && strikes.length === 0; i++) sim.step(false);
+      return strikes[0]?.noise ?? NaN;
+    };
+    const of = (d: Difficulty): number => difficultyParams(d).humanAimNoiseM * 1.2 * 2;
+    expect(await firstNoise('easy')).toBeCloseTo(of('easy'), 6);
+    expect(await firstNoise('easy', 'fly')).toBeCloseTo(of('easy'), 6);
+    expect(await firstNoise('easy', 'human')).toBeCloseTo(of('normal'), 6);
   });
 });
 

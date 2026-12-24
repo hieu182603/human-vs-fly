@@ -66,7 +66,7 @@ export interface HumanCommand {
   readonly move?: readonly [number, number];
   /** Facing the body turns to while standing, radians (0 = -Z, positive toward +X). */
   readonly yaw?: number;
-  /** Player camera pitch, in radians above horizontal. Absent for AI and legacy recordings. */
+  /** Gaze pitch (the player's camera, the AI's eyes), radians above horizontal. Left out: level. */
   readonly pitch?: number;
 }
 

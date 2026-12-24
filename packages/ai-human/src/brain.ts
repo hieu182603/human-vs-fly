@@ -99,6 +99,12 @@ export interface HumanBrainOptions {
 
 /** Room a swinging hand needs beside the own head, metres. */
 const HAND_GIRTH = 0.09;
+/** Hand and eye trail a moving fly by this long: the aim error grows by speed times this, seconds. */
+const TRACKING_LAG_SECONDS = 0.04;
+/** Part of the pause between two strikes left in Rage, which also halves the wind-up (MVP-MATCH-05). */
+const RAGE_PAUSE = 0.5;
+/** A fly lower than this above the standing point is worth crouching for, metres. */
+const STOOP_HEIGHT = 0.45;
 /** How long the AI remembers a sighting, ticks (MVP-AIH-04: 20 s). */
 export const MEMORY_TICKS = 20 * SIM_HZ;
 const HEAT_CELL = 0.3;
@@ -439,6 +445,9 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
   let flags = 0;
   let move: [number, number] = [0, 0];
   let yawOut = 0;
+  /** What the eyes follow up and down; null looks straight ahead. */
+  let watch: V3 | null = null;
+  let stooping = false;
 
   function build(self: HumanSelf): Command {
     const rel = (p: V3): [number, number, number] => [
@@ -458,8 +467,19 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
       clapSeq,
       move,
       yaw: yawOut,
+      ...(watch ? { pitch: pitchTo(self.eye, watch) } : {}),
     };
     return cmd;
+  }
+
+  function yawTo(self: HumanSelf, at: V3): number {
+    return datan2(at.x - self.position.x, -(at.z - self.position.z));
+  }
+
+  function pitchTo(eye: V3, at: V3): number {
+    const dx = at.x - eye.x;
+    const dz = at.z - eye.z;
+    return datan2(at.y - eye.y, Math.sqrt(dx * dx + dz * dz));
   }
 
   function fire(
@@ -615,18 +635,20 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
       return true;
     }
     const used = e.kind === 'clap' ? (['left', 'right'] as const) : ([e.hand] as const);
-    const blocked = used.some((side) => headInWay(self, self[side].palm, aim));
+    const noiseR = noiseRadius(self, params, eyesClosed);
+    // The less steady the hand, the wider it has to pass the own head.
+    const blocked = used.some((side) => headInWay(self, self[side].palm, aim, noiseR));
     if (tick >= e.fireAt && (onFace || !blocked)) {
-      const noiseR = noiseRadius(self, params, eyesClosed);
-      fire(self, e, aim, level, params, noiseR);
+      fire(self, e, aim, level, params, noiseR + speed * TRACKING_LAG_SECONDS);
       engagement = null;
-      coolUntil = tick + Math.ceil((0.5 + params.patienceSeconds * 0.1) * SIM_HZ);
+      const pause = (0.5 + params.patienceSeconds * 0.1) * (self.rage ? RAGE_PAUSE : 1);
+      coolUntil = tick + Math.ceil(pause * SIM_HZ);
     }
     return true;
   }
 
   /** The own head lies between a hand and the point it would strike. */
-  function headInWay(self: HumanSelf, palm: V3, aim: V3): boolean {
+  function headInWay(self: HumanSelf, palm: V3, aim: V3, noiseR = 0): boolean {
     const { x, y, z } = self.head;
     const [hx, hy, hz] = HEAD_HALF;
     const head: StaticBox = {
@@ -636,7 +658,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
       hardness: 'hard',
       landable: true,
     };
-    return sweepSphere([head], palm, vSub(aim, palm), HAND_GIRTH) !== null;
+    return sweepSphere([head], palm, vSub(aim, palm), HAND_GIRTH + noiseR) !== null;
   }
 
   function lookAt(self: HumanSelf, point: V3): void {
@@ -697,6 +719,8 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
         const w = walkTo(self, stand, 0.1);
         move = w.move;
         yawOut = w.yaw;
+        // Standing over a fly on the floor: go down to it.
+        if (w.arrived && target.position.y < self.position.y + STOOP_HEIGHT) stooping = true;
         // Standing right under a fly it cannot reach (the ceiling): give up on it after the patience of this mood.
         unreachableTicks += w.arrived ? AI_TICK_DIVISOR : 0;
         if (unreachableTicks > params.patienceSeconds * SIM_HZ) {
@@ -710,7 +734,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
         return;
       }
       unreachableTicks = 0;
-      yawOut = datan2(target.position.x - self.position.x, -(target.position.z - self.position.z));
+      yawOut = yawTo(self, target.position);
       lookAt(self, target.position);
       return;
     }
@@ -780,6 +804,7 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
     flags = 0;
     move = [0, 0];
     yawOut = self.yaw;
+    watch = null;
     powerLeft = 0;
     powerRight = 0;
     aimRest(self);
@@ -870,6 +895,12 @@ export function createHumanBrain(opts: HumanBrainOptions): HumanBrain {
             if (near <= SWITCH_REACH - 0.05 && tick >= interactUntil + 2 * AI_TICK_DIVISOR)
               interactUntil = tick + AI_TICK_DIVISOR;
           } else if (!busy) chase(self, level, params, target);
+          // Turn to the fly while the hand waits: beside the head the own head would be in the way.
+          if (busy && target) yawOut = yawTo(self, target.position);
+          // The eyes stay on the fly, or on the place it is looked for.
+          watch = target?.position ?? goal;
+          if (!target || target.position.y > self.position.y + STOOP_HEIGHT) stooping = false;
+          if (stooping) flags |= HumanFlag.Crouch;
         }
         break;
       }

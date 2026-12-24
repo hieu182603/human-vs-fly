@@ -196,7 +196,7 @@ Công thức đề xuất, chỉnh ở M7:
 | AI ruồi nhớ phía người hay đập | Không      | 60 giây   | 120 giây  |
 
 - Số là đề xuất. Sàn cứng: phản xạ AI người trung vị không dưới 250 ms ở Thường (Gate 1) và không dưới 180 ms ở Khó.
-- Chấp nhận: 200 trận bot mỗi độ khó; ở Thường tỉ lệ thắng mỗi bên 40% đến 60%; bot đại diện người chơi thắng ở Dễ nhiều hơn Thường, ở Khó ít hơn.
+- Chấp nhận: 200 trận bot mỗi độ khó; ở Thường tỉ lệ thắng mỗi bên 40% đến 60%; bot đại diện người chơi thắng ở Dễ nhiều hơn Thường, ở Khó ít hơn. Bot đại diện giữ tay nghề mức Thường, chỉ đối thủ đổi theo độ khó; đo riêng cho vai người và vai ruồi (`balance --player human|fly`), ở độ dài mặc định 5 phút.
 
 ### MVP-MATCH-05 Cơn cuồng nộ 45 giây (P0)
 
@@ -779,3 +779,5 @@ Nhật ký thay đổi con số ở M7
 - Sau khi đo bot, đập hụt tăng 11 điểm, tự tát tăng 16 điểm. Sau 10 giây yên tĩnh, giảm 0,5 điểm mỗi giây. Giữ nguyên các mốc cảm xúc, phản xạ tối thiểu và luật thắng thua.
 - Trong 45 giây Rage, AI người thử đánh ruồi nhìn thấy trong tầm với khi tốc độ ước lượng không quá 2 m/s. Ngoài Rage vẫn là 0,6 m/s. Thời gian phản xạ và độ nhiễu nhắm giữ nguyên.
 - Ruồi bắt đầu với độ đói 0,7. Ở Dễ, Thường, Khó, xác suất thử bay trước mặt mỗi 4 giây khi ở gần người đã dậy lần lượt là 90%, 40%, 3%. Điểm trêu gần tai lệch theo hướng nhìn 16 cm, 11,2 cm, −11 cm. Khi còn nguy hiểm, thời gian nghỉ trong chỗ nấp trước lần thử tiếp cận mới lần lượt là 4, 4, 10 giây. Xem số đo trước và sau trong `phase-1.md` mục M7.
+- AI người nhìn lên xuống theo ruồi, xoay người về phía ruồi trong lúc chờ ra đòn và cúi khi ruồi nằm dưới sàn, qua đúng Command của người chơi. Mắt xoay cùng tốc độ thân người. Sai số nhắm cộng thêm tốc độ ruồi nhân 0,04 giây; tay càng run thì càng tránh xa đầu mình. Trong cơn cuồng nộ, AI người nghỉ giữa hai đòn bằng nửa bình thường, như thời gian lấy đà. Bảng độ khó giữ nguyên.
+- Trò nghịch xếp lại theo 250 trận bot 5 phút ở Thường: “đậu nhiều chỗ” cần 3 chỗ thay vì 4; “đập hụt tối đa” còn 3 lần thay vì 6; “không vỡ đồ” và “không cuồng nộ” xuống hạng vừa; “tóm sống” và “đập sượt sát” lên hạng khó.
