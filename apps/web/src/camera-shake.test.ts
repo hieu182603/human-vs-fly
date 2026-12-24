@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CameraShake, SHAKE_AMPLITUDE_M, SHAKE_SECONDS } from './camera-shake.ts';
+import { CameraShake, SHAKE_AMPLITUDE_M, SHAKE_SECONDS, shakeOf } from './camera-shake.ts';
 
 describe('CameraShake (MVP-HAND-07 self-slap)', () => {
   it('jolts after a kick, stays within the amplitude and stops after the shake time', () => {
@@ -25,5 +25,30 @@ describe('CameraShake (MVP-HAND-07 self-slap)', () => {
     s.kick(0);
     s.enabled = false;
     expect(s.offset(50)).toEqual([0, 0, 0]);
+  });
+
+  it('a light touch does not cut a hard jolt short, a harder one takes over', () => {
+    const s = new CameraShake();
+    const plain = new CameraShake();
+    s.kick(0);
+    plain.kick(0);
+    s.kick(50, 0.002);
+    expect(s.offset(100)).toEqual(plain.offset(100));
+    s.kick(300);
+    expect(s.offset(340)).not.toEqual(plain.offset(340));
+  });
+
+  it('each role feels its own knocks, harder hits more, and touches not at all', () => {
+    const impact = (speed: number) =>
+      shakeOf(
+        { type: 'HandImpact', tick: 1, human: 0, hand: 'left', surfaceId: 'wall', speed },
+        'human',
+      );
+    expect(impact(1)).toBe(0);
+    expect(impact(8)).toBeGreaterThan(impact(4));
+    expect(impact(50)).toBeLessThan(SHAKE_AMPLITUDE_M);
+    const near = { type: 'NearMiss', tick: 1, fly: 1, distanceM: 0.001 } as const;
+    expect(shakeOf(near, 'fly')).toBeGreaterThan(0);
+    expect(shakeOf(near, 'human')).toBe(0);
   });
 });

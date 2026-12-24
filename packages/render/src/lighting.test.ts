@@ -27,7 +27,7 @@ describe('MVP-PERF-02 renderer effects', () => {
       shadowMap: { enabled: false, transmitted: false, type: THREE.PCFShadowMap },
       toneMapping: THREE.NoToneMapping,
     };
-    expect(rig.street.shadow.mapSize.toArray()).toEqual([512, 512]);
+    expect(rig.street.shadow.mapSize.toArray()).toEqual([1024, 1024]);
     for (const shadows of [true, false, true]) {
       for (const postProcessing of [true, false]) {
         applyRenderEffects(output, rig, { shadows, postProcessing });
@@ -40,6 +40,33 @@ describe('MVP-PERF-02 renderer effects', () => {
         );
       }
     }
+  });
+
+  it('keeps the whole room inside the moon shadow map, so no light leaks around the window', () => {
+    const scene = new THREE.Scene();
+    const rig = new LightRig(scene);
+    scene.updateMatrixWorld(true);
+    const { camera } = rig.street.shadow;
+    rig.street.shadow.updateMatrices(rig.street);
+    const { min, max } = BEDROOM_GRAYBOX.bounds;
+    for (const x of [min[0], max[0]])
+      for (const y of [min[1], max[1]])
+        for (const z of [min[2], max[2]]) {
+          const corner = new THREE.Vector3(x, y, z).project(camera);
+          expect(Math.max(Math.abs(corner.x), Math.abs(corner.y)), `${x},${y},${z}`).toBeLessThan(
+            1,
+          );
+        }
+  });
+
+  it('dims the moon without shadows, because nothing keeps it to the window', () => {
+    const rig = new LightRig(new THREE.Scene());
+    rig.apply('off');
+    const shaped = rig.street.intensity;
+    rig.setShadows(false);
+    expect(rig.street.intensity).toBeLessThan(shaped / 2);
+    rig.setShadows(true);
+    expect(rig.street.intensity).toBe(shaped);
   });
 
   it('casts shadows from the human, hands and moving props onto the room', () => {
@@ -123,7 +150,7 @@ describe('MVP-MAP-02 three light states', () => {
     const rig = new LightRig(scene);
     const lights = (): THREE.Object3D[] => scene.children.filter((c) => (c as THREE.Light).isLight);
     const before = lights();
-    expect(before).toHaveLength(4);
+    expect(before).toHaveLength(5);
     const background = scene.background;
     const t0 = performance.now();
     for (let i = 0; i < 300; i++)

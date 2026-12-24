@@ -137,7 +137,7 @@ Chơi lại từ Kết quả vào thẳng Trận với cùng thiết lập. Lầ
 
 ### MVP-FLOW-06 Kết quả trận (P0)
 
-- Hiện thắng hay thua và lý do (hạ gục, hết giờ, người bỏ cuộc), điểm và từng thành phần điểm (MVP-MATCH-03), điểm cao nhất, thống kê (số cú đập, hụt, Near Miss, mức giận cao nhất, thời gian sống), seed trận.
+- Hiện thắng hay thua và lý do (hạ gục, hết giờ, người bỏ cuộc, người ngủ ngon), điểm và từng thành phần điểm (MVP-MATCH-03), điểm cao nhất, thống kê (số cú đập, hụt, Near Miss, mức giận cao nhất, thời gian sống), seed trận.
 - Nút: Chơi lại (cùng thiết lập), Đổi vai, Thiết lập trận, Màn hình chính.
 - Chấp nhận: điểm hiển thị khớp điểm tính trong sim ở 100% trận bot (Vitest); điểm cao mới được lưu và hiện nhãn “Kỷ lục mới”.
 
@@ -156,7 +156,7 @@ Chơi lại từ Kết quả vào thẳng Trận với cùng thiết lập. Lầ
 
 ## 5. Luật trận
 
-Người thắng khi giết được ruồi; ruồi thắng khi hết giờ hoặc khi người không hạ được ruồi trong 45 giây cuồng nộ. Độ khó chỉ đổi tốc độ và độ chính xác của AI, không bao giờ cho AI thêm thông tin.
+Người thắng khi giết được ruồi; ruồi thắng khi hết giờ và đã đánh thức được người, hoặc khi người không hạ được ruồi trong 45 giây cuồng nộ. Độ khó chỉ đổi tốc độ và độ chính xác của AI, không bao giờ cho AI thêm thông tin.
 
 ### MVP-MATCH-01 Độ dài và đồng hồ (P0)
 
@@ -169,7 +169,8 @@ Người thắng khi giết được ruồi; ruồi thắng khi hết giờ ho�
 | ------------- | ---------------------------------------------------------------------------------------------- | -------- |
 | Hạ gục        | Sự kiện HitConfirmed: đập kẹp, vỗ, hoặc bóp chết sau khi chộp                                  | Người    |
 | Ném ruồi đi   | Chộp rồi ném: ruồi choáng 4 giây, trận tiếp tục                                                | Chưa ai  |
-| Hết giờ       | Đồng hồ về 0, ruồi còn sống                                                                    | Ruồi     |
+| Hết giờ       | Đồng hồ về 0, ruồi còn sống và mức giận từng đạt 40 trở lên (người đã bị đánh thức)            | Ruồi     |
+| Ngủ ngon      | Đồng hồ về 0, ruồi còn sống nhưng mức giận chưa từng đạt 40                                    | Người    |
 | Người bỏ cuộc | Hết 45 giây của cơn cuồng nộ (MVP-MATCH-05) mà ruồi còn sống; người tắt đèn, kéo chăn trùm đầu | Ruồi     |
 
 - Luật bỏ cuộc áp dụng cho nhân vật người dù AI hay người chơi điều khiển (đã chốt D-02 ngày 20/12/2026).
@@ -205,6 +206,14 @@ Công thức đề xuất, chỉnh ở M7:
 - Hạ được ruồi trong 45 giây: người thắng. Hết 45 giây mà ruồi còn sống: người kiệt sức và bỏ cuộc, ruồi thắng. Hết giờ trận trước đó: ruồi thắng như thường.
 - Áp dụng như nhau cho người chơi và AI. HUD cả hai vai hiện đồng hồ đếm ngược; vai người thêm viền màn hình đỏ.
 - Chấp nhận: Vitest kịch bản: cơn cuồng nộ bắt đầu ngay sau Rage cinematic lần đầu Annoyance chạm 80, kết thúc đúng 5.400 tick sau (45 x 120) không tính tick tạm dừng và cinematic, không bắt đầu lần hai; hệ số tăng sức và cái giá đúng số trong data; harness MVP-HIT chạy lại trong trạng thái tăng sức vẫn đạt mọi ngưỡng; 200 trận bot ở Thường: người hạ được ruồi trong cơn cuồng nộ ở 25% đến 50% số cơn (đề xuất).
+
+### MVP-MATCH-06 Trò nghịch và combo (P1)
+
+- Mỗi trận, mỗi vai có 3 trò nghịch rút từ seed: một dễ, một vừa, một khó (18 trò, 9 mỗi vai). Cùng seed cho cùng trò. Mỗi trò xong là 1 sao và 150 điểm.
+- Combo: hành động liều của vai mình cộng điểm gốc nhân bậc. Cứ 2 hành động lên một bậc, tối đa x5. Chuỗi tắt sau 8 giây không làm gì; cùng một hành động lặp lại trong 2 giây không được tính. Ruồi mất chuỗi khi bị bắt hoặc bị choáng; người mất chuỗi khi tự tát, đau tay hoặc làm vỡ đồ.
+- Chỉ cộng điểm. Không đổi ai thắng, không đổi hash trạng thái, AI không đọc được trò nghịch hay combo.
+- HUD hiện 3 trò lúc đếm ngược rồi thu vào góc trái, kèm thanh combo, chữ nổi và tiếng chuông cao dần theo bậc. Màn hình nhỏ và cảm ứng chỉ giữ trò đang làm. Màn kết quả hiện sao, 3 trò và sổ trò nghịch (số trò đã từng làm được, lưu cùng save).
+- Chấp nhận: Vitest cho việc rút trò, từng trò, bậc combo, tắt chuỗi, tổng điểm khớp từng dòng, hash vàng không đổi, save cũ vẫn đọc được, mọi trò và hành động có chữ tiếng Việt; e2e thấy đủ 3 trò trong trận và ở màn kết quả.
 
 ## 6. Tay, ruồi và phán định
 
@@ -751,7 +760,7 @@ M6 gồm: Epic Fail và Rage 1,5 tuần; menu, kết quả, tạm dừng, cài �
 
 ## 13. Quyết định còn mở
 
-D-01 đến D-07 đã chốt ngày 20/12/2026; không còn quyết định nào mở. Câu hỏi mới phát sinh sẽ thêm vào bảng này từ mã D-08. Các con số ghi “đề xuất” trong spec vẫn chỉnh được ở Gate 0 hoặc M7.
+D-01 đến D-07 đã chốt ngày 20/12/2026, D-08 và D-09 ngày 24/12/2026; không còn quyết định nào mở. Câu hỏi mới phát sinh sẽ thêm vào bảng này từ mã D-10. Các con số ghi “đề xuất” trong spec vẫn chỉnh được ở Gate 0 hoặc M7.
 
 | Mã   | Câu hỏi                                                                                                     | Đề xuất                                                                                             |
 | ---- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -762,6 +771,8 @@ D-01 đến D-07 đã chốt ngày 20/12/2026; không còn quyết định nào 
 | D-05 | Nơi đặt bản MVP để playtest và phát hành                                                                    | Đã chốt 20/12/2026: cả web riêng và itch.io cùng lúc                                                |
 | D-06 | Nhạc nền                                                                                                    | Đã chốt 20/12/2026: có nhạc cả trong trận, nhạc tự nhỏ khi ruồi gần (MVP-AUD-05)                    |
 | D-07 | Analytics và báo lỗi                                                                                        | Đã chốt 20/12/2026: không gửi gì về server; playtest dùng nhật ký xuất tay (MVP-DATA-01)            |
+| D-08 | Phong cách phòng ngủ trong trận                                                                             | Đã chốt 24/12/2026: ánh trăng xanh, đèn vàng ấm, chăn sao; giữ đồ đạc và neon làm điểm nhấn         |
+| D-09 | Lý do chơi lại trong trận                                                                                   | Đã chốt 24/12/2026: 3 trò nghịch mỗi vai và combo tới x5; không đổi luật thắng thua (MVP-MATCH-06)  |
 
 Nhật ký thay đổi con số ở M7
 

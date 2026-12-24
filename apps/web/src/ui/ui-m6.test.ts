@@ -19,6 +19,7 @@ import {
 } from './theme.ts';
 import { moveFocus } from './pad-nav.ts';
 import { skillControl, skillStatus } from './fly-skills.ts';
+import { flyGoal } from './hud-view.ts';
 import { SETTING_ITEMS } from './settings-schema.ts';
 
 const SRC = join(import.meta.dirname, '..');
@@ -87,6 +88,14 @@ describe('MVP-L10N-01 strings', () => {
 });
 
 describe('fly species and skill HUD', () => {
+  it('keeps the survival goal after waking the human even as annoyance drops', () => {
+    const asleep = { humanWoken: false, annoyance: 28, rageSeconds: null };
+    const awake = { ...asleep, humanWoken: true, annoyance: 0 };
+    expect(flyGoal(asleep)).toContain('28/40');
+    expect(flyGoal(awake)).toBe(t('hud.goal.survive'));
+    expect(flyGoal({ ...awake, rageSeconds: 3 })).toBe(t('hud.goal.rage'));
+  });
+
   it('shows an ability and its description for each selectable species', () => {
     for (const species of FLY_SPECIES) {
       expect(t(`species.${species}`)).toBeTruthy();

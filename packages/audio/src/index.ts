@@ -6,6 +6,7 @@
 export * from './mix.ts';
 export * from './buzz.ts';
 export * from './materials.ts';
+export * from './chime.ts';
 export * from './voice.ts';
 export * from './ambience.ts';
 export * from './engine.ts';

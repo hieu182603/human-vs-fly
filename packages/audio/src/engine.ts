@@ -1,6 +1,7 @@
 import { v3, type SimEvent, type V3 } from '@hvf/core';
 import { AmbienceScheduler, type AmbienceEvent } from './ambience.ts';
 import { type BuzzInput } from './buzz.ts';
+import { chimeNotes } from './chime.ts';
 import { AUDIO_BUSES, DEFAULT_BUS_DB, PAUSE_FADE_SECONDS, dbToGain, type AudioBus } from './mix.ts';
 import {
   cueForEvent,
@@ -9,7 +10,7 @@ import {
   type SurfaceMaterialTable,
   type SurfaceSoundSource,
 } from './materials.ts';
-import { BuzzVoice, makeNoise, playCue, playVoice, setPanner } from './synth.ts';
+import { BuzzVoice, makeNoise, playChime, playCue, playVoice, setPanner } from './synth.ts';
 import { VoiceScheduler, type VoiceEvent, type VoiceState } from './voice.ts';
 
 export interface EngineOptions {
@@ -168,6 +169,13 @@ export class AudioEngine {
     const out = this.buses.get(cue.bus);
     if (!out) return;
     this.soundsStarted += playCue(this.ctx, this.noise, out, cue);
+  }
+
+  /** The bell of the player's own combo or finished prank. */
+  chime(kind: 'combo' | 'prank', level = 1): void {
+    const out = this.buses.get('ui');
+    if (!this.ctx || !out) return;
+    this.soundsStarted += playChime(this.ctx, out, chimeNotes(kind, level));
   }
 
   private playVoiceEvent(event: VoiceEvent): void {

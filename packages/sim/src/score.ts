@@ -1,5 +1,6 @@
 import { SIM_HZ } from '@hvf/core';
 import type { Difficulty } from './difficulty.ts';
+import { PRANK_POINTS, type TrickPoints } from './pranks.ts';
 
 /**
  * Score (MVP-MATCH-03). Proposed formulas, tuned in M7. Every component is kept so the result
@@ -50,9 +51,18 @@ export interface ScoreBreakdown {
 }
 
 const R = SCORE_RULES;
+const NO_TRICKS: TrickPoints = { combo: 0, best: 0, pranks: 0 };
+
+/** MVP-MATCH-06: the same two lines for both roles. */
+function trickLines(t: TrickPoints): ScoreLine[] {
+  return [
+    { id: 'combo', points: t.combo, count: t.best },
+    { id: 'pranks', points: PRANK_POINTS * t.pranks, count: t.pranks },
+  ];
+}
 
 /** Whole points: the formulas are exact on integers, Annoyance is rounded once at the end. */
-export function humanScore(i: ScoreInputs): ScoreBreakdown {
+export function humanScore(i: ScoreInputs, tricks = NO_TRICKS): ScoreBreakdown {
   const lines: ScoreLine[] = [
     { id: 'win', points: i.humanWon ? R.humanWin : 0, count: i.humanWon ? 1 : 0 },
     {
@@ -63,11 +73,12 @@ export function humanScore(i: ScoreInputs): ScoreBreakdown {
     { id: 'misses', points: -R.humanPerMiss * i.misses, count: i.misses },
     { id: 'damage', points: -i.damage, count: i.damage },
     { id: 'selfSlaps', points: -R.humanPerSelfSlap * i.selfSlaps, count: i.selfSlaps },
+    ...trickLines(tricks),
   ];
   return { role: 'human', lines, total: Math.max(0, sum(lines)) };
 }
 
-export function flyScore(i: ScoreInputs): ScoreBreakdown {
+export function flyScore(i: ScoreInputs, tricks = NO_TRICKS): ScoreBreakdown {
   const lines: ScoreLine[] = [
     { id: 'alive', points: R.flyPerSecondAlive * i.secondsAlive, count: i.secondsAlive },
     {
@@ -77,6 +88,7 @@ export function flyScore(i: ScoreInputs): ScoreBreakdown {
     },
     { id: 'meals', points: R.flyPerMeal * i.meals, count: i.meals },
     { id: 'nearMisses', points: R.flyPerNearMiss * i.nearMisses, count: i.nearMisses },
+    ...trickLines(tricks),
     { id: 'win', points: i.humanWon ? 0 : R.flyWin, count: i.humanWon ? 0 : 1 },
   ];
   return { role: 'fly', lines, total: Math.max(0, sum(lines)) };

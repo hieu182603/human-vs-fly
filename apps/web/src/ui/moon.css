@@ -5,8 +5,14 @@
   --match-art: url('./art/match.webp');
   --end-art: url('./art/final.webp');
   --cover-art: url('./art/cover.webp');
-  --left: 0.5%;
-  --right: 99.5%;
+  /* One scene is 16:9. Scale it to cover the window and crop the rest, never stretch it.
+     --col and --row pick the scene; --focus is the part of its width that survives a crop. */
+  --bw: max(100vw, 177.78vh);
+  --bw: max(100vw, 177.78dvh);
+  --bh: calc(var(--bw) * 0.5625);
+  --col: 0;
+  --row: 0;
+  --focus: 0.5;
   --shade: linear-gradient(90deg, #020d29e8, #06143897 43%, transparent 78%);
   font-family: 'Segoe UI', system-ui, sans-serif;
 }
@@ -14,15 +20,11 @@ body[data-screen] #screens,
 #loading {
   background:
     var(--shade),
-    var(--scene, none) var(--x, 0.5%) var(--y, 0.5%) / 202% 202% no-repeat,
+    var(--scene, none)
+      calc((100vw - var(--bw)) * var(--focus) - var(--bw) * (0.005 + 1.01 * var(--col)))
+      calc((100vh - var(--bh)) * 0.5 - var(--bh) * (0.005 + 1.01 * var(--row)) - var(--lift, 0px)) /
+      calc(var(--bw) * 2.02) calc(var(--bh) * 2.02) no-repeat,
     #071631;
-}
-body[data-screen='title'] #screens {
-  background:
-    var(--cover-art) center/contain no-repeat,
-    #061735;
-  justify-content: center;
-  align-items: center;
 }
 #screens .screen {
   --muted: #f3ecdc;
@@ -90,116 +92,13 @@ body[data-screen='title'] #screens {
   border-color: var(--skill);
   background: #062044;
 }
-#screens #screen-title {
-  position: relative;
-  width: min(100vw, 177.78vh);
-  height: min(100vh, 56.25vw);
-  margin: 0;
-  padding: 0;
-  overflow: visible;
-}
-#screen-title h1,
-#screen-title p {
-  position: absolute;
-  clip-path: inset(100%);
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
-/* The approved cover includes the lettering. Use native named controls for its hotspots. */
-#screens #screen-title button:not(.credits) {
-  position: absolute;
-  left: 6%;
-  width: 27%;
-  height: 10%;
-  min-height: 0;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  outline: none;
-  color: transparent;
-  text-shadow: none;
-  border-radius: 4vmin;
-}
-#screens #screen-title button:nth-of-type(1) {
-  top: 43.5%;
-  height: 14%;
-  width: 28%;
-}
-#screen-title button:nth-of-type(2) {
-  top: 59.4%;
-}
-#screen-title button:nth-of-type(3) {
-  top: 70.9%;
-}
-#screen-title button:nth-of-type(4) {
-  top: 82.4%;
-}
-#screens #screen-title button:not(.credits):is(:hover, :focus-visible) {
-  outline: 3px solid #fff4bb;
-  outline-offset: 2px;
-  box-shadow: 0 0 22px #ffce58;
-}
-#screen-title .credits {
-  position: absolute;
-  right: 2%;
-  bottom: 3%;
-  font-size: 0.9rem;
-}
-body[data-screen='setup'] #screens {
-  --scene: var(--menu-art);
-  --shade: linear-gradient(transparent 12%, #03102b44 34%, #030d29ec 63%, #061538);
-  align-items: end;
-}
-#screens #screen-setup {
-  width: min(72rem, 100%);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.85rem 2rem;
-}
-#screen-setup h2 {
-  grid-column: 1/-1;
-}
-.setup-side {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 0.7rem;
-  min-width: 0;
-}
-.setup-side .field {
-  justify-content: center;
-  gap: 0.65rem;
-}
-.setup-side .field-label {
-  font-weight: 800;
-}
-.setup-side .chip {
-  padding-inline: 0.8rem;
-}
-.setup-side .species-list {
-  grid-template-columns: repeat(4, 1fr);
-}
-.setup-side .species-list button {
-  min-width: 0;
-}
-#screens .setup-side .species-list button {
-  padding: 0.5rem 0.3rem;
-}
 body[data-screen='tutorial'] #screens {
   --scene: var(--menu-art);
-  --x: var(--right);
+  --col: 1;
   --shade: linear-gradient(transparent, transparent);
 }
 #screens #screen-tutorial {
-  display: grid;
-  row-gap: 0.4rem;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 8vw;
-  width: 77%;
-  max-height: 71%;
+  max-height: 80%;
   padding: 0.5rem 1.5rem;
   text-shadow: none;
   color: #242948;
@@ -211,13 +110,6 @@ body[data-screen='tutorial'] #screens {
 }
 #screen-tutorial .chips button {
   padding-inline: 0.7rem;
-}
-#screen-tutorial > :is(.chips, button) {
-  align-self: end;
-}
-#screen-tutorial h2,
-#screen-tutorial > p {
-  grid-column: 1/-1;
 }
 #screens #screen-tutorial h2 {
   color: #263969;
@@ -242,11 +134,11 @@ body[data-screen='tutorial'] #screens {
 body[data-screen='settings'] #screens,
 body[data-screen='hosting'] #screens {
   --scene: var(--menu-art);
-  --y: var(--right);
+  --row: 1;
 }
 body[data-screen='hosting'] #screens,
 body[data-screen='lobby'] #screens {
-  --x: var(--right);
+  --col: 1;
 }
 body[data-screen='lobby'] #screens,
 body[data-screen='about'] #screens {
@@ -267,7 +159,7 @@ body:is(
   )
   #screens {
   justify-content: start;
-  padding-left: 4vw;
+  padding-left: max(4vw, env(safe-area-inset-left));
 }
 #screen-settings fieldset {
   background: #051738bb;
@@ -285,24 +177,89 @@ body[data-screen='error'] #screens {
   --scene: var(--end-art);
 }
 body[data-screen='result'] #screens[data-winner='fly'] {
-  --x: var(--right);
+  --col: 1;
+}
+#screen-result .stats {
+  columns: 2;
 }
 #screen-result .total {
   font-size: 1.4rem;
 }
 #loading {
-  --y: var(--right);
+  --row: 1;
   justify-content: end;
   padding-bottom: 8vh;
   --shade: linear-gradient(transparent 50%, #030e29);
 }
 #loading-text {
-  font-weight: 900;
-  font-size: 1.4rem;
+  margin: 0;
+  font-weight: 650;
+  font-size: 1.1rem;
+}
+#loading #room-title {
+  color: #fff1cc;
+  font-size: clamp(1.5rem, 4vw, 3.3rem);
+  text-shadow:
+    0 3px 0 #653510,
+    0 4px 12px #020b20;
+}
+#loading:has(#boot-error) {
+  --col: 1;
+  --shade: linear-gradient(#03153480, #03153480);
+  justify-content: center;
+  padding: 1rem;
+}
+#boot-error,
+#save-notice {
+  background: #061a3bee;
+  color: #fff5d9;
+  border: 1px solid #82a9de;
+  border-radius: 1.25rem;
+  padding: 1rem;
+  text-align: center;
+  max-width: min(30rem, 85vw);
+  overflow-wrap: anywhere;
+}
+#boot-error {
+  max-height: 95%;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#boot-error button {
+  background: #ffce4a;
+  color: #061639;
+  padding: 0.55em 1.8em;
+  border: 2px solid #ffec96;
+  border-radius: 1em;
+  font:
+    800 1.1rem system-ui,
+    sans-serif;
+  cursor: pointer;
+  min-height: 44px;
+  margin-bottom: 1rem;
+}
+#boot-error summary {
+  cursor: pointer;
+}
+#save-notice {
+  position: absolute;
+  right: max(3vw, env(safe-area-inset-right));
+  top: max(3dvh, env(safe-area-inset-top));
+  pointer-events: none;
+  max-width: min(26rem, 44vw);
+  font-size: 0.9rem;
+}
+body:not([data-screen='title']) #save-notice {
+  display: none;
+}
+@media (max-aspect-ratio: 1/1) {
+  #save-notice {
+    max-width: 88vw;
+  }
 }
 body[data-screen='error'] #screens {
-  --x: var(--right);
-  --y: var(--right);
+  --col: 1;
+  --row: 1;
   --shade: linear-gradient(#06143388, #06143388);
 }
 body[data-screen='paused'] #screens {
@@ -326,91 +283,673 @@ body[data-screen='paused'] #screens {
   text-shadow: none;
   font-size: 2.2rem;
 }
-#screens :is(#screen-paused, #screen-error) button.primary {
-  background: linear-gradient(#ff8049, #c92310);
-  color: white;
-  text-shadow: 0 2px #a93507;
+/* The way out of a long page stays in reach while the page scrolls. */
+#screens :is(#screen-settings, #screen-about, #screen-tutorial) > button:last-child {
+  position: sticky;
+  bottom: -0.4rem;
+  z-index: 1;
+  flex-shrink: 0;
 }
-body[data-screen='match'] #clock {
-  background: #041942df;
-  color: #ffdc62;
-  border: 2px solid #5786c9;
-  padding: 0.45rem 0.85rem;
-  border-radius: 1rem;
+#screens :is(#screen-settings, #screen-about) > button:last-child {
+  box-shadow: 0 1rem 0 0.4rem #04112f;
+}
+#screen-settings .keys .field {
+  display: grid;
+  grid-template-columns: 1fr minmax(7rem, auto) auto;
 }
 @media (max-width: 55rem), (max-height: 36rem) {
   #screens .screen {
     gap: 0.65rem;
     padding: 0.8rem;
   }
-  #screens #screen-setup {
-    gap: 0.6rem 1rem;
-  }
-  .setup-side .species-list {
-    grid-template-columns: 1fr 1fr;
-  }
-  #screens .setup-side .species-list button {
-    grid-template-columns: auto 1fr;
-    padding: 0.3rem;
-  }
-  #screens #screen-tutorial {
-    width: 92%;
-    max-height: 92%;
-    background: #fff0cf;
-    border-radius: 1.5rem;
-    column-gap: 1rem;
-  }
   #screens :is(#screen-paused, #screen-error) {
     gap: 0.65rem;
     padding: 0.9rem 1.5rem;
   }
-  #screens #screen-setup h2 {
-    font-size: 1.4rem;
+  /* Text now reaches over the picture, so darken all of it. */
+  body:is(
+      [data-screen='hosting'],
+      [data-screen='about'],
+      [data-screen='settings'],
+      [data-screen='result']
+    )
+    #screens {
+    --shade: linear-gradient(90deg, #020d29f0, #061438d0 65%, #06143866);
   }
 }
-@media (max-width: 42rem), (max-aspect-ratio: 1/1) {
-  #screens #screen-setup,
-  #screens #screen-tutorial {
-    display: flex;
+/* Phones held sideways: everything a match needs must fit without scrolling. */
+@media (max-height: 27rem) and (min-aspect-ratio: 1/1) {
+  #screens .screen {
+    gap: 0.4rem;
+    padding: 0.5rem 0.8rem;
   }
+  #screens .screen h2 {
+    font-size: 1.25rem;
+    margin: 0;
+  }
+  #screens .screen button,
+  #screens button.primary {
+    min-height: 2.5rem;
+    font-size: 0.875rem;
+    padding-block: 0.2rem;
+  }
+  #screen-tutorial {
+    font-size: 0.8125rem;
+  }
+  #screens :is(#screen-paused, #screen-error) {
+    padding: 0.7rem 1.5rem 1rem;
+    border-radius: 2rem 1rem;
+  }
+}
+@media (max-height: 22rem) and (min-aspect-ratio: 1/1) {
+  #screens .screen button,
+  #screens button.primary {
+    min-height: 2.25rem;
+  }
+}
+/* A single unlettered slice of the approved cover, anchored on the characters.
+   Crop the logo separately so controls remain live at every text size. */
+body[data-screen='title'] #screens {
+  background: radial-gradient(ellipse at 17% 48%, #153b71, #041436 60%, #020c25);
+  backdrop-filter: none;
+  overflow: hidden;
+}
+#screens #screen-title {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  padding: max(2.8dvh, env(safe-area-inset-top)) max(4.9vw, env(safe-area-inset-left))
+    max(3.2dvh, env(safe-area-inset-bottom));
+  justify-content: safe center;
+  align-items: flex-start;
+  --rail: min(33vw, 54dvh);
+}
+#screen-title::before {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--cover-art) 69% center / auto max(100dvh, min(56.22vw, 110dvh)) no-repeat;
+  mask-image: linear-gradient(
+    90deg,
+    transparent max(32%, calc(69% - 57dvh)),
+    black max(42%, calc(69% - 36dvh)),
+    black calc(69% + 46dvh),
+    transparent calc(69% + 55dvh)
+  );
+}
+#screen-title .title-menu {
+  width: var(--rail);
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: clamp(8px, 1.7dvh, 1.5rem);
+  flex-shrink: 0;
+}
+#screens #screen-title h1 {
+  width: 112%;
+  align-self: center;
+  aspect-ratio: 1.59;
+  background: var(--cover-art) 7.4% 8.1% / 308% auto no-repeat;
+  mask-image:
+    linear-gradient(90deg, transparent, #000 6% 94%, transparent),
+    linear-gradient(transparent, #000 7% 94%, transparent);
+  mask-composite: intersect;
+  color: transparent;
+  font-size: 1px;
+  text-shadow: none;
+  margin: 0 0 0.5dvh;
+}
+#screens #screen-title button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.55em;
+  min-height: max(44px, 8.3dvh);
+  font:
+    800 clamp(1rem, calc(0.94rem + 0.84vw), 2rem)/1.15 'Segoe UI',
+    system-ui,
+    sans-serif;
+  padding: 0.35em 0.6em;
+  border-radius: max(12px, 2.4dvh);
+  transition:
+    transform 0.14s,
+    filter 0.14s;
+}
+#screens #screen-title .primary {
+  min-height: max(52px, 11.7dvh);
+  font-size: clamp(1.65rem, calc(1.8rem + 1.6vw), 3.3rem);
+  border-radius: max(16px, 3.4dvh);
+  padding-block: 0.16em;
+  box-shadow:
+    inset 0 3px 3px #fffcba,
+    0 5px #bf520a,
+    0 6px 26px #ff9f084a;
+}
+.menu-icon {
+  width: 1.1em;
+  height: 1.1em;
+  fill: currentColor;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 1px #02132c66);
+}
+#screens #screen-title .preview-link {
+  font-size: clamp(0.95rem, calc(0.73rem + 0.62vw), 1.45rem);
+  background: linear-gradient(#1b407a, #081f49);
+  outline-style: none;
+  border-color: #5577ac;
+}
+.preview-link span {
+  font-size: 0.75em;
+  color: #ffdf87;
+  background: #071c42;
+  padding: 0.32em 0.6em;
+  border-radius: 0.6em;
+}
+#screens #screen-title .credits {
+  position: absolute;
+  bottom: max(3.2dvh, env(safe-area-inset-bottom));
+  right: max(2.2vw, env(safe-area-inset-right));
+  min-height: 44px;
+  font-size: 1rem;
+  background: #04183be8;
+  outline-style: none;
+  border: 1px solid #9dbcddab;
+  border-radius: 2rem;
+  padding: 0.58em 1em;
+}
+#screens #screen-title button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  #screens #screen-title button:hover:not(:active) {
+    transform: translateY(-2px);
+  }
+}
+@media (max-aspect-ratio: 3/2) {
   #screens #screen-title {
-    display: flex;
-    gap: 0.7rem;
-    justify-content: end;
-    padding: 1rem;
-    width: min(100%, 25rem);
-    height: 100%;
-    overflow: auto;
+    --rail: min(36vw, 52dvh);
   }
-  body[data-screen='title'] #screens {
-    background:
-      linear-gradient(transparent, #051030 70%),
-      var(--cover-art) right top/160% auto no-repeat,
-      #051030;
+  #screen-title::before {
+    background-position: 60% center;
+    mask-image: linear-gradient(90deg, transparent 31%, #000 53%);
   }
-  #screens #screen-title button:not(.credits),
+}
+@media (min-aspect-ratio: 2/1) {
+  #screens #screen-title {
+    padding-left: max(calc(50vw - 81dvh), env(safe-area-inset-left));
+  }
+  #screen-title::before {
+    background-position: center;
+    mask-image: linear-gradient(
+      90deg,
+      transparent calc(50% - 28dvh),
+      #000 calc(50% - 13dvh) calc(50% + 79dvh),
+      transparent calc(50% + 97dvh)
+    );
+  }
+}
+@media (max-height: 37rem) and (orientation: landscape) {
+  #screens #screen-title {
+    --rail: min(39vw, 68dvh);
+    padding-block: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+  }
+  #screens #screen-title h1 {
+    width: min(104%, max(72px, calc((100dvh - 250px) * 1.59)));
+  }
+  #screens #screen-title .title-menu {
+    gap: max(7px, 1.6dvh);
+  }
+  #screens #screen-title button {
+    font-size: 1rem;
+    padding: 0.16em 0.45em;
+  }
+  #screens #screen-title .primary {
+    font-size: 1.45rem;
+  }
+  #screens #screen-title .preview-link {
+    font-size: clamp(13px, 0.82rem, 17px);
+    gap: 0.4em;
+  }
+  #screens #screen-title .credits {
+    font-size: 0.85rem;
+  }
+}
+@media (max-height: 27rem) and (orientation: landscape) {
+  #screens #screen-title .preview-link .menu-icon {
+    display: none;
+  }
+  #screen-title .preview-link span {
+    white-space: nowrap;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #screens #screen-title {
+    --rail: min(90%, 23rem);
+    align-items: center;
+    justify-content: safe flex-end;
+    gap: 1rem;
+  }
+  #screen-title::before {
+    background: var(--cover-art) 91% top / auto max(112vw, 62dvh) no-repeat;
+    mask-image: linear-gradient(black 24%, transparent min(100vw, 62dvh));
+  }
+  #screens #screen-title h1 {
+    width: min(90%, 42dvh);
+  }
   #screens #screen-title .credits {
     position: static;
-    width: 100%;
-    height: auto;
-    min-height: 2.75rem;
-    background: #163975;
-    color: white;
-  }
-  #screens #screen-title button.primary {
-    background: #ffcf28;
-    color: #051439;
-  }
-  #screen-title h1 {
-    position: static;
-    clip-path: none;
-    width: auto;
-    height: auto;
-  }
-  #screens #screen-title > * {
     flex-shrink: 0;
   }
+  #screens #screen-title button {
+    min-height: 3rem;
+    font-size: 1.12rem;
+  }
+  #screens #screen-title .primary {
+    min-height: 3.8rem;
+    font-size: 1.7rem;
+  }
+  #screens #screen-title .preview-link {
+    font-size: 0.94rem;
+  }
+}
+
+/* Let the illustration breathe above the controls. Only the content between the
+   screen edges and the action bar scrolls when the player enlarges the text. */
+body[data-screen='setup'] #screens {
+  --scene: var(--menu-art);
+  --lift: 14dvh;
+  --shade: linear-gradient(#03113033, transparent 19%, #030d2914 36%, #04132bea 56%, #061530 78%);
+}
+#screens #screen-setup {
+  height: 100%;
+  width: min(100%, 78rem);
+  padding: max(0.85rem, env(safe-area-inset-top)) max(2.8vw, env(safe-area-inset-right))
+    max(1.1rem, env(safe-area-inset-bottom)) max(2.8vw, env(safe-area-inset-left));
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.8rem;
+  overflow: hidden;
+}
+.setup-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 6px;
+  touch-action: pan-y;
+}
+.role-choice {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: 1fr minmax(0, 1.45fr) 1fr;
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  gap: 0.65rem;
+}
+#screens .role-choice h2 {
+  grid-area: 1/1/2/-1;
+  align-self: start;
+  font-size: clamp(2rem, 4vw, 3.6rem);
+  margin: 0;
+}
+#setup-goal {
+  grid-area: 2/2;
+  justify-self: center;
+  align-self: center;
+  font-size: 1.1rem;
+  line-height: 1.35;
+  font-weight: 700;
+  background: #041432db;
+  padding: 0.58em 0.92em;
+  border-radius: 1rem;
+  text-wrap: balance;
+}
+.role-choice .field {
+  grid-area: 2/1/3/-1;
+  display: block;
+}
+.role-choice .field-label {
+  display: none;
+}
+.role-choice .chips {
+  justify-content: space-between;
+}
+#screens #screen-setup button {
+  font-family: inherit;
+  min-height: 44px;
+  line-height: 1.18;
+  padding: 0.5rem 0.45rem;
+}
+#screens #screen-setup .role-choice button {
+  width: 27%;
+  font-size: 1.55rem;
+  padding-block: 0.65rem;
+}
+#screens #screen-setup .chip[aria-pressed='true'] {
+  border-color: #ffda63;
+  color: #ffe99b;
+  background: linear-gradient(#224881, #102854);
+  text-shadow: 0 1px 2px #00132b;
+  box-shadow:
+    inset 0 0 12px #ffd0631c,
+    0 3px #051125,
+    0 0 16px #ffbd4433;
+}
+#screens #screen-setup .role-choice .chip[aria-pressed='true'] {
+  outline-color: #ffdc82;
+  background: linear-gradient(#2c579d, #0b2354);
+}
+.setup-details {
+  display: grid;
+  gap: 0.8rem;
+}
+.setup-species {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) 1fr;
+  gap: 0.85rem;
+  align-items: baseline;
+}
+.setup-species .field-label {
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+#screen-setup .species-list {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#screens #screen-setup .species-list button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+  background: #0c2852;
+  outline-style: none;
+  min-width: 0;
+  border-radius: 0.9rem;
+  border-color: #345888;
+}
+#screens #screen-setup .species-list button[aria-pressed='true'] {
+  color: var(--skill);
+  background: linear-gradient(#193f67, #0a2145);
+  border-color: var(--skill);
+}
+#screen-setup .skill-icon {
+  flex-shrink: 0;
+}
+#skill-description {
+  gap: 0.22rem 0.75rem;
+  justify-content: center;
+  padding: 0.8rem 0 0.1rem;
+  border: 0;
+}
+#skill-description p {
+  width: auto;
+}
+#skill-description span {
+  color: #ffdf91;
+}
+.setup-options {
+  display: grid;
+  grid-template-columns: 0.9fr 1fr 1.12fr;
+  gap: 1.25rem;
+  padding-block: 0.9rem 0.5rem;
+  border-top: 1px solid #6281ab61;
+}
+.setup-options .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0.45rem;
+  text-align: center;
+  color: #d1def2;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+.setup-options .chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-self: stretch;
+  gap: 0.34rem;
+}
+#screen-setup .setup-options .chip {
+  position: relative;
+  overflow-wrap: anywhere;
+}
+#screen-setup .setup-options .chip[aria-pressed='true']::before {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 2px;
+  left: 35%;
+  width: 30%;
+  background: currentColor;
+}
+#screens #screen-setup .setup-options .chip {
+  min-width: 0;
+  border-radius: 0.8rem;
+  font-size: 0.92rem;
+  background: #102d56;
+  outline-style: none;
+  border-color: #3a6091;
+  font-weight: 700;
+  padding-inline: 3px;
+}
+#screens #screen-setup .setup-options .chip[aria-pressed='true'] {
+  border-color: #ffd566;
+  background: #173865;
+}
+#screens #screen-setup button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}
+.setup-actions {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0 6px;
+}
+#screens #screen-setup #btn-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  width: min(55%, 24rem);
+  min-height: 3.5rem;
+  font-size: 1.4rem;
+}
+#setup-back {
+  width: min(38%, 14rem);
+}
+@media (max-width: 62rem), (max-height: 41rem) {
   body[data-screen='setup'] #screens {
-    --shade: linear-gradient(#03102bae, #03102bfa);
+    --shade: linear-gradient(#04153722, #04153744 18%, #031330e8 40%, #05132e 78%);
+  }
+  #screens #screen-setup {
+    padding: max(3px, env(safe-area-inset-top)) max(1.6vw, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(1.6vw, env(safe-area-inset-left));
+    gap: 4px;
+  }
+  .setup-body {
+    gap: 0.55rem;
+  }
+  .setup-details {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 0.8rem;
+  }
+  .setup-species {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    align-items: center;
+  }
+  #screen-setup .species-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #screens #screen-setup .species-list button {
+    font-size: 0.88rem;
+    padding: 0.25rem 0.6rem;
+    gap: 0.28rem;
+  }
+  #screen-setup .species-list button::after {
+    font-size: 0.7rem;
+    right: 3px;
+    top: 1px;
+  }
+  #screen-setup .skill-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .setup-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0;
+    border: 0;
+  }
+  .setup-options .field {
+    gap: 0.25rem;
+  }
+  .setup-options .field,
+  .setup-species .field-label {
+    font-size: 0.92rem;
+  }
+  #screens #screen-setup .setup-options .chip {
+    font-size: 0.86rem;
+  }
+  #skill-description {
+    gap: 0.15rem 0.48rem;
+    padding: 0.4rem 0.25rem 0;
+  }
+  #skill-description,
+  #skill-description span,
+  #skill-description p {
+    font-size: 0.87rem;
+    line-height: 1.25;
+  }
+  #screens #screen-setup #btn-start {
+    min-height: 44px;
+    font-size: 1.13rem;
+    padding-block: 0.3rem;
+  }
+  #screens #screen-setup .role-choice .chip {
+    font-size: 1.18rem;
+    padding-block: 0.22rem;
+  }
+  .role-choice {
+    gap: 0.25rem;
+    grid-template-rows: auto 1fr;
+    align-items: end;
+  }
+  .role-choice .field {
+    grid-row: 1/3;
+    align-self: end;
+  }
+  #screens .role-choice h2 {
+    font-size: 1.8rem;
+  }
+  #setup-goal {
+    font-size: 0.95rem;
+    align-self: end;
+    padding: 0.28em 0.4em;
+  }
+}
+@media (max-height: 28rem) and (orientation: landscape) {
+  body[data-screen='setup'] #screens {
+    --shade: linear-gradient(#02133560, #041437df 34%, #041430 80%);
+  }
+  #screens #screen-setup .setup-body {
+    gap: 6px;
+  }
+  .role-choice {
+    grid-template-rows: 1fr auto;
+  }
+  #screens #screen-setup .role-choice h2 {
+    font-size: 1.25rem;
+  }
+  #setup-goal {
+    font-size: 0.83rem;
+    line-height: 1.2;
+  }
+  .setup-options {
+    gap: 0.32rem;
+  }
+  #screens #screen-setup .chip {
+    padding-block: 0.12rem;
+  }
+  .setup-options .field,
+  .setup-species .field-label {
+    font-size: 0.82rem;
+    line-height: 1.1;
+  }
+  #screens #screen-setup .setup-options .chip,
+  #screens #screen-setup .species-list button {
+    font-size: 0.8rem;
+  }
+  #skill-description,
+  #skill-description span,
+  #skill-description p {
+    font-size: 0.81rem;
+  }
+  #screens #screen-setup .species-list button {
+    padding-inline: 0.16rem;
+  }
+}
+@media (max-height: 22rem) and (orientation: landscape) {
+  #screens #screen-setup .role-choice h2 {
+    position: absolute;
+    clip-path: inset(100%);
+  }
+  .role-choice {
+    grid-template-rows: auto;
+    gap: 0;
+  }
+  .role-choice .field,
+  #setup-goal {
+    grid-row: 1;
+    align-self: center;
+  }
+  #screen-setup .setup-options .field {
+    gap: 2px;
+  }
+  .setup-options {
+    gap: 4px;
+  }
+  #screens #screen-setup .setup-options .chip {
+    font-size: 0.78rem;
+  }
+}
+@media (max-width: 34rem), (orientation: portrait) {
+  body[data-screen='setup'] #screens {
+    --bw: max(105vw, 72dvh);
+    --lift: calc((100vh - var(--bh)) * 0.5 - 5dvh);
+    --shade: linear-gradient(#041632 6%, transparent 21%, #041630 45%);
+  }
+  .setup-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .role-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    align-items: stretch;
+  }
+  .role-choice .field {
+    align-self: stretch;
+  }
+  #screens #screen-setup .role-choice .chip {
+    width: 48%;
+  }
+  #screens #screen-setup .role-choice h2,
+  #setup-goal {
+    align-self: center;
+  }
+  #screen-setup .setup-actions button {
+    flex: 1;
   }
 }

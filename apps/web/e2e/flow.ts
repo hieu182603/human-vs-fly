@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 export async function startMatch(
   page: Page,
   role: 'Người' | 'Ruồi',
-  minutes?: 3 | 5 | 10,
+  minutes?: 3 | 5 | 8,
 ): Promise<void> {
   await page.getByRole('button', { name: 'Chơi', exact: true }).click();
   await page

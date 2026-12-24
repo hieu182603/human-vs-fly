@@ -123,4 +123,60 @@ describe('fly ability effects', () => {
     fly.update(ability('fruitfly', { clones }), 77);
     expect(visible('fly-copy')[0]).toBe(copies[0]);
   });
+
+  it('draws a trail behind a fast fly, and gives the decoys the same one', () => {
+    const { fly, camera, visible } = setup();
+    const dashes = (o: THREE.Object3D | undefined): number => {
+      const mesh = o as THREE.InstancedMesh;
+      const m = new THREE.Matrix4();
+      let shown = 0;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m);
+        if (new THREE.Vector3().setFromMatrixScale(m).x > 0) shown++;
+      }
+      return shown;
+    };
+    const quiet = { skillTicks: 0, cooldownTicks: 0 };
+    const glide = (from: number, metresPerSecond: number, changes: Partial<PoseFly>): void => {
+      for (let i = 0; i < 40; i++) {
+        const z = (i / 40) * metresPerSecond;
+        fly.group.position.set(1, 2, z);
+        const clones: Vec3[] = [
+          [0, 2, z],
+          [0.5, 2, z],
+          [1.5, 2, z],
+        ];
+        fly.update(ability('fruitfly', { ...changes, clones }), from + i * 3);
+      }
+    };
+    glide(0, 2, quiet);
+    fly.setView('third', camera, false);
+    expect(visible('flight-trail')).toHaveLength(4);
+    expect(dashes(visible('flight-trail')[0])).toBeGreaterThan(8);
+    expect(dashes(visible('flight-trail')[1])).toBe(0);
+    glide(1000, 2, {});
+    const real = dashes(visible('flight-trail')[0]);
+    expect(visible('flight-trail').map(dashes)).toEqual([real, real, real, real]);
+    glide(2000, 0.1, quiet);
+    expect(dashes(visible('flight-trail')[0])).toBe(0);
+    fly.setView('first', camera, false);
+    expect(visible('flight-trail')).toHaveLength(3);
+    fly.setView('third', camera, true);
+    expect(visible('flight-trail')).toHaveLength(0);
+  });
+
+  it('leaves no trail that would betray a camouflaged sandfly', () => {
+    const { fly, camera, visible } = setup();
+    for (let i = 0; i < 40; i++) {
+      fly.group.position.set(1, 2, i * 0.05);
+      fly.update(ability('sandfly'), i * 3);
+    }
+    fly.setView('third', camera, false);
+    const mesh = visible('flight-trail')[0] as THREE.InstancedMesh;
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      expect(new THREE.Vector3().setFromMatrixScale(m).x).toBe(0);
+    }
+  });
 });

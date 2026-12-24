@@ -8,6 +8,10 @@
       name="description"
       content="Một phòng ngủ, hai phe. Vào vai người để đuổi ruồi hoặc làm ruồi, né những cú đập và sống sót đến hết giờ trong game 3D trên trình duyệt."
     />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23122e59'/%3E%3Cpath d='M21 5a12 12 0 1 0 6 16A10 10 0 0 1 21 5z' fill='%23ffdc69'/%3E%3C/svg%3E"
+    />
     <meta property="og:title" content="Human vs Fly Simulator" />
     <!-- Temporary share card. Resolve the final raster URL once the release host is chosen. -->
     <meta property="og:image" content="./share.svg" />
@@ -38,117 +42,31 @@
         white-space: pre;
         text-shadow: 0 1px 2px #000;
       }
-      #toast {
-        position: fixed;
-        left: 50%;
-        top: 18%;
-        transform: translateX(-50%);
-        color: #fff;
-        font-size: 22px;
-        font-weight: 600;
-        text-shadow: 0 2px 6px #000;
-        pointer-events: none;
-      }
-      #crosshair {
-        position: fixed;
-        left: 50%;
-        top: 50%;
-        width: 6px;
-        height: 6px;
-        margin: -3px 0 0 -3px;
-        border-radius: 50%;
-        background: #fff;
-        opacity: 0.8;
-        pointer-events: none;
-        display: none;
-      }
-      #charge {
-        position: fixed;
-        left: 50%;
-        bottom: 40px;
-        width: 220px;
-        height: 8px;
-        margin-left: -110px;
-        background: rgba(255, 255, 255, 0.15);
-        border-radius: 4px;
-        overflow: hidden;
-        display: none;
-      }
-      #charge > div {
-        height: 100%;
-        width: 0;
-        background: #ffcf4a;
-      }
-      #clock {
-        position: fixed;
-        top: 12px;
-        left: 50%;
-        transform: translateX(-50%);
-        color: #fff;
-        font:
-          600 22px/1 ui-monospace,
-          monospace;
-        text-shadow: 0 2px 6px #000;
-        pointer-events: none;
-      }
-      #countdown {
-        position: fixed;
-        top: 38%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        color: #fff;
-        font-size: 96px;
-        font-weight: 700;
-        text-shadow: 0 4px 12px #000;
-        pointer-events: none;
-      }
-      #hint {
-        position: fixed;
-        bottom: 70px;
-        left: 50%;
-        transform: translateX(-50%);
-        padding: 8px 14px;
-        border-radius: 10px;
-        background: rgba(10, 11, 14, 0.6);
-        color: #fff;
-        font-size: 15px;
-        pointer-events: none;
-      }
-      #stamina {
-        position: fixed;
-        left: 50%;
-        bottom: 40px;
-        width: 260px;
-        height: 10px;
-        margin-left: -130px;
-        background: rgba(255, 255, 255, 0.15);
-        border-radius: 5px;
-        overflow: hidden;
-      }
-      #stamina > div {
-        height: 100%;
-        width: 100%;
-        background: #5ad17a;
-      }
-      #stamina[data-exhausted='true'] > div {
-        background: #e25b4a;
-      }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
     <div id="status"></div>
-    <div id="toast"></div>
-    <div id="crosshair"></div>
-    <div id="charge"><div></div></div>
-    <div id="stamina" style="display: none"><div></div></div>
-    <div id="clock" style="display: none"></div>
-    <div id="countdown" style="display: none"></div>
-    <div id="hint" style="display: none"></div>
+    <div id="hud-root" hidden>
+      <div id="crosshair"></div>
+      <div id="clock" class="hud-box" role="timer"></div>
+      <div id="countdown"></div>
+      <div id="stamina" class="hud-box">
+        <div></div>
+        <span></span>
+      </div>
+      <div id="toast" role="status"></div>
+      <div id="hint"></div>
+      <div id="charge" class="hud-box">
+        <div></div>
+        <span></span>
+      </div>
+    </div>
+    <div id="skip-cinematic" hidden></div>
     <div id="screens-root"></div>
-    <div id="hud-root"></div>
     <div id="rotate" role="alert"></div>
     <div id="loading">
+      <strong id="room-title"></strong>
       <p id="loading-text">Đang tải…</p>
       <div class="bar"><div id="loading-bar"></div></div>
     </div>

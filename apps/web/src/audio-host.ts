@@ -34,6 +34,8 @@ export type AudioLike = Pick<
   | 'setVoiceState'
   | 'setPaused'
   | 'onEvent'
+  | 'chime'
+  | 'chime'
   | 'update'
   | 'setBusVolumeDb'
   | 'setBusMuted'
@@ -148,6 +150,11 @@ export class AudioHost {
       }
       this.engine.onEvent(e);
     }
+  }
+
+  /** The bell of the player's own combo or finished prank (MVP-MATCH-06). */
+  chime(kind: 'combo' | 'prank', level?: number): void {
+    this.engine.chime(kind, level);
   }
 
   /** Applies the Settings volume sliders (MVP-UI-04). Safe before unlock: the engine keeps them. */

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { MapDefinition } from '@hvf/maps';
+import { STAR_CLOTH_TILE, starCloth } from './night-prints.ts';
 import { paint, piece } from './room-geometry.ts';
 
 /** A small tile of alternating warp and weft, mipmapped so it disappears at room scale. */
@@ -140,12 +141,23 @@ function rolledEdge(size: THREE.Vector3): THREE.BufferGeometry {
 }
 
 export function buildBedding(room: THREE.Group, map: MapDefinition): void {
-  const mapTexture = weave();
-  function cloth(group: THREE.Group, geometry: THREE.BufferGeometry, color: number) {
+  const linen = weave();
+  function starPrint(ground: number, print: number, stars: number, moons: number, seed: number) {
+    const texture = starCloth({ ground, print, stars, moons, seed });
+    // The cloth UVs count tenths of a metre (sizeWeave).
+    texture.repeat.setScalar(0.1 / STAR_CLOTH_TILE);
+    return texture;
+  }
+  function cloth(
+    group: THREE.Group,
+    geometry: THREE.BufferGeometry,
+    color: number,
+    map: THREE.Texture = linen,
+  ) {
     const material = new THREE.MeshStandardMaterial({
       color,
       roughness: 1,
-      map: mapTexture,
+      map,
       vertexColors: geometry.hasAttribute('color'),
       side: geometry instanceof THREE.PlaneGeometry ? THREE.DoubleSide : THREE.FrontSide,
     });
@@ -160,7 +172,7 @@ export function buildBedding(room: THREE.Group, map: MapDefinition): void {
   cloth(group, base, 0x353644).position.y = 0.04 - size.y / 2;
   const sheet = new RoundedBoxGeometry(size.x, size.y - 0.08, size.z, 2, 0.042);
   sizeWeave(sheet, size.x, size.z);
-  cloth(group, sheet, 0x686b75).position.y = 0.04;
+  cloth(group, sheet, 0x7f86ad).position.y = 0.04;
   const pillows = piece(room, map, 'pillow');
   // Contact darkening under the two pillows also works when mobile shadows are disabled.
   const contact = new THREE.PlaneGeometry(size.x - 0.1, 0.72, 48, 24).rotateX(-Math.PI / 2);
@@ -182,14 +194,16 @@ export function buildBedding(room: THREE.Group, map: MapDefinition): void {
   );
   shadow.position.set(0, size.y / 2 + 0.0005, -size.z / 2 + 0.41);
   group.add(shadow);
+  const pillowcase = starPrint(0xc6cdf6, 0xf5c35c, 26, 3, 11);
   for (const side of [-1, 1]) {
-    const cushion = cloth(pillows.group, pillow(pillows.size, side), 0xb0afb4);
+    const cushion = cloth(pillows.group, pillow(pillows.size, side), 0xffffff, pillowcase);
     cushion.position.x = (side * pillows.size.x) / 4;
     cushion.rotation.y = side * 0.04;
   }
   const blanket = piece(room, map, 'blanket');
   const fold = piece(room, map, 'blanket-fold');
   const ridge = fold.group.position.clone().sub(blanket.group.position);
-  cloth(blanket.group, duvet(blanket.size, ridge), 0x626674);
-  cloth(fold.group, rolledEdge(fold.size), 0x626674);
+  const night = starPrint(0x3a55bd, 0xffce62, 34, 4, 5);
+  cloth(blanket.group, duvet(blanket.size, ridge), 0xffffff, night);
+  cloth(fold.group, rolledEdge(fold.size), 0xffffff, night);
 }

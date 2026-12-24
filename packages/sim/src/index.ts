@@ -72,6 +72,7 @@ export * from './spill.ts';
 export * from './difficulty.ts';
 export * from './match.ts';
 export * from './playlog.ts';
+export * from './pranks.ts';
 export * from './rage.ts';
 export * from './save.ts';
 export * from './score.ts';

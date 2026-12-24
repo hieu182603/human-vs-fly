@@ -1,0 +1,1553 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kế hoạch nâng cấp 12 màn hình · Human vs Fly Simulator</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #102647;
+        --light: #475d77;
+        --blue: #1554a7;
+        --line: #ccd7e5;
+        --sun: #ffd157;
+        --cover: url('../apps/web/src/ui/art/cover.webp');
+        --menu: url('../apps/web/src/ui/art/menu.webp');
+        --match: url('../apps/web/src/ui/art/match.webp');
+        --end: url('../apps/web/src/ui/art/final.webp');
+      }
+      body {
+        margin: 0;
+        background: #f7f9fc;
+        color: var(--ink);
+        font:
+          1rem/1.58 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      a {
+        color: var(--blue);
+        text-underline-offset: 0.22em;
+      }
+      :focus-visible {
+        outline: 3px solid #ce5a00;
+        outline-offset: 4px;
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p,
+      figure {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3,
+      h4 {
+        line-height: 1.16;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(2.25rem, 4.3vw, 4.4rem);
+        letter-spacing: -0.045em;
+        margin: 0.38em 0;
+      }
+      h2 {
+        font-size: clamp(1.8rem, 3vw, 2.85rem);
+        letter-spacing: -0.036em;
+        margin: 0.3em 0 0.55em;
+      }
+      h3 {
+        font-size: clamp(1.3rem, 2vw, 1.75rem);
+        letter-spacing: -0.028em;
+        margin-bottom: 0.6em;
+      }
+      h4 {
+        font-size: 1.13rem;
+        margin: 0 0 0.42em;
+      }
+      p + p {
+        margin-top: 0.7rem;
+      }
+      .wrap {
+        width: min(1160px, 91vw);
+        margin-inline: auto;
+      }
+      header {
+        background: #061630;
+        color: white;
+      }
+      header .wrap {
+        display: grid;
+        grid-template-columns: 48fr 52fr;
+        align-items: center;
+      }
+      .intro {
+        padding: clamp(2rem, 4vw, 4.3rem) 0;
+      }
+      .intro p {
+        max-width: 46ch;
+        color: #dee9ff;
+        font-size: 1.1rem;
+      }
+      .duel {
+        aspect-ratio: 1.16;
+        background:
+          linear-gradient(90deg, #061630, transparent 18%, transparent 92%, #061630),
+          linear-gradient(0deg, #061630, transparent 15%, transparent 86%, #061630),
+          var(--cover) right center / 154% auto no-repeat;
+      }
+      .label,
+      .n {
+        display: block;
+        font-size: 0.8rem;
+        line-height: 1.4;
+        font-weight: 800;
+        letter-spacing: 0.105em;
+        text-transform: uppercase;
+        color: var(--blue);
+      }
+      header .label {
+        color: var(--sun);
+      }
+      nav {
+        background: white;
+        border-bottom: 1px solid var(--line);
+      }
+      nav .wrap {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 1.65rem;
+        padding-block: 0.3rem;
+      }
+      nav a {
+        display: inline-block;
+        font-size: 0.93rem;
+        font-weight: 700;
+        text-decoration: none;
+        padding: 0.7rem 0;
+      }
+      nav a:hover {
+        text-decoration: underline;
+      }
+      section {
+        padding: clamp(2.2rem, 5vw, 4.3rem) 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .lead {
+        font-size: 1.1rem;
+        max-width: 78ch;
+        color: var(--light);
+      }
+      .pair,
+      .spread,
+      .thirds {
+        display: grid;
+        gap: 2rem;
+        margin-top: 2.1rem;
+      }
+      .pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .spread {
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+        align-items: center;
+        gap: clamp(1.5rem, 4vw, 3.4rem);
+      }
+      .thirds {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .n {
+        margin-bottom: 0.4rem;
+      }
+      .note {
+        color: var(--light);
+        font-size: 0.91rem;
+      }
+      .rule {
+        border-left: 4px solid #edac18;
+        padding: 0.25rem 0 0.25rem 1.1rem;
+        margin-top: 1.8rem;
+      }
+      .check {
+        font-size: 0.95rem;
+        color: #164778;
+        margin-top: 0.85rem;
+        border-top: 1px solid var(--line);
+        padding-top: 0.65rem;
+      }
+      .check b {
+        color: #075b50;
+      }
+      .spread + .spread {
+        border-top: 1px solid var(--line);
+        padding-top: 2.1rem;
+      }
+      .pair figure,
+      .thirds figure {
+        margin-bottom: 1.15rem;
+      }
+      #in-game img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 0.75rem;
+      }
+      figcaption {
+        font-size: 0.87rem;
+        color: var(--light);
+        margin-top: 0.6rem;
+      }
+      .steps {
+        list-style: none;
+        padding: 0;
+        margin: 1.8rem 0 0;
+        counter-reset: stage;
+      }
+      .steps li {
+        display: grid;
+        grid-template-columns: 2.6rem minmax(0, 1fr);
+        column-gap: 0.7rem;
+        padding: 1.1rem 0;
+        border-top: 1px solid var(--line);
+      }
+      .steps li::before {
+        counter-increment: stage;
+        content: counter(stage, decimal-leading-zero);
+        color: var(--blue);
+        font-weight: 800;
+        font-size: 1.3rem;
+        line-height: 1;
+      }
+      .steps p {
+        max-width: 96ch;
+      }
+      details {
+        padding: 1rem 0;
+        border-top: 1px solid var(--line);
+      }
+      summary {
+        font-size: 1.04rem;
+        font-weight: 700;
+        color: var(--blue);
+        cursor: pointer;
+      }
+      details p {
+        margin-top: 0.65rem;
+      }
+      footer {
+        padding: 2rem 0 3rem;
+        font-size: 0.93rem;
+      }
+      code {
+        font:
+          0.9em ui-monospace,
+          Consolas,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      .scene {
+        position: relative;
+        isolation: isolate;
+        container-type: inline-size;
+        aspect-ratio: 16 / 9;
+        border-radius: 0.85rem;
+        overflow: hidden;
+        color: #fff5d9;
+        background: #071932 var(--art) var(--x, 0%) var(--y, 0%) / 200% 200% no-repeat;
+        font-weight: 650;
+        line-height: 1.3;
+        box-shadow: 0 4px 14px #0c1d370f;
+      }
+      .scene::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: var(--tint, none);
+        z-index: -1;
+      }
+      .menu {
+        --art: var(--menu);
+      }
+      .game {
+        --art: var(--match);
+      }
+      .end {
+        --art: var(--end);
+      }
+      .east {
+        --x: 100%;
+      }
+      .south {
+        --y: 100%;
+      }
+      .fade {
+        --tint: linear-gradient(90deg, #041536fa, #041536c9 41%, transparent 76%);
+      }
+      .shade {
+        --tint: linear-gradient(transparent 26%, #031331bb 57%, #06142e 95%);
+      }
+      .scene > div {
+        position: absolute;
+        font-size: 2.55cqw;
+      }
+      .scene strong {
+        display: block;
+        font-size: 4.8cqw;
+        line-height: 1.16;
+        margin-bottom: 1.5cqw;
+        font-weight: 900;
+        text-shadow: 0 0.25cqw 0.5cqw #06103b80;
+      }
+      .scene .stack {
+        inset: 0 auto 0 5%;
+        width: 43%;
+        display: flex;
+        flex-direction: column;
+        gap: 1.65cqw;
+        justify-content: center;
+      }
+      .chip,
+      .gold,
+      .panel {
+        display: inline-block;
+        padding: 1.1cqw 1.7cqw;
+        border-radius: 1.45cqw;
+        text-align: center;
+        color: white;
+        background: #081e43ed;
+        border: 0.17cqw solid #7492bd;
+      }
+      .chip,
+      .gold {
+        font-weight: 800;
+        background: linear-gradient(#285097, #0a265b);
+        box-shadow: 0 0.35cqw #031433;
+      }
+      .scene .gold {
+        color: #051e45;
+        background: linear-gradient(#ffeb88, #ffbc19 72%, #ffab15);
+        border-color: #fff1ab;
+        outline: 0.16cqw dashed #fff8cb;
+        outline-offset: -0.65cqw;
+        box-shadow: 0 0.45cqw #bd5c10;
+        padding: 1.45cqw 2.55cqw;
+        font-size: 3.05cqw;
+      }
+      .scene .center {
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        text-align: center;
+        gap: 1.4cqw;
+      }
+      .scene .bottom {
+        inset: auto 5% 7%;
+        font-size: 2.6cqw;
+      }
+      .bar {
+        display: block;
+        margin-top: 1.3cqw;
+        height: 1cqw;
+        border-radius: 2cqw;
+        background: linear-gradient(90deg, var(--sun) 55%, #7e95b680 55%);
+      }
+      .scene .logo {
+        width: 100%;
+        aspect-ratio: 1.6;
+        background: var(--cover) 7.4% 8.5% / 314% auto;
+        mask-image: linear-gradient(transparent, #000 9%, #000 92%, transparent);
+      }
+      .title {
+        background:
+          linear-gradient(90deg, #061734 33.5%, transparent 44%),
+          var(--cover) center/cover;
+      }
+      .scene.title .stack {
+        width: 31%;
+        left: 3.5%;
+        gap: 1.1cqw;
+        font-size: 2.25cqw;
+      }
+      .align {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.1cqw;
+      }
+      .align > .chip {
+        flex: 1;
+      }
+      .scene .choice {
+        background: #0e356a;
+        border: 0.25cqw solid var(--sun);
+        color: #ffdf77;
+      }
+      .scene .roles.second {
+        display: none;
+      }
+      .preview:has(.alternate:checked) .scene .roles.second {
+        display: flex;
+      }
+      .scene .goal {
+        top: 7%;
+        left: 50%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+        font-size: 2.05cqw;
+      }
+      .scene .setup {
+        inset: auto 3.5% 5%;
+        font-size: 2.15cqw;
+        display: grid;
+        gap: 1.45cqw;
+      }
+      .scene .roles {
+        display: flex;
+        justify-content: space-around;
+        font-size: 3cqw;
+      }
+      .roles span {
+        width: 26%;
+      }
+      .scene .cols {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 9%;
+        position: absolute;
+        inset: 18% 15%;
+        color: #172d57;
+        font-size: 2.4cqw;
+      }
+      .cols strong,
+      .paper strong {
+        text-shadow: none;
+        font-size: 3.6cqw;
+      }
+      .cols span {
+        display: block;
+        padding-block: 1cqw;
+        border-bottom: 0.12cqw solid #7b664d80;
+      }
+      .scene .paper {
+        position: relative;
+        display: grid;
+        gap: 1.5cqw;
+        padding: 3.5cqw;
+        border: 0.4cqw solid #fff2cd;
+        border-radius: 4cqw 2cqw;
+        color: #112c53;
+        background: linear-gradient(160deg, #fffbe6, #ffd490);
+        width: 46%;
+        box-shadow:
+          0 1cqw #b96521,
+          0 2cqw 4cqw #02143570;
+      }
+      .scene .paper strong {
+        text-shadow: none;
+        font-size: 4cqw;
+      }
+      .scene .stats {
+        color: var(--sun);
+        font-size: 5.6cqw;
+        font-variant-numeric: tabular-nums;
+        font-weight: 900;
+      }
+      .scene .rail {
+        inset: 4% 3% auto;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: start;
+        font-size: 2cqw;
+      }
+      .rail > :first-child {
+        justify-self: start;
+        text-align: left;
+      }
+      .rail > :last-child {
+        justify-self: end;
+      }
+      .clock {
+        font-size: 3.15cqw;
+        font-weight: 800;
+        color: #ffdf72;
+        font-variant-numeric: tabular-nums;
+      }
+      .scene .dot {
+        top: 50%;
+        left: 50%;
+        width: 1.2cqw;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        background: white;
+        box-shadow: 0 0 0 0.24cqw #00173b;
+      }
+      .scene .charge {
+        bottom: 6%;
+        left: 39%;
+        width: 22%;
+        text-align: center;
+        font-size: 2cqw;
+        text-shadow: 0 1px 3px #020712;
+      }
+      .scene .ability {
+        bottom: 5%;
+        left: 3%;
+        text-align: left;
+        font-size: 2.15cqw;
+      }
+      .scene .golden {
+        color: #ffe085;
+      }
+      .options {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem 1.2rem;
+        flex-wrap: wrap;
+        margin: 1.15rem 0;
+        font-size: 0.94rem;
+      }
+      .options label {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        cursor: pointer;
+        padding-block: 0.32rem;
+      }
+      .options input {
+        margin: 0;
+        width: 1.12rem;
+        height: 1.12rem;
+        accent-color: var(--blue);
+      }
+      .options label:has(:checked) {
+        font-weight: 750;
+        color: var(--blue);
+      }
+      .touch,
+      .second {
+        display: none;
+      }
+      .preview:has(.alternate:checked) .first {
+        display: none;
+      }
+      .preview:has(.alternate:checked) .second {
+        display: inline;
+      }
+      .preview:has(.alternate:checked) .result {
+        --x: 0%;
+      }
+      .scene.result .stack {
+        gap: 1cqw;
+        font-size: 2.35cqw;
+      }
+      .preview:has(.mobile:checked) .rail > :last-child {
+        margin-right: 7.6cqw;
+      }
+      .rail .touch {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 6.3cqw;
+        line-height: 6cqw;
+        font-size: 3cqw;
+        color: white;
+        border-radius: 1.35cqw;
+        border: 0.17cqw solid #b4cef8;
+        background: #041634e8;
+      }
+      .preview:has(.mobile:checked) .desk {
+        display: none;
+      }
+      .preview:has(.mobile:checked) .touch {
+        display: block;
+      }
+      .preview:has(.mobile:checked) .scene {
+        aspect-ratio: 844/390;
+        background-size: 200% auto;
+        background-position-y: 95%;
+      }
+      .scene .keys {
+        inset: auto 3% 4% auto;
+        font-size: 1.78cqw;
+      }
+      .keys > div {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.8cqw;
+      }
+      .keys b,
+      .gesture b {
+        display: grid;
+        place-items: center;
+        text-align: center;
+        background: #041634e8;
+        border: 0.18cqw solid #ffeec9;
+        border-radius: 1.5cqw;
+        width: 7cqw;
+        height: 7cqw;
+      }
+      .scene .stick {
+        width: 13cqw;
+        aspect-ratio: 1;
+        border: 0.3cqw solid #fff;
+        bottom: 5%;
+        left: 4%;
+        border-radius: 50%;
+        background: radial-gradient(circle, #fff 24%, #09204780 26%);
+      }
+      .scene .gesture {
+        inset: auto 3% 4%;
+        font-size: 1.85cqw;
+      }
+      .gesture > div {
+        display: flex;
+        gap: 1cqw;
+      }
+      .gesture b:nth-child(2) {
+        margin-right: auto;
+      }
+      .scene .compact {
+        top: 30%;
+        left: 3%;
+        font-size: 1.95cqw;
+        text-align: left;
+      }
+      @media (max-width: 840px) {
+        .spread,
+        .thirds {
+          grid-template-columns: 1fr;
+        }
+        .thirds {
+          gap: 1.5rem;
+        }
+        .thirds article {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 1.2rem;
+          align-items: center;
+        }
+        .thirds figure {
+          margin: 0;
+        }
+        .duel {
+          background-size:
+            100% 100%,
+            100% 100%,
+            154% auto;
+        }
+        .intro p {
+          font-size: 1rem;
+        }
+      }
+      @media (max-width: 670px) {
+        header .wrap,
+        .pair,
+        .thirds article {
+          grid-template-columns: 1fr;
+        }
+        .duel {
+          width: min(100%, 23rem);
+          margin: -1rem auto 1rem;
+        }
+        .intro {
+          padding: 2rem 0;
+        }
+        nav .wrap {
+          column-gap: 1.1rem;
+        }
+        nav a {
+          font-size: 0.87rem;
+          padding: 0.55rem 0;
+        }
+        .thirds figure {
+          margin-bottom: 0;
+        }
+      }
+      @media print {
+        body {
+          font-size: 10pt;
+          background: white;
+          print-color-adjust: exact;
+        }
+        .wrap {
+          width: 100%;
+        }
+        header .wrap {
+          grid-template-columns: 1fr 1fr;
+        }
+        nav,
+        .options {
+          display: none;
+        }
+        article,
+        .spread,
+        figure,
+        .steps li,
+        details {
+          break-inside: avoid;
+        }
+        h2,
+        h3 {
+          break-after: avoid;
+        }
+        section {
+          padding: 1.2rem 0;
+        }
+      }
+    </style>
+  </head>
+  <body id="top">
+    <header>
+      <div class="wrap">
+        <div class="intro">
+          <span class="label">Human vs Fly Simulator · 12 màn hình</span>
+          <h1>Kế hoạch nâng cấp giao diện</h1>
+          <p>
+            Giữ nét hài hước của cuộc rượt đuổi trong phòng ngủ. Để người mới thấy ngay nút Chơi,
+            hiểu cách thắng của từng phe và muốn đổi vai sau trận đầu.
+          </p>
+        </div>
+        <div class="duel" aria-hidden="true"></div>
+      </div>
+    </header>
+    <nav aria-label="Các phần của kế hoạch">
+      <div class="wrap">
+        <a href="#in-game">Ảnh trong game</a>
+        <a href="#start">Vào trận</a>
+        <a href="#match">Hai góc nhìn</a>
+        <a href="#return">Chơi tiếp</a>
+        <a href="#help">Hướng dẫn và cài đặt</a>
+        <a href="#more">Màn phụ</a>
+        <a href="#roadmap">Lộ trình</a>
+        <a href="#tests">Nghiệm thu</a>
+      </div>
+    </nav>
+    <main class="wrap">
+      <section id="in-game">
+        <span class="label">Bản đã triển khai</span>
+        <h2>Từ màn hình chính đến trận đấu</h2>
+        <p class="lead">
+          Hai ảnh đầu chụp trên Chromium ở 1366 × 768. Hai ảnh trong trận dùng chế độ mô phỏng cảm
+          ứng ở 844 × 390. Chọn một ảnh để xem ở kích thước gốc.
+        </p>
+        <div class="pair">
+          <figure>
+            <a href="ui-preview/title.jpg">
+              <img
+                src="ui-preview/title.jpg"
+                width="1366"
+                height="768"
+                alt="Màn chính với nút Chơi cạnh cảnh người đuổi ruồi"
+              />
+            </a>
+            <figcaption><b>Màn chính.</b> Nhấn Enter để sang màn chọn phe.</figcaption>
+          </figure>
+          <figure>
+            <a href="ui-preview/setup.jpg">
+              <img
+                src="ui-preview/setup.jpg"
+                width="1366"
+                height="768"
+                alt="Chọn phe Ruồi, loài ruồi và thiết lập trận"
+              />
+            </a>
+            <figcaption>
+              <b>Chọn phe.</b> Nhấn Enter lần nữa để chơi với lựa chọn hiện tại.
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="ui-preview/human.jpg">
+              <img
+                src="ui-preview/human.jpg"
+                width="844"
+                height="390"
+                alt="Góc nhìn Người với tâm ngắm và hai cụm nút hai bên"
+              />
+            </a>
+            <figcaption>
+              <b>Người.</b> Bốn nút nằm ở hai bên để chừa giữa màn hình cho thao tác vuốt.
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="ui-preview/fly.jpg">
+              <img
+                src="ui-preview/fly.jpg"
+                width="844"
+                height="390"
+                alt="Góc nhìn Ruồi với mục tiêu đánh thức người và nút kỹ năng"
+              />
+            </a>
+            <figcaption>
+              <b>Ruồi.</b> Theo dõi tiến độ đánh thức người ở góc trái và dùng kỹ năng ở góc phải.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="start">
+        <span class="label">01 – 03 / Bắt đầu</span>
+        <h2>Hai lần bấm để chơi với lựa chọn cũ</h2>
+        <p class="lead">
+          Giữ đường đi <b>Chơi → Bắt đầu</b>. Người mới thấy ngay cách thắng khi chọn phe. Người
+          quay lại có thể vào trận ngay mà không cần chọn lại loài, độ khó hay góc nhìn.
+        </p>
+        <p class="note">
+          Các khung dưới đây minh họa bố cục đề xuất bằng tranh Moon có sẵn. Thời gian, điểm và tình
+          huống là ví dụ. Chỉ các mục chọn bên ngoài khung dùng để đổi minh họa.
+        </p>
+
+        <article class="spread" id="loading" data-screen="loading">
+          <figure>
+            <div class="scene end south shade" aria-hidden="true">
+              <div class="bottom">
+                <strong>Phòng ngủ</strong>Đang chuẩn bị nhân vật…<span class="bar"></span>
+              </div>
+            </div>
+          </figure>
+          <div>
+            <span class="n">01 · Khởi động</span>
+            <h3>Cho thấy game đang tải gì</h3>
+            <p>
+              Giữ cảnh cửa sổ sáng đèn. Đặt tên phòng và một thanh tiến độ ở mép dưới. Đổi câu theo
+              bước tải thật, chẳng hạn “Đang dựng phòng…” rồi “Đang chuẩn bị nhân vật…”. Tránh hiển
+              thị phần trăm tải tệp khi chỉ biết mốc khởi động.
+            </p>
+            <p>
+              Điện thoại dọc hiện hình xoay máy kèm “Xoay ngang để chơi”. Khi xoay lại, chỉ tự tiếp
+              tục nếu chính việc xoay đã làm trận dừng.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Thanh tải xuất hiện trong 1 giây. Máy tải nhanh đi thẳng vào menu.
+              Thử mất mạng và lỗi đồ họa ở <a href="#error">màn 12</a>.
+            </p>
+          </div>
+        </article>
+        <article class="spread" id="title" data-screen="title">
+          <figure>
+            <div class="scene title" aria-hidden="true">
+              <div class="stack">
+                <span class="logo"></span><span class="gold">▶ Chơi</span
+                ><span class="chip">Hướng dẫn</span><span class="chip">Cài đặt</span
+                ><span class="chip">Chơi cùng bạn · Xem thử</span>
+              </div>
+              <div class="panel" style="right: 3%; bottom: 5%; font-size: 2cqw">Giới thiệu</div>
+            </div>
+            <figcaption>
+              Đề xuất giữ bố cục bìa. So với
+              <a href="../apps/web/src/ui/art/cover.webp">ảnh đang dùng</a>, menu có thể đổi nhãn và
+              phóng chữ độc lập.
+            </figcaption>
+          </figure>
+          <div>
+            <span class="n">02 · Màn hình chính</span>
+            <h3>Để cú đập và nút Chơi cùng nổi bật</h3>
+            <p>
+              Trên màn ngang, nút hiện là vùng bấm trong suốt đặt lên chữ vẽ sẵn. Dùng phần bên phải
+              của bìa cho nhân vật, tách vùng logo ở trên trái và dựng lại cột nút bằng HTML. Giữ
+              đường chỉ may, khối vàng và bóng đổ cho <b>Chơi</b>.
+            </p>
+            <p>
+              Đổi “Hosting” thành “Chơi cùng bạn · Xem thử”. Giảm độ nổi của nhóm phụ. Khi chiều cao
+              thấp, thu logo trước, bố trí Hướng dẫn và Cài đặt cạnh nhau rồi chuyển Giới thiệu về
+              cùng hàng phụ nếu cần.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Cả 5 nút có nhãn đọc được, bấm đúng vùng, có viền khi dùng phím hoặc
+              tay cầm. Không có chữ cũ lộ sau lớp nút mới. Chơi nhận tiêu điểm đầu tiên.
+            </p>
+          </div>
+        </article>
+        <article class="spread" id="setup" data-screen="setup">
+          <figure class="preview">
+            <div class="options" role="group" aria-label="Vai trong hình minh họa">
+              <b>Xem khi chọn</b>
+              <label><input type="radio" name="role" checked="checked" />Ruồi</label>
+              <label><input type="radio" name="role" class="alternate" />Người</label>
+            </div>
+            <div class="scene menu shade" aria-hidden="true">
+              <div class="goal panel">Chọn phe</div>
+              <div class="setup">
+                <div class="roles first">
+                  <span class="chip">Người</span><span class="chip choice">✓ Ruồi</span>
+                </div>
+                <div class="roles second">
+                  <span class="chip choice">✓ Người</span><span class="chip">Ruồi</span>
+                </div>
+                <div style="text-align: center">
+                  <span class="first">Đánh thức người rồi sống sót đến hết giờ.</span
+                  ><span class="second">Hạ ruồi hoặc giữ giấc ngủ đến hết giờ.</span>
+                </div>
+                <div class="align">
+                  <b><span class="first">Loài ruồi</span><span class="second">Ruồi đối thủ</span></b
+                  ><span class="chip choice">✓ Ruồi nhà</span><span class="chip">Nhặng xanh</span
+                  ><span class="chip">Ruồi cát</span><span class="chip">Ruồi trái cây</span>
+                </div>
+                <div class="align">
+                  <span class="golden">Lướt chớp nhoáng · Hồi 5 giây</span
+                  ><span>Lướt nhanh để né đòn.</span>
+                </div>
+                <div class="align">
+                  <span>‹ Quay lại</span><span class="chip">AI · Thường</span
+                  ><span class="chip">5 phút</span><span class="chip">Góc mặc định</span
+                  ><span class="gold">Bắt đầu ›</span>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              Thử đổi phe ở dòng trên. Vai quyết định câu mục tiêu và loài ruồi đang chọn thuộc về
+              ai.
+            </figcaption>
+          </figure>
+          <div>
+            <span class="n">03 · Thiết lập trận</span>
+            <h3>Chọn nhân vật trước, chỉnh trận sau</h3>
+            <p>
+              Đưa hai lựa chọn Người và Ruồi về đúng phía nhân vật. Đánh dấu ✓ và viền sáng cho phe
+              đã chọn. Dành màu vàng đặc cho <b>Bắt đầu</b>. Để dòng mục tiêu sát lựa chọn, kể cả
+              khi không mở Hướng dẫn.
+            </p>
+            <p>
+              Giữ cả bốn loài. Dùng lại biểu tượng kỹ năng trong trận, kèm tác dụng và hồi chiêu của
+              loài đang chọn. Gom độ khó, thời lượng và góc nhìn thành ba ô hiển thị giá trị hiện
+              tại, bấm để đổi.
+            </p>
+            <p>
+              Ở 568 × 320, dùng hai cột cho phe và tùy chọn, xếp loài 2 × 2. Chỉ phần giữa cuộn khi
+              chữ lớn. Giữ Quay lại và Bắt đầu ngoài vùng cuộn.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Chuyển phe vẫn giữ loài đã chọn. Thử 3 độ khó, 3/5/8 phút, góc mặc
+              định, thứ nhất và thứ ba. Tải lại trang để kiểm tra lựa chọn đã lưu.
+            </p>
+          </div>
+        </article>
+        <p class="rule">
+          <b>Quyết định hình ảnh đề xuất.</b> Bản đặc tả ban đầu mô tả phòng 3D và ruồi AI ở menu.
+          Bản đang chạy dùng bìa Moon và dừng vẽ cảnh khi ở menu. Ưu tiên giữ bìa, tận dụng tranh đã
+          duyệt và ghi rõ khác biệt này khi cập nhật đặc tả. Nếu thử nền động về sau, đo lại thời
+          gian tải và tốc độ khung hình trước khi chọn.
+        </p>
+      </section>
+      <section id="match" data-screen="match" class="preview">
+        <span class="label">04 / Trong trận</span>
+        <h2>Giữ đường bay trong tầm mắt</h2>
+        <p class="lead">
+          Dùng chung một hàng trên cho mức giận, đồng hồ và điểm. Dành khoảng giữa cho bàn tay,
+          đường bay và tâm ngắm. Mỗi vai chỉ thấy thông tin cần cho quyết định tiếp theo.
+        </p>
+        <div class="options" role="group" aria-label="Bố cục trong trận">
+          <b>So sánh bố cục</b>
+          <label><input type="radio" name="device" checked="checked" />Máy tính</label>
+          <label><input type="radio" name="device" class="mobile" />Điện thoại ngang</label>
+        </div>
+        <div class="pair" style="margin-top: 0.65rem">
+          <article>
+            <figure>
+              <div class="scene game south" aria-hidden="true">
+                <div class="rail">
+                  <span class="panel"
+                    >Mức giận của bạn<br /><span class="golden">▰ ▰ ▰</span> ▱ ▱ · 52</span
+                  >
+                  <span class="clock panel">02:18</span>
+                  <span class="panel">Điểm 0 <span class="touch">Ⅱ</span></span>
+                </div>
+                <div class="dot"></div>
+                <div class="charge desk">Lực đập<span class="bar"></span></div>
+                <div class="gesture touch">
+                  <div>
+                    <b>Đứng<br />dậy</b><b>Cúi</b><b>Bật<br />đèn</b><b>Xua<br />tay</b>
+                  </div>
+                </div>
+              </div>
+            </figure>
+            <h3>Người · Nhìn rõ rồi mới vung tay</h3>
+            <p>
+              Giữ tâm ngắm nhỏ có viền để nổi trên cả gối sáng và nền tối. Thanh lực chỉ hiện lúc
+              lấy đà. Báo đau bên trái hoặc bên phải sát cạnh tương ứng. Vòng hướng tiếng vo ve chỉ
+              hiện khi người chơi bật tùy chọn và có tín hiệu.
+            </p>
+            <p>
+              Trên điện thoại, thử chia bốn nút ở đáy thành hai cặp để chừa chỗ vỗ hai tay. Giữ hai
+              nửa màn hình cho thao tác vuốt, kéo và chộp. So sánh với cụm bốn nút giữa đáy hiện tại
+              qua cùng bài thử.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Thử đập trên chăn, vỗ và chộp. Không để gợi ý che tâm hoặc chạm nút
+              lại phát sinh cú đập. Tắt hỗ trợ nhắm phải có tác dụng.
+            </p>
+          </article>
+          <article>
+            <figure>
+              <div class="scene game south east" aria-hidden="true">
+                <div class="rail">
+                  <span class="panel"
+                    >Mức giận của người<br /><span class="golden">▰ ▰</span> ▱ ▱ ▱ · 28<br />Đánh
+                    thức người · 28/40</span
+                  >
+                  <span class="clock panel">03:42</span>
+                  <span class="panel"
+                    >Điểm 346 <span class="touch">Ⅱ</span><br />Đói 36% · Đã ăn 1</span
+                  >
+                </div>
+                <div class="panel ability desk">
+                  Q · Lướt chớp nhoáng<br /><span class="golden">Sẵn sàng</span>　 Thể lực 82%
+                </div>
+                <div class="panel compact touch">Thể lực 82%</div>
+                <div class="stick touch"></div>
+                <div class="keys touch">
+                  <div>
+                    <b>Đậu</b><b>Vo ve</b><b class="golden">Lướt</b><b>Lên</b><b>Xuống</b
+                    ><b>Tăng<br />tốc</b>
+                  </div>
+                </div>
+              </div>
+            </figure>
+            <h3>Ruồi · Biết khi nào cần đổi chiến thuật</h3>
+            <p>
+              Trước khi người thức, ghi “Đánh thức người · 28/40”. Khi trạng thái
+              <code>humanWoken</code> bật, đổi thành “Sống sót đến hết giờ”, kể cả khi mức giận
+              giảm. Trong cuồng nộ, làm nổi thời gian cần né còn lại.
+            </p>
+            <p>
+              Gộp đói và số bữa, giữ thể lực tách biệt. Trên điện thoại, chừa chỗ cho cần ảo bên
+              trái, giữ sáu nút bên phải. Đưa trạng thái kỹ năng lên nút tương ứng bằng biểu tượng
+              và chữ ngắn, thay cho thẻ trùng lặp.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Cả bốn loài đều thể hiện được sẵn sàng, đang dùng, đang hồi và bị
+              chặn khi áp dụng. Kiểm tra đổi phím, cạn thể lực và cảnh báo tay lao tới.
+            </p>
+          </article>
+        </div>
+        <div class="thirds">
+          <div>
+            <h4>Ba giây đầu</h4>
+            <p>
+              Giữ đếm ngược 3–2–1. Hiện một câu dưới số đếm theo vai và thiết bị. Ví dụ “Space để
+              ngồi dậy” hoặc “Bay sát tai rồi bấm F”. Dùng phím đã gán. Ẩn gợi ý khi đã tắt trong
+              cài đặt.
+            </p>
+          </div>
+          <div>
+            <h4>Khi nhiều tin cùng đến</h4>
+            <p>
+              Ưu tiên cảnh báo tay lao tới và đồng hồ cuồng nộ 45 giây. Giữ phụ đề âm thanh ở một
+              dòng riêng có thể xuống hàng. Hoãn mẹo và điểm thưởng đến khi hết cảnh báo. Đặt cả hai
+              đồng hồ cùng trục, ghi rõ tên.
+            </p>
+          </div>
+          <div>
+            <h4>Khi xem lại pha vừa xảy ra</h4>
+            <p>
+              Ẩn các chỉ báo trận và nút chạm. Giữ thông tin riêng của cảnh hạ gục, suýt trúng, pha
+              hài hoặc cuồng nộ. Sau 0,6 giây mới gợi ý cách bỏ qua. Trả đúng giao diện khi quay lại
+              trận hoặc sang kết quả.
+            </p>
+          </div>
+        </div>
+        <p class="rule">
+          <b>Ở 568 × 320</b>, cụm sáu nút của Ruồi hiện chiếm 212 × 138 px chưa tính lề. Thử ô 48 ×
+          48 với khe 8 px, tổng 160 × 104 px. Diện tích khung bao cụm nút sẽ giảm khoảng 43%. Nếu
+          nhãn dài, dùng biểu tượng kèm chữ ngắn và tên đầy đủ cho trình đọc màn hình. Chỉ chốt khi
+          đã thử độ chính xác bằng ngón tay thật.
+        </p>
+      </section>
+      <section id="return">
+        <span class="label">05 – 06 / Chơi tiếp</span>
+        <h2>Cho người chơi một lý do để thử vai kia</h2>
+        <div class="pair">
+          <article id="paused" data-screen="paused">
+            <figure>
+              <div
+                class="scene game south"
+                style="--tint: linear-gradient(#031634a8, #031634b5)"
+                aria-hidden="true"
+              >
+                <div class="center">
+                  <div class="paper">
+                    <strong>Tạm dừng</strong>
+                    <span class="gold">Tiếp tục</span><span class="chip">Cài đặt</span
+                    ><span class="chip">Chơi lại</span><span>Về màn hình chính</span>
+                  </div>
+                </div>
+              </div>
+            </figure>
+            <span class="n">05 · Tạm dừng</span>
+            <h3>Quay lại đúng khoảnh khắc</h3>
+            <p>
+              Giữ bảng giấy ấm và nền phòng tối đi. Đưa tiêu điểm vào Tiếp tục. Tách Chơi lại và Về
+              màn hình chính khỏi nút Tiếp tục. Chỉ hỏi xác nhận khi hành động làm mất trận đang
+              chơi.
+            </p>
+            <p>
+              Với điện thoại ngang thấp, để Tiếp tục chiếm cả hàng đầu và dàn hai nút giữa cạnh
+              nhau. Nếu hiệu ứng làm mờ tốn khung hình, thay bằng lớp tối đồng nhất trên máy yếu.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Thử Esc, Start, nút chạm, đổi thẻ trình duyệt và rút tay cầm. Cài
+              đặt → Quay lại giữ nguyên tạm dừng. Tiếp tục không gây một cú vung tay ngoài ý muốn.
+            </p>
+          </article>
+          <article class="preview" id="result" data-screen="result">
+            <figure>
+              <div class="scene end east fade result" aria-hidden="true">
+                <div class="stack" style="text-align: center">
+                  <strong
+                    ><span class="first">Bạn thắng!</span
+                    ><span class="second">Bạn thua</span></strong
+                  >
+                  <span class="first">Bạn đã đánh thức người và sống sót đến hết giờ!</span>
+                  <span class="second"
+                    >Hết giờ rồi mà người vẫn ngủ.<br />Lần sau, thử vo ve sát tai.</span
+                  >
+                  <span class="stats"
+                    ><span class="first">2.480</span><span class="second">730</span></span
+                  >
+                  <span class="first">Kỷ lục mới!</span><span class="second">Cao nhất · 2.480</span>
+                  <span class="gold">Chơi lại</span>
+                  <span class="chip">Đổi vai · Làm Người</span>
+                  <span>Chi tiết điểm　⌄</span>
+                  <div class="align" style="font-size: 2.1cqw">
+                    <span>Thiết lập trận</span><span>Màn hình chính</span>
+                  </div>
+                </div>
+              </div>
+              <div class="options" role="group" aria-label="Ví dụ kết quả khi chơi ruồi">
+                <b>Vai Ruồi</b>
+                <label><input type="radio" name="win" checked="checked" />Thắng</label>
+                <label
+                  ><input type="radio" name="win" class="alternate" />Thua vì người vẫn ngủ</label
+                >
+              </div>
+            </figure>
+            <span class="n">06 · Kết quả</span>
+            <h3>Hiểu thắng thua trước khi xem điểm</h3>
+            <p>
+              Đưa kết quả, lý do, điểm và kỷ lục lên trước bảng cộng trừ. Bên phải là tranh phe
+              thắng. Chọn câu theo vai và bốn kết cục có thật gồm hạ gục, hết giờ khi người đã thức,
+              người ngủ ngon và bỏ cuộc sau cuồng nộ.
+            </p>
+            <p>
+              Đặt <b>Chơi lại</b> và <b>Đổi vai</b> trong tầm bấm ngay khi mở. Giữ lối về Thiết lập
+              trận và Màn hình chính. Mục Chi tiết mở ra bảng điểm, năm thống kê, mã tái hiện trận
+              và Xuất nhật ký.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · So điểm với kết quả mô phỏng. Chơi lại giữ cấu hình và khởi động mô
+              phỏng trận mới trong dưới 2 giây. Đổi vai đi thẳng vào trận với góc nhìn mặc định của
+              vai mới.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section id="help">
+        <span class="label">07 – 08 / Học cách chơi</span>
+        <h2>Tìm đúng thao tác mà không phải đọc hết</h2>
+        <div class="pair">
+          <article id="tutorial" data-screen="tutorial">
+            <figure>
+              <div class="scene menu east" aria-hidden="true">
+                <div class="cols">
+                  <div>
+                    <strong>Người</strong><b>Hạ gục ruồi</b><span>Space · Ngồi dậy</span
+                    ><span>Chuột · Nhắm</span><span>Giữ rồi nhả · Đập</span
+                    ><span>Hai nút chuột · Vỗ</span>
+                  </div>
+                  <div>
+                    <strong>Ruồi</strong><b>Đánh thức và né đòn</b><span>W A S D · Bay</span
+                    ><span>Space / C · Lên, xuống</span><span>F · Vo ve</span
+                    ><span>Q · Kỹ năng</span>
+                  </div>
+                </div>
+                <div class="bottom align" style="bottom: 4%; font-size: 2.05cqw">
+                  <span class="chip choice">✓ Phím và chuột</span><span class="chip">Tay cầm</span
+                  ><span class="chip">Cảm ứng</span><span class="chip">Quay lại</span>
+                </div>
+              </div>
+            </figure>
+            <span class="n">07 · Hướng dẫn</span>
+            <h3>Biến cuốn sổ thành bài học đầu tiên</h3>
+            <p>
+              Giữ hai trang Người và Ruồi. Mỗi trang mở bằng mục tiêu và ba thao tác đầu, rồi mới
+              đến mẹo và bảng phím đầy đủ. Ví dụ “Chăn chỉ làm ruồi choáng” giúp người chơi hiểu một
+              cú đập tưởng như đã trúng.
+            </p>
+            <p>
+              Ở cửa sổ hẹp, mở một trang theo vai và dùng nút chuyển phe. Giữ bộ chọn thiết bị ở
+              ngoài phần cuộn. Mặc định theo thiết bị đang dùng và hiển thị phím người chơi đã gán.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Đổi phím kỹ năng rồi mở lại hướng dẫn. Thử cả ba kiểu điều khiển.
+              Gợi ý đầu trận chỉ xuất hiện một lần theo vai và đúng ngữ cảnh.
+            </p>
+          </article>
+          <article id="settings" data-screen="settings">
+            <figure>
+              <div class="scene menu south fade" aria-hidden="true">
+                <div class="stack" style="width: 49%">
+                  <strong>Cài đặt</strong>
+                  <div class="chip">‹　 Âm thanh　 ›</div>
+                  <div class="panel" style="text-align: left; padding: 2.4cqw">
+                    <div class="align"><span>Âm lượng tổng</span><b>80%</b></div>
+                    <span
+                      class="bar"
+                      style="background: linear-gradient(90deg, #ffd157 80%, #476695 80%)"
+                    ></span
+                    ><br />
+                    <div class="align"><span>Hiệu ứng</span><b>60%</b></div>
+                    <span
+                      class="bar"
+                      style="background: linear-gradient(90deg, #ffd157 60%, #476695 60%)"
+                    ></span
+                    ><br />
+                    <div class="align"><span>Âm nền</span><b>40%</b></div>
+                    <span
+                      class="bar"
+                      style="background: linear-gradient(90deg, #ffd157 40%, #476695 40%)"
+                    ></span>
+                  </div>
+                  <span class="gold">Quay lại</span>
+                </div>
+              </div>
+            </figure>
+            <span class="n">08 · Cài đặt</span>
+            <h3>Đưa sáu nhóm ra khỏi danh sách dài</h3>
+            <p>
+              Trên máy tính dùng danh mục bên trái, nội dung bên phải. Trên điện thoại, dùng một ô
+              chọn nhóm ở đầu trang. Giữ đủ Điều khiển, Camera, Âm thanh, Đồ họa, Trợ năng và Lối
+              chơi. Thu gọn phần đổi phím theo vai.
+            </p>
+            <p>
+              Hiện giá trị cạnh thanh trượt. Cảnh báo phím trùng ngay tại hàng vừa sửa. Tách Khôi
+              phục mặc định khỏi Quay lại. Báo trước khi đổi bộ dựng hình cần tải lại và có thể mất
+              trận.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Làm thử từng thay đổi bằng tay cầm, cả thanh trượt và danh sách
+              chọn. Quay về đúng nơi đã mở. Thử lưu sau tải lại và khi trình duyệt chặn lưu.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section id="more">
+        <span class="label">09 – 12 / Thông tin và khắc phục lỗi</span>
+        <h2>Nói rõ tính năng nào dùng được</h2>
+        <div class="thirds">
+          <article id="about" data-screen="about">
+            <figure>
+              <div class="scene game fade" aria-hidden="true">
+                <div class="stack" style="width: 52%">
+                  <strong>Giới thiệu</strong> <span>Human vs Fly Simulator</span
+                  ><span>Dữ liệu được lưu trên máy này.</span>
+                  <span class="chip">Tác giả và giấy phép　⌄</span
+                  ><span class="gold">Quay lại</span>
+                </div>
+              </div>
+            </figure>
+            <div>
+              <span class="n">09 · Giới thiệu</span>
+              <h3>Đọc nhanh thông tin chính</h3>
+              <p>
+                Đặt tên game, số phiên bản và nơi lưu dữ liệu lên đầu. Nhóm nguồn tranh, nhân vật và
+                âm thanh. Cho phép mở chi tiết giấy phép từng nhóm.
+              </p>
+              <p class="check">
+                <b>Kiểm tra</b> · Đủ mục theo danh sách giấy phép. Đường dẫn dài tự xuống dòng. Quay
+                lại luôn thấy được.
+              </p>
+            </div>
+          </article>
+          <article id="hosting" data-screen="hosting">
+            <figure>
+              <div class="scene menu east south fade" aria-hidden="true">
+                <div class="stack" style="width: 49%">
+                  <strong>Chơi cùng bạn</strong> <b class="golden">Bản xem trước</b
+                  ><span>Chức năng chơi mạng chưa mở.</span>
+                  <span class="gold">Xem thử phòng chờ</span><span>‹ Quay lại</span>
+                </div>
+              </div>
+            </figure>
+            <div>
+              <span class="n">10 · Chơi cùng bạn</span>
+              <h3>Ghi rõ đây là bản xem thử</h3>
+              <p>
+                Giữ tranh lều chăn. Đặt thông báo ngay dưới tiêu đề. Chỉ dẫn đến phòng chờ minh họa
+                và cho phép quay lại menu.
+              </p>
+              <p class="check">
+                <b>Kiểm tra</b> · Người chơi thấy trạng thái trước khi bấm. Không có nút tạo phòng,
+                nhập mã hoặc tìm đối thủ.
+              </p>
+            </div>
+          </article>
+          <article id="lobby" data-screen="lobby">
+            <figure>
+              <div
+                class="scene game east"
+                style="--tint: linear-gradient(#05143055, #05143099)"
+                aria-hidden="true"
+              >
+                <div class="center">
+                  <strong>Phòng chờ</strong>
+                  <span class="panel">Bản xem trước · Chưa kết nối</span>
+                  <span>Mã minh họa</span><span class="stats">FLY728</span>
+                  <span class="chip">‹ Quay lại</span>
+                </div>
+              </div>
+            </figure>
+            <div>
+              <span class="n">11 · Phòng chờ</span>
+              <h3>Tránh khiến người chơi chờ vô ích</h3>
+              <p>
+                Đặt mã mẫu giữa hai chiếc gối. Gắn dòng “Mã minh họa” ngay phía trên. Bỏ mọi dấu
+                hiệu khiến người chơi nghĩ đang có người kết nối.
+              </p>
+              <p class="check">
+                <b>Kiểm tra</b> · Quay lại về Chơi cùng bạn. Không có kết nối, bộ đếm chờ hoặc lối
+                vào trận mạng.
+              </p>
+            </div>
+          </article>
+        </div>
+        <article class="spread" data-screen="error" id="error">
+          <figure>
+            <div
+              class="scene end east south"
+              style="--tint: linear-gradient(#06183c55, #06183c88)"
+              aria-hidden="true"
+            >
+              <div class="center">
+                <div class="paper" style="width: 58%">
+                  <strong>Chưa tải được phòng</strong>
+                  <span>Kiểm tra kết nối rồi thử lại.</span><span class="gold">Thử lại</span
+                  ><span>Chi tiết lỗi　⌄</span>
+                </div>
+              </div>
+            </div>
+          </figure>
+          <div>
+            <span class="n">12 · Lỗi và cảnh báo lưu</span>
+            <h3>Giúp người chơi biết bước tiếp theo</h3>
+            <p>
+              Lỗi tải tệp cho phép thử lại. Nếu thiếu hỗ trợ đồ họa, giải thích cách đổi trình
+              duyệt. Khi đang chơi mà gặp lỗi, cho tải lại và xuất nhật ký nếu đã có dữ liệu. Đưa
+              thông tin kỹ thuật vào phần mở rộng.
+            </p>
+            <p>
+              Chuẩn bị thông báo tối giản ngay trong trang khởi động vì lỗi đồ họa có thể xảy ra
+              trước khi menu sẵn sàng. Nếu chỉ bị chặn lưu, hiện dải thông báo trên menu và vẫn cho
+              chơi.
+            </p>
+            <p class="check">
+              <b>Kiểm tra</b> · Giả lập lỗi trước khi khởi tạo menu, tệp nhân vật trả về 404 và dữ
+              liệu lưu hỏng. Nội dung phải đọc được ngay cả khi ảnh nền cũng lỗi.
+            </p>
+          </div>
+        </article>
+      </section>
+      <section id="roadmap">
+        <span class="label">Thứ tự triển khai đề xuất</span>
+        <h2>Làm trọn một lượt chơi trước</h2>
+        <p class="lead">
+          Bắt đầu bằng ba khung ở 1366 × 768 và 568 × 320 gồm màn chính, chọn phe và góc nhìn Ruồi.
+          Dùng cùng một bài thử trước và sau mỗi đợt để biết người chơi được lợi ở bước nào.
+        </p>
+        <ol class="steps">
+          <li>
+            <div>
+              <h4>Chụp mốc ban đầu và thống nhất cách trình bày</h4>
+              <p>
+                Chụp 12 màn cùng các trạng thái khó của trận đang chạy. Ghi số thao tác, chỗ phải
+                cuộn, nút bị bấm nhầm và thời gian đến lúc điều khiển được. Kiểm tra lại sau cùng
+                trên đúng thiết bị, mạng, kịch bản và cỡ chữ.
+              </p>
+              <p class="note">
+                Dùng xanh đêm làm nền, kem cho chữ, vàng cho hành động chính. Lựa chọn dùng viền và
+                dấu ✓. Lấy màu từ giao diện hiện có. Giảm bóng chữ trên nội dung dài. Mỗi màn ưu
+                tiên một hành động chính.
+              </p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h4>Ưu tiên 1 · Vào trận thuận lợi và phục hồi khi lỗi</h4>
+              <p>
+                Làm màn 01–03 và 12. Chốt kích thước nút, vùng an toàn, trạng thái chọn, nhấn và
+                tiêu điểm. Giữ bố cục 16:9 làm mốc. Với 4:3 và siêu rộng, chỉnh vị trí tranh để giữ
+                mặt hai nhân vật, căn nội dung theo vùng nhìn thấy.
+              </p>
+              <p class="note">
+                Hoàn tất khi có thể vào trận bằng hai lần kích hoạt với lựa chọn cũ, đổi được mọi
+                tùy chọn và không mắc kẹt nếu thiếu tài nguyên. Đo cả khi chưa có bộ nhớ đệm.
+              </p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h4>Ưu tiên 2 · Giảm che khuất và dạy đúng lúc</h4>
+              <p>
+                Làm màn 04, 05, 07 và phần điều khiển của 08. Chia vùng cố định cho đồng hồ, trạng
+                thái vai, cảnh báo, phụ đề và thao tác chạm. Thử cảnh sáng, tối, đèn ngủ, đợt cuồng
+                nộ, quay chậm và tạm dừng giữa trận.
+              </p>
+              <p class="note">
+                Hoàn tất khi cả hai vai chơi được trên máy nhỏ, hướng dẫn khớp phím đã đổi, thao tác
+                bấm nút không bị nhận nhầm là vuốt và các công tắc tác động đúng trong trận.
+              </p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h4>Ưu tiên 3 · Rút ngắn đường sang trận sau</h4>
+              <p>
+                Làm màn 06. Thử cách đặt nút Đổi vai kèm tên vai đích ngay sau Chơi lại. So sánh số
+                người tìm thấy nút này mà không cần nhắc và số người tự chọn chơi thêm.
+              </p>
+              <p class="note">
+                Hoàn tất khi đủ hai vai × bốn lý do kết thúc, điểm khớp mô phỏng, bản ghi kỷ lục
+                chính xác và không tải lại tài nguyên khi chơi lại.
+              </p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h4>Ưu tiên 4 · Hoàn thiện màn phụ và đo lại</h4>
+              <p>
+                Chốt các nhóm còn lại của 08 và màn 09–11. Rà cách dùng từ, độ tương phản, điều
+                hướng và cỡ chữ. Chỉ thêm chuyển động ngắn khi chọn phe hoặc báo kỷ lục sau khi đã
+                đo chi phí. Tôn trọng Giảm chuyển động.
+              </p>
+              <p class="note">
+                Hoàn tất khi đi hết luồng chính bằng từng thiết bị, cảnh xem trước được nhận biết
+                đúng và các mốc hiệu năng bên dưới đều có số đo.
+              </p>
+            </div>
+          </li>
+        </ol>
+        <details>
+          <summary>Đối chiếu mã khi chia việc</summary>
+          <p>
+            <b>Màn hình và hình ảnh.</b> Trong
+            <a href="../apps/web/src/ui/screens.ts">screens.ts</a>, giữ tên truy cập và đường đi của
+            <a href="../apps/web/src/ui/flow.ts">flow.ts</a>. Hợp nhất quy tắc kích thước đang chia
+            giữa <a href="../apps/web/src/ui/styles.css">styles.css</a> và
+            <a href="../apps/web/src/ui/moon.css">moon.css</a>. Bổ sung cặp màu Moon vào phép thử
+            tương phản của <a href="../apps/web/src/ui/theme.ts">theme.ts</a>. Đưa nhãn game mới vào
+            <a href="../apps/web/src/l10n/vi.json">vi.json</a>.
+          </p>
+          <p>
+            <b>Trong trận.</b> Đồng hồ, tâm, lực, thể lực nằm trong
+            <a href="../apps/web/index.html">index.html</a>. Trạng thái còn lại nằm ở
+            <a href="../apps/web/src/ui/hud.ts">hud.ts</a>,
+            <a href="../apps/web/src/ui/fly-skills.ts">fly-skills.ts</a> và
+            <a href="../apps/web/src/touch-ui.ts">touch-ui.ts</a>. Quy định một nơi quyết định thành
+            phần nào hiện trong đếm ngược, chơi, cảnh quay, tạm dừng và kết thúc. Giữ nguồn chỉ số
+            từ mô phỏng, chỉ cập nhật chữ và thanh khi giá trị hiển thị đổi.
+          </p>
+          <p>
+            <b>Hành vi cần kiểm chứng.</b> Trong <a href="../apps/web/src/main.ts">main.ts</a>, đoạn
+            chọn gợi ý đang đi theo tư thế và ngữ cảnh, chưa gọi
+            <a href="../apps/web/src/ui/hints.ts">pickHint</a>. Nhánh nhắm cảm ứng gọi
+            <code>assistAim</code> theo thiết bị. Kiểm tra riêng tác dụng của <code>hints</code> và
+            <code>touchAimAssist</code>, tách mẹo có thể tắt khỏi cảnh báo thiết yếu. Kiểm tra thông
+            báo lưu khi màn tải vẫn ở phía trên.
+          </p>
+          <p>
+            <b>Phạm vi.</b> Dùng HTML, CSS, TypeScript và tranh WebP hiện có. Giữ nguyên luật thắng,
+            lưu trữ cục bộ và đường điều khiển qua Command. Không thêm thư viện, dịch vụ đo hành vi
+            hoặc chức năng chơi mạng.
+          </p>
+        </details>
+      </section>
+      <section id="tests">
+        <span class="label">Điều kiện nghiệm thu</span>
+        <h2>Kiểm tra trên màn hình thật</h2>
+        <p class="lead">
+          Đây là kế hoạch đo. Các mốc dưới đây lấy từ <a href="mvp-spec.md">đặc tả MVP</a> và
+          <a href="release-checklist.md">danh sách kiểm tra phát hành</a>. Chưa có kết quả thử
+          nghiệm cho bố cục đề xuất.
+        </p>
+        <div class="pair">
+          <div>
+            <h4>Khung hình và cỡ chữ</h4>
+            <p>
+              Chạy lại 6 khổ đang có trong
+              <a href="../apps/web/e2e/layout.spec.ts">layout.spec.ts</a>, thêm 844 × 390 có vùng
+              khuyết, 1366 × 768 và 1920 × 1080. Thử chữ 100%, 125%, 150%. Phân biệt cửa sổ dọc với
+              điện thoại cảm ứng dọc 390 × 844 có lớp nhắc xoay.
+            </p>
+            <p>
+              Không tràn ngang, cắt dấu, che tâm, chồng nút hoặc kẹt tiêu điểm khi cuộn. Nút chạm
+              tối thiểu 44 × 44, chừa vùng an toàn cả bốn cạnh. Tương phản chữ ≥ 4,5:1 trên nền
+              thực. Không dùng màu làm dấu hiệu duy nhất.
+            </p>
+          </div>
+          <div>
+            <h4>Điều khiển và dữ liệu</h4>
+            <p>
+              Thử bằng chuột, bàn phím, tay cầm và cảm ứng trên trang riêng và khung nhúng. Đi từ
+              menu qua trận, dừng, cài đặt, tiếp tục, xem kết quả, chơi lại, đổi vai rồi về menu.
+              Kiểm tra cả nút và vùng bấm thật, kể cả khi có lớp phủ.
+            </p>
+            <p>
+              Bổ sung kiểm thử cho toàn bộ lựa chọn, vị trí các lớp chỉ báo và thông báo lỗi. Sửa
+              kiểu thời lượng 10 phút trong
+              <a href="../apps/web/e2e/flow.ts">hàm hỗ trợ kiểm thử</a> thành 8 phút theo
+              <a href="../packages/sim/src/shared.ts">thời lượng thật</a>. Dùng Vitest cho trạng
+              thái và Playwright cho luồng người chơi.
+            </p>
+          </div>
+          <div>
+            <h4>Tốc độ và độ ổn định</h4>
+            <p>
+              Tải đầu dưới 20 MB. Mở liên kết đến khi điều khiển được dưới 20 giây ở 20 Mbps với
+              thao tác chuẩn. Đo riêng thời gian tới menu, thời gian chọn và đếm ngược. Chơi lại đến
+              bước mô phỏng đầu tiên dưới 2 giây.
+            </p>
+            <p>
+              Đo 5 phút trên laptop, Android và iPhone. Mục tiêu tương ứng 60 / 30 / 30 khung hình
+              mỗi giây. Thời gian khung hình p99 dưới 20 ms trên laptop và 40 ms trên điện thoại. So
+              sánh WebGPU và WebGL 2 trên laptop ở cả ba trạng thái đèn.
+            </p>
+          </div>
+          <div>
+            <h4>Người mới có muốn chơi tiếp?</h4>
+            <p>
+              Mời 5–8 người, luân phiên vai xuất phát. Để họ tự tìm nút Chơi, nói lại cách thắng,
+              thử một kỹ năng, mở cài đặt rồi tự chọn hành động sau trận. Ghi riêng chỗ cần trợ
+              giúp, thời gian hiểu và lựa chọn thực tế.
+            </p>
+            <p>
+              Mục tiêu là hiểu điều khiển trong 3 phút, ít nhất 60% muốn thử vai kia, ít nhất 70%
+              thấy cú hụt công bằng và thời lượng phiên trung vị từ 15 phút. Ghi số người đạt trên
+              tổng số thử cùng nhận xét. Không suy rộng từ nhóm nhỏ.
+            </p>
+          </div>
+        </div>
+        <p class="rule">
+          <b>Trước khi đưa thay đổi vào game</b> · Lưu cặp ảnh trước và sau của từng màn, kèm khổ
+          hiển thị, cỡ chữ, thiết bị và kết quả kiểm tra. Khi triển khai, chạy
+          <code>pnpm verify</code> và <code>pnpm test:e2e</code> trong phạm vi dự án. Đánh dấu rõ
+          những mục còn chờ máy thật.
+        </p>
+      </section>
+    </main>
+    <footer class="wrap">
+      <p>
+        <a href="#top">↑ Về đầu trang</a>　·　<a
+          href="../assets/source/ui/concepts/moon/overview.jpg"
+          >Bộ tranh Moon gốc</a
+        >　·　<a href="architecture.md">Kiến trúc</a>　·　<a href="../assets/LICENSES.md"
+          >Nguồn hình ảnh</a
+        >
+      </p>
+    </footer>
+  </body>
+</html>

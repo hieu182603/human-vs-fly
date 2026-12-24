@@ -80,6 +80,51 @@ function edgeRays(): THREE.BufferGeometry {
   return geo;
 }
 
+/** Dashes of light behind a flying fly: where it was over the last third of a second. */
+const TRAIL = { points: 14, step: 1 / 40, minSpeed: 0.35, width: 0.0026, length: 0.007 } as const;
+
+/** One dashed trail in room space. A jump in time or place starts it afresh. */
+function flightTrail(scene: THREE.Object3D, ball: THREE.BufferGeometry, material: THREE.Material) {
+  const dashes = new THREE.InstancedMesh(ball, material, TRAIL.points);
+  dashes.name = 'flight-trail';
+  dashes.frustumCulled = false;
+  dashes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(dashes);
+  const past: THREE.Vector3[] = [];
+  const dash = new THREE.Object3D();
+  const heading = new THREE.Vector3();
+  let sampledAt = -Infinity;
+  return {
+    dashes,
+    update(at: THREE.Vector3, seconds: number, flying: boolean): void {
+      const newest = past[0];
+      const jumped = newest !== undefined && newest.distanceTo(at) > 0.3;
+      if (!flying || jumped || seconds < sampledAt || seconds - sampledAt > 0.25) past.length = 0;
+      if (past.length === 0 || seconds - sampledAt >= TRAIL.step) {
+        past.unshift(at.clone());
+        past.length = Math.min(past.length, TRAIL.points + 1);
+        sampledAt = seconds;
+      }
+      for (let i = 0; i < TRAIL.points; i++) {
+        const from = past[i];
+        const to = past[i + 1];
+        const length = from && to ? from.distanceTo(to) : 0;
+        // A slow fly leaves no trail; the first dash stays clear of the body.
+        const shown = from && to && i > 0 && length > TRAIL.minSpeed * TRAIL.step;
+        if (shown) {
+          dash.position.addVectors(from, to).multiplyScalar(0.5);
+          dash.quaternion.setFromUnitVectors(Z, heading.subVectors(to, from).normalize());
+          const width = (TRAIL.width / 2) * (1 - i / TRAIL.points);
+          dash.scale.set(width, width, Math.min(length * 0.3, TRAIL.length));
+        } else dash.scale.setScalar(0);
+        dash.updateMatrix();
+        dashes.setMatrixAt(i, dash.matrix);
+      }
+      dashes.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
 /** Render exclusively from pose time so pauses, replay seeks and dropped frames agree. */
 export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
   const ball = new THREE.SphereGeometry(1, 14, 9);
@@ -172,6 +217,13 @@ export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
   flash.add(wave, trail, burst, rays);
   flash.visible = false;
   scene.add(group, flash, ...copies.map((c) => c.group));
+  const wake = glow(0xffffff, 0.34);
+  // The decoys leave the same trail as the fly, or the trail would give the real one away.
+  const ownTrail = flightTrail(scene, ball, wake);
+  const decoyTrails = copies.map((c) => ({
+    leader: c.group,
+    ...flightTrail(scene, ball, wake),
+  }));
 
   const origin = new THREE.Vector3();
   const axis = new THREE.Vector3();
@@ -334,6 +386,11 @@ export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
           c.group.quaternion.copy(group.quaternion);
         }
       }
+      wake.color.setHex(LIGHT[species]);
+      const flying = pose.mode === 0 && !cloaked;
+      ownTrail.update(group.position, seconds, flying);
+      for (const t of decoyTrails)
+        t.update(t.leader.position, seconds, flying && species === 'fruitfly' && t.leader.visible);
       const burstTime =
         species === 'bluebottle'
           ? 1 - armorBreakTicks / (SIM_HZ * ARMOR_BREAK_SECONDS)
@@ -351,6 +408,8 @@ export function createFlyView(scene: THREE.Object3D, models: FlyModels) {
           HALO_OPACITY *
           THREE.MathUtils.smoothstep(at.position.distanceTo(camera.position), 0.5, 1.2);
       flash.visible = alive && !reduced;
+      ownTrail.dashes.visible = mode !== 'first' && !reduced;
+      for (const t of decoyTrails) t.dashes.visible = !reduced;
       if (dashing) for (const c of copies) c.group.visible = !reduced;
       rays.visible = mode !== null && (pulse > 0 || (mode === 'first' && active));
       if (!rays.visible) return;

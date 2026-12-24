@@ -1,5 +1,6 @@
 import { FLY_SPECIES, type FlySpecies } from '@hvf/core';
 import { DEFAULT_DIFFICULTY, isDifficulty, type Difficulty } from './difficulty.ts';
+import { PRANK_IDS, type PrankId } from './pranks.ts';
 import { highScoreKey } from './score.ts';
 import { MATCH_DURATIONS, DEFAULT_MATCH_SECONDS } from './shared.ts';
 
@@ -99,6 +100,8 @@ export interface SaveData {
   /** Best score per `role:difficulty:duration` (highScoreKey). */
   highScores: Record<string, number>;
   totals: TotalStats;
+  /** The prank album: how often the player pulled off each prank (MVP-MATCH-06). */
+  pranks: Partial<Record<PrankId, number>>;
   seenHints: string[];
 }
 
@@ -143,6 +146,7 @@ export function defaultSave(): SaveData {
     },
     highScores: {},
     totals: { matches: 0, wins: 0, hits: 0, misses: 0, nearMisses: 0, playSeconds: 0 },
+    pranks: {},
     seenHints: [],
   };
 }
@@ -250,6 +254,13 @@ export function loadSave(raw: unknown): LoadResult {
         Number.isFinite(v)
       )
         scores[k] = Math.floor(v);
+  // Saves from before the album have no field; an unknown prank is dropped.
+  const album = isObj(o['pranks']) ? o['pranks'] : {};
+  const pranks: SaveData['pranks'] = {};
+  for (const id of PRANK_IDS) {
+    const times = Math.floor(num(album[id], 0, 1e6, 0));
+    if (times > 0) pranks[id] = times;
+  }
   const hints = Array.isArray(o['seenHints'])
     ? o['seenHints'].filter(
         (h): h is string => typeof h === 'string' && HINT_IDS.some((i) => i === h),
@@ -276,6 +287,7 @@ export function loadSave(raw: unknown): LoadResult {
       nearMisses: count('nearMisses'),
       playSeconds: count('playSeconds'),
     },
+    pranks,
     seenHints: [...new Set(hints)],
   };
   return { data, recovered: false, migrated: m.migrated };
@@ -291,10 +303,12 @@ export interface RecordedMatch {
   readonly misses: number;
   readonly nearMisses: number;
   readonly playSeconds: number;
+  /** Pranks the player finished in this match. */
+  readonly pranks: readonly PrankId[];
 }
 
 /**
- * Adds a finished match to the save: high score (MVP-FLOW-06), totals. Returns new data and
+ * Adds a finished match to the save: high score (MVP-FLOW-06), totals, album. Returns new data and
  * whether the score is a new record ("Kỷ lục mới"); the old object is not changed.
  */
 export function recordMatch(
@@ -304,6 +318,8 @@ export function recordMatch(
   const key = highScoreKey(m.role, m.difficulty, m.durationSeconds);
   const best = save.highScores[key] ?? 0;
   const newRecord = m.score > best;
+  const pranks = { ...save.pranks };
+  for (const id of m.pranks) pranks[id] = (pranks[id] ?? 0) + 1;
   return {
     newRecord,
     data: {
@@ -317,6 +333,7 @@ export function recordMatch(
         nearMisses: save.totals.nearMisses + m.nearMisses,
         playSeconds: save.totals.playSeconds + m.playSeconds,
       },
+      pranks,
     },
   };
 }

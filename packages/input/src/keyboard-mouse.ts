@@ -30,6 +30,9 @@ export class KeyboardMouse {
       this.listeners.push([t, type, l]);
     };
     on<KeyboardEvent>(window, 'keydown', (e) => {
+      // Let focused menu controls handle Tab, Space and arrow keys natively.
+      if (e.target instanceof HTMLElement && e.target.closest('button, input, select, textarea'))
+        return;
       if (!e.repeat && !this.keys.has(e.code)) this.onPress?.(e.code);
       this.keys.add(e.code);
       this.lastActivity = performance.now();

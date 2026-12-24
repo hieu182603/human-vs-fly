@@ -9,6 +9,11 @@ export const RAGE_TICKS = RAGE_SECONDS * SIM_HZ;
 /** Annoyance at which the human first enters Rage (MVP-AIH-03). */
 export const RAGE_ANNOYANCE = 80;
 /**
+ * Highest Annoyance the fly must have reached for a timeout to be its win (MVP-MATCH-02): the
+ * level at which the AI human wakes up and goes for the light.
+ */
+export const WAKE_ANNOYANCE = 40;
+/**
  * Longest the match waits for the host to report that the Rage cinematic is over, in ticks. The
  * host normally reports it; this only keeps a match from freezing if it never does (10 s).
  */

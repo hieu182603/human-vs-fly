@@ -17,6 +17,7 @@ import {
   VoiceScheduler,
   buzzBaseHz,
   buzzParams,
+  chimeNotes,
   cueForEvent,
   dbToGain,
   dopplerRatio,
@@ -475,5 +476,23 @@ describe('MVP-AUD-04 ambience', () => {
     const before = ctx().sources.length;
     e.update(2);
     expect(ctx().sources.length).toBeGreaterThan(before);
+  });
+});
+
+describe('MVP-MATCH-06 chimes', () => {
+  it('rises with every combo level and stops at the top one', () => {
+    const hz = [1, 2, 3, 4, 5].map((level) => chimeNotes('combo', level)[0]?.hz ?? 0);
+    expect(hz).toEqual([...hz].sort((a, b) => a - b));
+    expect(new Set(hz).size).toBe(5);
+    expect(chimeNotes('combo', 9)).toEqual(chimeNotes('combo', 5));
+  });
+
+  it('a finished prank is a rising run of notes', () => {
+    const notes = chimeNotes('prank');
+    expect(notes.length).toBeGreaterThan(2);
+    for (let i = 1; i < notes.length; i++) {
+      expect(notes[i]?.hz).toBeGreaterThan(notes[i - 1]?.hz ?? 0);
+      expect(notes[i]?.at).toBeGreaterThan(notes[i - 1]?.at ?? 0);
+    }
   });
 });

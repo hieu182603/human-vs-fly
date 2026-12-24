@@ -1,4 +1,4 @@
-import type { HumanPosture } from './world.ts';
+import type { HumanPosture, Role } from './world.ts';
 import type { FlySpecies } from './skills.ts';
 /** Sim events. Cinematics, audio, UI and AI emotion all react to these, never to raw state diffs. */
 export type AgentId = number;
@@ -10,6 +10,23 @@ export type AgentId = number;
  */
 export const STUN_CAUSES = ['soft', 'air', 'weak', 'thrown', 'air-push'] as const;
 export type StunCause = (typeof STUN_CAUSES)[number];
+
+/** Acts that link a combo chain (MVP-MATCH-06), named from what happened. */
+export const COMBO_ACTIONS = [
+  'face',
+  'hand',
+  'near',
+  'bait',
+  'meal',
+  'skill',
+  'slap',
+  'pain',
+  'crash',
+  'stun',
+  'catch',
+  'throw',
+] as const;
+export type ComboAction = (typeof COMBO_ACTIONS)[number];
 
 export type SimEvent =
   | {
@@ -124,9 +141,10 @@ export type SimEvent =
       readonly winner: 'human' | 'fly';
       /**
        * kill: the fly died; timeout: the match clock ran out; forfeit: the 45 s rage ended with
-       * the fly alive and the human gave up (MVP-MATCH-02).
+       * the fly alive and the human gave up; slept: the clock ran out but the fly never woke the
+       * human, so the human wins (MVP-MATCH-02).
        */
-      readonly reason: 'kill' | 'timeout' | 'forfeit';
+      readonly reason: 'kill' | 'timeout' | 'forfeit' | 'slept';
     }
   /** A strike ended without touching a fly (MVP-MATCH-03 miss count, MVP-AIH-05 +4 Annoyance). */
   | {
@@ -164,6 +182,23 @@ export type SimEvent =
       readonly surfaceId: string;
       /** Hand speed into the surface along its normal, m/s. */
       readonly speed: number;
+    }
+  /** MVP-MATCH-06: an act linked a role's combo chain. Raised after the AI ran; points only. */
+  | {
+      readonly type: 'ComboAct';
+      readonly tick: number;
+      readonly role: Role;
+      readonly action: ComboAction;
+      /** Multiplier after the act, 1..5. */
+      readonly level: number;
+      readonly points: number;
+    }
+  /** MVP-MATCH-06: a role finished one of its three pranks. */
+  | {
+      readonly type: 'PrankDone';
+      readonly tick: number;
+      readonly role: Role;
+      readonly prank: string;
     };
 
 export type SimEventType = SimEvent['type'];

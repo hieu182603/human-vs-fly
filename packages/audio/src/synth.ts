@@ -1,5 +1,6 @@
 import { type V3 } from '@hvf/core';
 import { buzzParams, type BuzzInput } from './buzz.ts';
+import { CHIME_GAIN, type ChimeNote } from './chime.ts';
 import { KIND_DECAY, MATERIAL_SYNTH, type SoundCue } from './materials.ts';
 import { VOICE_SETS, type VoiceEvent, type VoiceState } from './voice.ts';
 import { AudioRng } from './voice.ts';
@@ -129,6 +130,28 @@ export function playCue(
     }
   }
   return started;
+}
+
+/** Plays a chime: a soft sine with a quiet octave above it. Returns how many sources it started. */
+export function playChime(ctx: AudioContext, out: AudioNode, notes: readonly ChimeNote[]): number {
+  for (const note of notes) {
+    const at = ctx.currentTime + note.at;
+    toneBurst(ctx, out, at, {
+      hz: note.hz,
+      type: 'sine',
+      peak: CHIME_GAIN,
+      attack: 0.005,
+      decay: 0.28,
+    });
+    toneBurst(ctx, out, at, {
+      hz: note.hz * 2,
+      type: 'sine',
+      peak: CHIME_GAIN * 0.35,
+      attack: 0.005,
+      decay: 0.14,
+    });
+  }
+  return notes.length * 2;
 }
 
 /** The fly's buzz: two detuned oscillators through a filter and an HRTF panner at the fly. */

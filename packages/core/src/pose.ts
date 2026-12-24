@@ -35,7 +35,7 @@ export const POSE_PROP_STRIDE = 9;
 export const MATCH_PHASE_CODES = ['none', 'countdown', 'playing', 'ended'] as const;
 export type MatchPhaseCode = (typeof MATCH_PHASE_CODES)[number];
 export const WINNER_CODES = ['none', 'human', 'fly'] as const;
-export const END_REASON_CODES = ['none', 'kill', 'timeout', 'forfeit'] as const;
+export const END_REASON_CODES = ['none', 'kill', 'timeout', 'forfeit', 'slept'] as const;
 export const LIGHT_STATES = ['off', 'nightlight', 'ceiling'] as const;
 export type LightState = (typeof LIGHT_STATES)[number];
 

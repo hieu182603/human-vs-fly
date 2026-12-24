@@ -2,12 +2,18 @@ import * as THREE from 'three/webgpu';
 import { readPoseProp, poseCounts, type LightState } from '@hvf/core';
 import type { MapDefinition } from '@hvf/maps';
 import type { BackendPreference } from './interpolate.ts';
+import { createNightEnvironment } from './environment.ts';
 import { LightRig } from './lighting.ts';
+import { createMoonbeam, type Moonbeam } from './moonbeam.ts';
+import { createPostChain, type PostChain, type ScreenMood } from './post.ts';
 import { surfaceLook } from './surfaces.ts';
 
 export interface RenderEffects {
   readonly shadows: boolean;
+  /** Tone mapping, bloom, grading and speed streaks. */
   readonly postProcessing: boolean;
+  /** Soft contact shadows in corners; needs postProcessing. */
+  readonly ambientOcclusion?: boolean;
 }
 
 /** Both renderer backends use the same directional shadow and final colour transform. */
@@ -17,7 +23,7 @@ export function applyRenderEffects(
   effects: RenderEffects,
 ): void {
   renderer.shadowMap.enabled = effects.shadows;
-  rig.street.castShadow = effects.shadows;
+  rig.setShadows(effects.shadows);
   renderer.toneMapping = effects.postProcessing ? THREE.NeutralToneMapping : THREE.NoToneMapping;
 }
 
@@ -31,6 +37,8 @@ export interface GameRenderer {
   /** Room light (MVP-MAP-02): dark with street light, nightlight, or ceiling light. */
   setLights(state: LightState): void;
   setEffects(effects: RenderEffects): void;
+  /** Speed streaks and the danger frame; ignored by presets without post-processing. */
+  setMood(mood: ScreenMood): void;
   render(): void;
   dispose(): void;
 }
@@ -58,6 +66,12 @@ export async function createGameRenderer(
   camera.position.set(0, 1.6, 1.4);
   camera.lookAt(0, 0.8, 0);
   const rig = new LightRig(scene);
+  const environment = createNightEnvironment(renderer);
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.55;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  let post: PostChain | null = null;
+  let moonbeam: Moonbeam | null = null;
 
   return {
     renderer,
@@ -75,11 +89,29 @@ export async function createGameRenderer(
     },
     setEffects(effects) {
       applyRenderEffects(renderer, rig, effects);
+      if (!effects.postProcessing) {
+        post?.dispose();
+        moonbeam?.dispose();
+        post = moonbeam = null;
+        return;
+      }
+      moonbeam ??= createMoonbeam(scene);
+      post ??= createPostChain(renderer, scene, camera);
+      post.setAmbientOcclusion(effects.ambientOcclusion ?? false);
+    },
+    setMood(mood) {
+      post?.setMood(mood);
     },
     render() {
-      renderer.render(scene, camera);
+      const seconds = performance.now() / 1000;
+      moonbeam?.update(seconds, rig.beam, camera);
+      if (post) post.render(seconds);
+      else renderer.render(scene, camera);
     },
     dispose() {
+      post?.dispose();
+      moonbeam?.dispose();
+      environment.dispose();
       rig.street.shadow.dispose();
       renderer.dispose();
     },

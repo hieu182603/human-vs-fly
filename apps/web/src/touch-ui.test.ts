@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { SIM_HZ } from '@hvf/core';
 import { MIN_TOUCH_TARGET } from '@hvf/input';
-import { layoutButtons, touchLabels, visibleFlyTargets, type ButtonRect } from './touch-ui.ts';
+import {
+  layoutButtons,
+  touchLabels,
+  touchSkillStatus,
+  visibleFlyTargets,
+  type ButtonRect,
+} from './touch-ui.ts';
 
 describe('MVP-CTRL-03 virtual buttons', () => {
   const screens: [number, number][] = [
@@ -14,7 +21,7 @@ describe('MVP-CTRL-03 virtual buttons', () => {
   it('are never smaller than 44 x 44 and stay inside the screen', () => {
     for (const [w, h] of screens) {
       for (const [n, anchor, cols] of [
-        [4, 'center', 4],
+        [touchLabels().human.length, 'split', 4],
         [touchLabels().fly.length, 'right', 3],
       ] as const) {
         for (const r of layoutButtons(n, w, h, anchor, cols)) {
@@ -26,6 +33,46 @@ describe('MVP-CTRL-03 virtual buttons', () => {
         }
       }
     }
+  });
+
+  it('leaves the middle free for swipes, with two buttons under each thumb', () => {
+    for (const [w, h] of screens) {
+      const layout = layoutButtons(touchLabels().human.length, w, h, 'split');
+      expect(layout.filter((r) => r.x + r.size <= w * 0.4)).toHaveLength(2);
+      expect(layout.filter((r) => r.x >= w * 0.6)).toHaveLength(2);
+      expect(layout.every((r) => r.y + r.size === h - 12)).toBe(true);
+      for (let i = 1; i < layout.length; ++i) {
+        const prev = layout[i - 1] as ButtonRect;
+        expect(layout[i]?.x).toBeGreaterThanOrEqual(prev.x + prev.size + 8);
+      }
+    }
+  });
+
+  it('keeps the skill grid compact on the smallest landscape phone', () => {
+    const buttons = layoutButtons(6, 568, 320, 'right', 3);
+    const left = Math.min(...buttons.map((b) => b.x));
+    const top = Math.min(...buttons.map((b) => b.y));
+    expect(568 - 12 - left).toBe(160);
+    expect(320 - 12 - top).toBe(104);
+    expect(layoutButtons(6, 844, 390, 'right', 3)[0]?.size).toBe(55);
+    expect(layoutButtons(6, 1180, 820, 'right', 3)[0]?.size).toBe(62);
+  });
+
+  it('shows the species action, then its active, cooldown and blocked states', () => {
+    const ready = { species: 'bluebottle', skillTicks: 0, cooldownTicks: 0, mode: 0 } as const;
+    expect(touchSkillStatus(ready)).toMatchObject({ state: 'ready', label: 'Giáp' });
+    expect(
+      touchSkillStatus({ ...ready, skillTicks: SIM_HZ / 2, cooldownTicks: SIM_HZ * 15 }),
+    ).toMatchObject({ state: 'active', label: '0,5 s' });
+    expect(touchSkillStatus({ ...ready, cooldownTicks: SIM_HZ + 1 })).toMatchObject({
+      state: 'cooldown',
+      label: '2 s',
+      text: 'Hồi sau 2 giây',
+    });
+    expect(touchSkillStatus({ ...ready, mode: 3 })).toMatchObject({
+      state: 'blocked',
+      label: 'Khóa',
+    });
   });
 
   it('do not overlap each other', () => {

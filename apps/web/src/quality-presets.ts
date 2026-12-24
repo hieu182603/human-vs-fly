@@ -18,6 +18,7 @@ export interface QualityPreset {
   readonly maxDynamicProps: number;
   readonly shadows: boolean;
   readonly postProcessing: boolean;
+  readonly ambientOcclusion: boolean;
 }
 
 export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
@@ -25,6 +26,7 @@ export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
     name: 'low',
     shadows: false,
     postProcessing: false,
+    ambientOcclusion: false,
     maxPixelRatio: 1,
     targetFps: 0,
     minScale: 0.6,
@@ -35,6 +37,7 @@ export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
     name: 'medium',
     shadows: true,
     postProcessing: true,
+    ambientOcclusion: false,
     maxPixelRatio: 1.5,
     targetFps: 0,
     minScale: 0.65,
@@ -45,6 +48,7 @@ export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
     name: 'high',
     shadows: true,
     postProcessing: true,
+    ambientOcclusion: true,
     maxPixelRatio: 2,
     targetFps: 0,
     minScale: 0.75,
@@ -55,6 +59,7 @@ export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
     name: 'mobile',
     shadows: false,
     postProcessing: false,
+    ambientOcclusion: false,
     maxPixelRatio: 1.25,
     targetFps: 30,
     minScale: 0.5,
@@ -62,6 +67,12 @@ export const PRESETS: Readonly<Record<PresetName, QualityPreset>> = {
     maxDynamicProps: 5,
   },
 };
+
+/** The next lighter preset for a computer that cannot keep up, or undefined at the bottom. */
+export function lighterPreset(preset: QualityPreset): QualityPreset | undefined {
+  if (preset.name === 'high') return PRESETS.medium;
+  return preset.name === 'medium' ? PRESETS.low : undefined;
+}
 
 export function isPresetName(v: string | null | undefined): v is PresetName {
   return v === 'low' || v === 'medium' || v === 'high' || v === 'mobile';
@@ -118,6 +129,9 @@ export class FrameLimiter {
  */
 export class DynamicResolution {
   scale: number;
+  /** Still over budget at the smallest scale, for about three seconds: the preset is too heavy. */
+  struggling = false;
+  private slow = 0;
   private readonly times: number[] = [];
   private calm = 0;
   private readonly preset: QualityPreset;
@@ -140,8 +154,11 @@ export class DynamicResolution {
     const avg = this.times.reduce((s, v) => s + v, 0) / this.times.length;
     this.times.length = 0;
     const before = this.scale;
+    if (avg <= this.budgetMs * 1.15) this.slow = 0;
     if (avg > this.budgetMs * 1.15) {
       this.calm = 0;
+      this.slow = before <= this.preset.minScale ? this.slow + 1 : 0;
+      this.struggling = this.slow >= 4;
       this.scale = Math.max(this.preset.minScale, this.scale - 0.1);
     } else if (avg < this.budgetMs * 0.85) {
       // Only climb after four calm windows in a row (about two seconds at 60 fps).

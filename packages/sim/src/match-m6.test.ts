@@ -9,6 +9,7 @@ import {
   RAGE_CINEMATIC_MAX_TICKS,
   RAGE_COST,
   RAGE_TICKS,
+  WAKE_ANNOYANCE,
   applyRageToBody,
   applyRageToHands,
   annoyanceLevelIndex,
@@ -87,7 +88,7 @@ describe('MVP-MATCH-01 clock', () => {
     expect(ended).toHaveLength(1);
     // 3 s countdown (the match starts on its last tick), then exactly the clock.
     expect(steps).toBe(3 * SIM_HZ + 300 * SIM_HZ);
-    expect(sim.match?.state.result).toMatchObject({ winner: 'fly', reason: 'timeout' });
+    expect(sim.match?.state.result).toMatchObject({ winner: 'human', reason: 'slept' });
   }, 120_000);
 });
 
@@ -116,9 +117,61 @@ describe('MVP-MATCH-02 endings', () => {
     expect(sim.summary()).toBeNull();
   });
 
-  it('timeout: the fly wins when the clock runs out', async () => {
+  const annoyed = (sim: Simulation, total: number): SimEvent => ({
+    type: 'AnnoyanceChanged',
+    tick: sim.world.tick,
+    human: 0,
+    delta: total,
+    total,
+  });
+
+  it('slept: with the human never woken, the clock running out is a human win', async () => {
     const sim = await start(5, 4);
-    const ev = run(sim, 4 * SIM_HZ + 5);
+    run(sim, 10);
+    raise(sim, annoyed(sim, WAKE_ANNOYANCE - 1));
+    run(sim, 1);
+    expect(sim.hud()?.humanWoken).toBe(false);
+    const ev = run(sim, 4 * SIM_HZ);
+    expect(ev.filter((e) => e.type === 'MatchEnded')).toEqual([
+      expect.objectContaining({ winner: 'human', reason: 'slept' }),
+    ]);
+    const s = sim.summary();
+    expect(s?.scores.fly.lines.find((l) => l.id === 'win')?.points).toBe(0);
+    expect(s?.scores.human.lines.find((l) => l.id === 'win')?.points).toBe(1000);
+  });
+
+  it.each(['spawn', 'food'] as const)(
+    'a fly that sends no Command cannot win against the AI human (starting at its %s)',
+    async (place) => {
+      for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+        const plan = planMatch(1, BEDROOM_GRAYBOX, 'fly', 60, difficulty);
+        const food = BEDROOM_GRAYBOX.food[0]?.position;
+        if (!food) throw new Error('no food');
+        const sim = await createMatch({
+          seed: 1,
+          map: BEDROOM_GRAYBOX,
+          agents: plan.agents.map((a) =>
+            a.role === 'fly' && place === 'food' ? { ...a, spawn: food } : a,
+          ),
+          config: plan.config,
+          ai: { difficulty },
+        });
+        runUntil(sim, 'MatchEnded', 70 * SIM_HZ);
+        expect(sim.match?.state.result?.winner).toBe('human');
+      }
+    },
+    60_000,
+  );
+
+  it('timeout: the fly wins when the clock runs out after it woke the human once', async () => {
+    const sim = await start(5, 4);
+    run(sim, 10);
+    raise(sim, annoyed(sim, WAKE_ANNOYANCE));
+    run(sim, 1);
+    raise(sim, annoyed(sim, 0));
+    run(sim, 1);
+    expect(sim.hud()?.humanWoken).toBe(true);
+    const ev = run(sim, 4 * SIM_HZ);
     expect(ev.filter((e) => e.type === 'MatchEnded')).toEqual([
       expect.objectContaining({ winner: 'fly', reason: 'timeout' }),
     ]);
@@ -299,13 +352,29 @@ describe('MVP-MATCH-03 score from the match, MVP-FLOW-06 result data', () => {
       maxAnnoyance: 12,
     });
     const human = s.scores.human;
+    // MVP-MATCH-06 adds these on top of the rules' own components.
+    const bonus = (role: 'human' | 'fly') =>
+      s.tricks[role].combo.points +
+      150 * s.tricks[role].pranks.filter((p) => p.status === 'done').length;
     const secondsLeft = Math.floor((120 * SIM_HZ - s.stats.playTicks) / SIM_HZ);
-    expect(human.total).toBe(Math.max(0, 1000 + 5 * secondsLeft - 90 - 200 - 100));
+    expect(human.total).toBe(Math.max(0, 1000 + 5 * secondsLeft - 90 - 200 - 100 + bonus('human')));
     expect(human.lines.reduce((a, l) => a + l.points, 0)).toBe(human.total);
     const fly = s.scores.fly;
-    expect(fly.total).toBe(2 * Math.floor(s.stats.playTicks / SIM_HZ) + 60 + 50 + 200);
+    expect(fly.total).toBe(
+      2 * Math.floor(s.stats.playTicks / SIM_HZ) + 60 + 50 + 200 + bonus('fly'),
+    );
     expect(fly.lines.reduce((a, l) => a + l.points, 0)).toBe(fly.total);
     expect(s.seed).toBe(41);
+  });
+
+  it('the live fly score holds the win only once the human is awake', async () => {
+    const sim = await start(43, 120);
+    run(sim, 10);
+    const asleep = sim.hud()?.score.fly ?? NaN;
+    expect(asleep).toBeLessThan(200);
+    raise(sim, { type: 'AnnoyanceChanged', tick: 0, human: 0, delta: 65, total: 65 });
+    run(sim, 1);
+    expect(sim.hud()?.score.fly).toBeGreaterThanOrEqual(asleep + 500);
   });
 
   it('the HUD reads annoyance, level, rage clock and Hand Pain from the sim', async () => {
@@ -318,6 +387,7 @@ describe('MVP-MATCH-03 score from the match, MVP-FLOW-06 result data', () => {
       phase: 'playing',
       annoyance: 65,
       annoyanceLevel: 3,
+      humanWoken: true,
       ragePhase: 'none',
       handPain: { left: false, right: false },
     });

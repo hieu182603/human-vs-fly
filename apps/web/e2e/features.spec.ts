@@ -28,22 +28,46 @@ test('Kill Cam plays the sandbox strike, freezes the worker and skips on a new k
     )
     .toBe(true);
   // A relative pointer move aims from the bed at the nightstand. Charge and release a real strike.
+  // At full power the fingers spread and a fly can survive in a gap between them, so this aim puts
+  // the fly well inside a finger: a few pixels either way still hit.
   await page.evaluate(() =>
-    document.dispatchEvent(new MouseEvent('mousemove', { movementX: 50, movementY: 0 })),
+    document.dispatchEvent(new MouseEvent('mousemove', { movementX: 78, movementY: -3 })),
   );
   await page.mouse.down({ button: 'right' });
   await page.waitForTimeout(950);
   await expect.poll(() => tick(page), { timeout: 15_000 }).toBeGreaterThan(300);
+  // The clip lasts about 6 s, but on a CI machine every Playwright call can take 2 s. So the page
+  // itself watches the clip, and presses the skip key, on one clock.
+  const watched = page.evaluate(async () => {
+    const data = document.body.dataset;
+    const until = async (done: () => boolean, ms: number): Promise<boolean> => {
+      const end = performance.now() + ms;
+      while (!done() && performance.now() < end) await new Promise(requestAnimationFrame);
+      return done();
+    };
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const playing = () => data['cinematic'] === 'kill-cam';
+    const started = await until(playing, 20_000);
+    const t0 = performance.now();
+    await sleep(100); // the snapshot of the last ticks arrives just after the clip
+    const stopped = Number(data['simTick']);
+    await sleep(850);
+    const later = Number(data['simTick']);
+    const stillPlaying = playing();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', key: 'k' }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyK', key: 'k' }));
+    const skipped = await until(() => !playing(), 10_000);
+    const playedMs = performance.now() - t0;
+    const resumed = await until(() => Number(data['simTick']) > later, 10_000);
+    return { started, stopped, later, stillPlaying, skipped, playedMs, resumed };
+  });
   await page.mouse.up({ button: 'right' });
-  await expect(body).toHaveAttribute('data-cinematic', 'kill-cam', { timeout: 10_000 });
+  const seen = await watched;
+  expect(seen).toMatchObject({ started: true, stillPlaying: true, skipped: true, resumed: true });
+  expect(seen.later).toBe(seen.stopped);
+  // Gone before its natural end: the key skipped it.
+  expect(seen.playedMs).toBeLessThan(5_000);
   await expect(body).toHaveAttribute('data-hits', '1');
-  const stopped = await tick(page);
-  await page.waitForTimeout(850);
-  expect(await tick(page)).toBe(stopped);
-  await expect(body).toHaveAttribute('data-cinematic', 'kill-cam');
-  await page.keyboard.press('KeyK');
-  await expect(body).not.toHaveAttribute('data-cinematic', 'kill-cam', { timeout: 2_000 });
-  await expect.poll(() => tick(page)).toBeGreaterThan(stopped);
   expect(errors).toEqual([]);
 });
 
@@ -138,8 +162,39 @@ test.describe('Touch', () => {
     const hud = page.locator('#fly-skill');
     await expect(hud).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
     await expect(hud).toHaveAttribute('data-species', 'housefly');
-    await page.locator('#touch').getByRole('button', { name: 'Kỹ năng', exact: true }).tap();
-    await expect(hud).toHaveAttribute('data-state', 'cooldown');
+    await expect(page.locator('#anger .hud-goal:visible')).toHaveText(/\S/);
+    const skill = page.locator('#touch [data-action="skill"]');
+    await expect(skill).toHaveAttribute('data-state', 'ready');
+    await expect(skill).toHaveAccessibleName('Kỹ năng');
+    const target = await skill.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const clear = ['clock', 'meals'].every((id) => {
+        const bar = document.getElementById(id)?.getBoundingClientRect();
+        if (!bar?.width || !bar.height) return false;
+        return (
+          box.top >= bar.bottom ||
+          box.bottom <= bar.top ||
+          box.left >= bar.right ||
+          box.right <= bar.left
+        );
+      });
+      return { size: Math.min(box.width, box.height), clear };
+    });
+    expect(target.size).toBeGreaterThanOrEqual(44);
+    expect(target.clear).toBe(true);
+    await skill.tap();
+    await Promise.all([
+      expect(hud).toHaveAttribute('data-state', 'cooldown'),
+      expect(skill).toHaveAttribute('data-state', 'cooldown'),
+      expect(skill).toHaveAccessibleName('Kỹ năng'),
+    ]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#rotate')).toBeVisible();
+    await expect(page.locator('body')).toHaveAttribute('data-paused', 'true');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator('#rotate')).toBeHidden();
+    await expect(page.locator('body')).toHaveAttribute('data-paused', 'false');
+    await expect(skill).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -176,6 +231,21 @@ test.describe('Touch', () => {
     await expect(body).toHaveAttribute('data-quality', 'mobile');
     const wave = page.locator('#touch').getByRole('button', { name: 'Xua tay', exact: true });
     await expect(wave).toBeVisible();
+    await expect(page.locator('#crosshair')).toBeVisible();
+    await expect(page.locator('#fly-skill')).toBeHidden();
+    // The middle fifth stays clear for two-handed gestures. Exclude the pause button at the top.
+    const sides = await page.locator('#touch button').evaluateAll((buttons) =>
+      buttons
+        .map((b) => b.getBoundingClientRect())
+        .filter((r) => r.top > innerHeight / 2)
+        .map((r) => {
+          if (r.right <= innerWidth * 0.4) return 'left';
+          if (r.left >= innerWidth * 0.6) return 'right';
+          return 'middle';
+        })
+        .sort(),
+    );
+    expect(sides).toEqual(['left', 'left', 'right', 'right']);
     const rect = await wave.boundingBox();
     if (!rect) throw new Error('No touch target');
     const cdp = await page.context().newCDPSession(page);
@@ -217,11 +287,17 @@ test('menu to pause, resume, timed result and play again', async ({ page }) => {
   await expect(body).toHaveAttribute('data-match-phase', 'playing', { timeout: 15_000 });
   await page.keyboard.press('Escape');
   await expect(page.locator('#screen-paused')).toBeVisible();
+  const liveHud = page.locator('#clock:visible, #anger:visible, #score:visible');
+  await expect(liveHud).toHaveCount(0);
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
   await expect(body).toHaveAttribute('data-paused', 'false');
+  await expect(liveHud).toHaveCount(3);
+  await expect(page.locator('#pranks li')).toHaveCount(3);
   const result = page.locator('#screen-result');
   await expect(result).toBeVisible({ timeout: 25_000 });
-  await expect(body).toHaveAttribute('data-result', 'fly:timeout');
+  await expect(result.locator('#result-stars i')).toHaveCount(3);
+  await expect(result.locator('#result-pranks li')).toHaveCount(3);
+  await expect(body).toHaveAttribute('data-result', 'human:slept');
   await expect(body).toHaveAttribute('data-score', /^-?\d+$/);
   await result.getByRole('button', { name: 'Chơi lại', exact: true }).click();
   await expect(result).toBeHidden();

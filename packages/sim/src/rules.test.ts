@@ -252,6 +252,7 @@ describe('MVP-SAVE-01 save data', () => {
       misses: 3,
       nearMisses: 2,
       playSeconds: 90,
+      pranks: ['dodge', 'slap'] as const,
     };
     const a = recordMatch(s0, m);
     expect(a.newRecord).toBe(true);
@@ -265,13 +266,28 @@ describe('MVP-SAVE-01 save data', () => {
       playSeconds: 90,
     });
     expect(s0.totals.matches).toBe(0);
+    expect(a.data.pranks).toEqual({ dodge: 1, slap: 1 });
+    expect(s0.pranks).toEqual({});
     const b = recordMatch(a.data, { ...m, score: 1200, won: false });
     expect(b.newRecord).toBe(false);
     expect(b.data.totals.matches).toBe(2);
+    expect(b.data.pranks).toEqual({ dodge: 2, slap: 2 });
     const c = recordMatch(b.data, { ...m, role: 'fly', score: 5 });
     expect(c.newRecord).toBe(true);
     expect(c.data.highScores['human:normal:300']).toBe(1200);
     expect(c.data.highScores['fly:normal:300']).toBe(5);
+  });
+
+  it('reads a save from before the prank album, and drops pranks it does not know', () => {
+    const old = Object.fromEntries(
+      Object.entries(defaultSave()).filter(([key]) => key !== 'pranks'),
+    );
+    const loaded = loadSave({ ...old, highScores: { 'fly:normal:300': 900 } });
+    expect(loaded.recovered).toBe(false);
+    expect(loaded.data.pranks).toEqual({});
+    expect(loaded.data.highScores['fly:normal:300']).toBe(900);
+    const odd = loadSave({ ...old, pranks: { kiss: 2.7, juggle: 4, rage: -1, bait: 'x' } });
+    expect(odd.data.pranks).toEqual({ kiss: 2 });
   });
 
   it('hints show once and can be switched off', () => {

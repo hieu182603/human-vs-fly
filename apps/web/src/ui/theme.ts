@@ -28,6 +28,12 @@ export const TEXT_PAIRS: ReadonlyArray<readonly [string, string, string]> = [
   [COLORS.accentText, COLORS.accent, 'text on accent button'],
   [COLORS.danger, COLORS.panel, 'danger text on panel'],
   [COLORS.good, COLORS.panel, 'good text on panel'],
+  // Use the less contrasting end of each Moon button gradient.
+  ['#fff6df', '#2957a3', 'Moon secondary button'],
+  ['#051849', '#ff8300', 'Moon primary button and selected option'],
+  ['#102959', '#ffa81f', 'resume and retry'],
+  ['#70371e', '#ffefce', 'guide on paper'],
+  ['#fff5df', '#173967', 'settings select'],
 ];
 
 function channel(c: number): number {

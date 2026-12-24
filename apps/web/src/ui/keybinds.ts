@@ -43,6 +43,11 @@ export function mergeBindings(saved: Readonly<Record<string, string>>): {
   return { human: human as unknown as HumanBindings, fly: fly as unknown as FlyBindings };
 }
 
+/** Show the primary mapping as it appears on the keyboard. */
+export function keyLabel(binding: Binding): string {
+  return (binding[0] ?? '').replace(/^(Key|Digit)/, '').replace(/^Shift(Left|Right)$/, 'Shift');
+}
+
 export interface RebindResult {
   readonly bindings: Record<string, string>;
   /** Codes now bound to more than one action in the same role (the screen warns). */

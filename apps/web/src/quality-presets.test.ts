@@ -4,6 +4,7 @@ import {
   FrameLimiter,
   PRESETS,
   choosePreset,
+  lighterPreset,
   pixelRatioFor,
 } from './quality-presets.ts';
 
@@ -77,6 +78,28 @@ describe('dynamic resolution', () => {
     run(e, 33, 29);
     e.push(100);
     expect(e.scale).toBe(1);
+  });
+
+  it('reports a preset that is too heavy only after the scale has run out', () => {
+    const d = new DynamicResolution(PRESETS.high);
+    run(d, 40, 30 * 3);
+    expect(d.scale).toBe(PRESETS.high.minScale);
+    expect(d.struggling).toBe(false);
+    run(d, 40, 30 * 4);
+    expect(d.struggling).toBe(true);
+    // One good spell in between starts the count again.
+    const e = new DynamicResolution(PRESETS.high);
+    run(e, 40, 30 * 6);
+    run(e, 16, 30);
+    run(e, 40, 30 * 3);
+    expect(e.struggling).toBe(false);
+  });
+
+  it('steps from High to Medium to Low and no further', () => {
+    expect(lighterPreset(PRESETS.high)).toBe(PRESETS.medium);
+    expect(lighterPreset(PRESETS.medium)).toBe(PRESETS.low);
+    expect(lighterPreset(PRESETS.low)).toBeUndefined();
+    expect(lighterPreset(PRESETS.mobile)).toBeUndefined();
   });
 
   it('holds steady on a frame time near the budget', () => {

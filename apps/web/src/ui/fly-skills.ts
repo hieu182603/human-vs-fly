@@ -18,7 +18,7 @@ const ICONS: Record<FlySpecies, string> = {
   fruitfly: 'M12 2l5 3v6l-5 3-5-3V5zM5 10l-3 2v6l5 3 3-2M19 10l3 2v6l-5 3-3-2',
 };
 
-function skillIcon(species: FlySpecies): SVGSVGElement {
+export function skillIcon(species: FlySpecies): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   const path = document.createElementNS(ns, 'path');
@@ -39,7 +39,7 @@ export function skillControl(device: Device, code: string | undefined): string {
 export function skillPicker(initial: FlySpecies, pick: (v: FlySpecies) => void): HTMLElement {
   const choices = h('div', {
     className: 'species-list',
-    attrs: { role: 'group', 'aria-label': t('setup.species') },
+    attrs: { role: 'group', 'aria-labelledby': 'species-label' },
   });
   const skill = h('strong');
   const cooldown = h('span');

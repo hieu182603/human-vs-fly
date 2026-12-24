@@ -4,6 +4,7 @@ export { addBedroom } from './bedroom.ts';
 export * from './actors.ts';
 export * from './camera.ts';
 export * from './lighting.ts';
+export type { ScreenMood } from './post.ts';
 export * from './surfaces.ts';
 export { loadActorModels } from './models.ts';
 export type { ActPose, HumanAct } from './human-rig.ts';

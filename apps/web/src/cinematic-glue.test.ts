@@ -430,6 +430,7 @@ describe('AudioHost (MVP-AUD-01, AUD-04 glue)', () => {
       },
       update: () => void log.push('update'),
       setBusVolumeDb: (b, db) => void log.push(`db:${b}:${db.toFixed(1)}`),
+      chime: () => undefined,
       setBusMuted: (b, m) => void log.push(`mute:${b}:${m}`),
     } as AudioLike & { log: string[]; buzz: unknown[] };
   }

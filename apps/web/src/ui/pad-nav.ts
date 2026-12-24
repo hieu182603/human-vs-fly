@@ -21,3 +21,21 @@ export function moveFocus(current: number, count: number, action: 'prev' | 'next
   if (current < 0) return action === 'next' ? 0 : count - 1;
   return (current + (action === 'next' ? 1 : count - 1)) % count;
 }
+
+/** D-pad left/right edit a focused slider or choice. Up/down still move focus. */
+export function adjustSetting(control: Element | null, step: -1 | 1): boolean {
+  if (control instanceof HTMLInputElement && control.type === 'range') {
+    control.stepUp(step);
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  if (control instanceof HTMLSelectElement) {
+    const index = control.selectedIndex + step;
+    if (index >= 0 && index < control.options.length) {
+      control.selectedIndex = index;
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return true;
+  }
+  return false;
+}

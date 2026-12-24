@@ -14,7 +14,13 @@ import type { HandsSystem } from '@hvf/hands';
 import type { MapDefinition } from '@hvf/maps';
 
 import { DEFAULT_DIFFICULTY, type Difficulty } from './difficulty.ts';
-import { RAGE_CINEMATIC_MAX_TICKS, RAGE_TICKS, annoyanceLevelIndex } from './rage.ts';
+import { createTrickTracker, trickPoints, type TrickTracker, type TrickView } from './pranks.ts';
+import {
+  RAGE_CINEMATIC_MAX_TICKS,
+  RAGE_TICKS,
+  WAKE_ANNOYANCE,
+  annoyanceLevelIndex,
+} from './rage.ts';
 import {
   flyScore,
   humanScore,
@@ -37,7 +43,7 @@ export interface MatchConfig {
   readonly difficulty?: Difficulty;
 }
 
-export type MatchEndReason = 'kill' | 'timeout' | 'forfeit';
+export type MatchEndReason = 'kill' | 'timeout' | 'forfeit' | 'slept';
 
 export interface MatchResult {
   readonly winner: 'human' | 'fly';
@@ -98,6 +104,8 @@ export interface MatchSummary {
   readonly result: MatchResult;
   readonly scores: { readonly human: ScoreBreakdown; readonly fly: ScoreBreakdown };
   readonly stats: Readonly<MatchStats>;
+  /** Pranks and combo of both roles (MVP-MATCH-06). */
+  readonly tricks: { readonly human: TrickView; readonly fly: TrickView };
   readonly rage: {
     readonly entered: boolean;
     readonly outcome: RageState['outcome'];
@@ -117,11 +125,15 @@ export interface MatchHud {
   readonly annoyance: number;
   /** 0..4: calm, irritated, annoyed, angry, rage. */
   readonly annoyanceLevel: number;
+  /** The fly has woken the human, so the clock running out is a fly win (MVP-MATCH-02). */
+  readonly humanWoken: boolean;
   readonly handPain: { readonly left: boolean; readonly right: boolean };
   /** A hand is rushing at the fly (fly HUD danger marker). */
   readonly danger: boolean;
   /** Points so far, for the player's role (live score on the HUD). */
   readonly score: { readonly human: number; readonly fly: number };
+  /** Pranks and combo of both roles (MVP-MATCH-06). */
+  readonly tricks: { readonly human: TrickView; readonly fly: TrickView };
 }
 
 export interface MatchDeps {
@@ -169,7 +181,9 @@ const DANGER_RANGE_M = 1.2;
 
 /**
  * Match rules (MVP-FLOW-04, MVP-MATCH-01 to 05). A 3 s countdown with the world frozen, then the
- * clock. The human wins when a fly dies; the fly wins when the clock runs out. The first time the
+ * clock. The human wins when a fly dies; the fly wins when the clock runs
+ * out, but only if it woke the human (WAKE_ANNOYANCE); otherwise the human slept well and wins,
+ * so hiding or hovering all match is no strategy. The first time the
  * human's Annoyance reaches Rage (a RageEntered event from the emotion model) the match freezes
  * for the Rage cinematic; the host then calls cinematicDone() and a 45 s rage clock runs: the
  * human's hands and body get the boosts and costs of rage.ts. If it runs out with the fly alive
@@ -205,6 +219,7 @@ export function createMatchSystem(
   let announced = state.phase === 'playing';
   let cinematicOver = false;
   let humanId = 0;
+  let tricks: TrickTracker = createTrickTracker(0);
 
   function end(world: WorldState, winner: 'human' | 'fly', reason: MatchEndReason): void {
     state.phase = 'ended';
@@ -222,6 +237,10 @@ export function createMatchSystem(
     if (outcome !== 'timeout')
       world.events.push({ type: 'RageEnded', tick: world.tick, human: humanId, outcome });
   }
+
+  /** Rage counts by itself: nobody rages asleep. */
+  const humanWoken = (): boolean =>
+    stats.maxAnnoyance >= WAKE_ANNOYANCE || state.rage.phase !== 'none';
 
   function startRage(world: WorldState): void {
     const r = state.rage;
@@ -254,6 +273,7 @@ export function createMatchSystem(
     summary: () => summary,
     init(world) {
       humanId = world.agents.find((a) => a.role === 'human')?.id ?? 0;
+      tricks = createTrickTracker(world.seed);
     },
     step(world) {
       if (!announced) {
@@ -283,7 +303,8 @@ export function createMatchSystem(
       if (state.ticksLeft <= 0) {
         state.ticksLeft = 0;
         endRage(world, 'timeout');
-        end(world, 'fly', 'timeout');
+        if (humanWoken()) end(world, 'fly', 'timeout');
+        else end(world, 'human', 'slept');
         return;
       }
       if (r.phase === 'active') {
@@ -408,6 +429,10 @@ export function createMatchSystem(
     // Stale unpaired entries expire so they cannot pair with something much later.
     if (missTick >= 0 && world.tick - missTick > EPIC_FAIL_WINDOW_TICKS) missTick = -1;
     if (cause && world.tick - cause.tick > EPIC_FAIL_WINDOW_TICKS) cause = null;
+    if (state.phase !== 'countdown') {
+      const won = ended ? state.result?.reason === 'kill' : null;
+      out.push(...tricks.observe(world.tick, world.events.peek(), stats, won));
+    }
     for (const e of out) world.events.push(e);
     if (ended) finish(world);
   }
@@ -435,8 +460,12 @@ export function createMatchSystem(
       durationSeconds: config.durationSeconds,
       difficulty,
       result,
-      scores: { human: humanScore(input), fly: flyScore(input) },
+      scores: {
+        human: humanScore(input, trickPoints(tricks.view('human'))),
+        fly: flyScore(input, trickPoints(tricks.view('fly'))),
+      },
       stats: { ...stats },
+      tricks: { human: tricks.view('human'), fly: tricks.view('fly') },
       rage: {
         entered: state.rage.phase !== 'none',
         outcome: state.rage.outcome,
@@ -465,7 +494,10 @@ export function createMatchSystem(
         if (toward > 0.5) danger = true;
       }
     }
-    const live = scoreInputs(state.result?.winner ?? 'fly');
+    // What each side would have if the match ended on time now: a sleeping human beats the fly.
+    const live = { ...scoreInputs(state.result?.winner ?? 'fly'), humanWon: false };
+    const human = tricks.view('human');
+    const flyTricks = tricks.view('fly');
     return {
       phase: state.phase,
       countdownTicks: state.countdownTicks,
@@ -474,12 +506,16 @@ export function createMatchSystem(
       rageTicksLeft: state.rage.ticksLeft,
       annoyance: stats.annoyance,
       annoyanceLevel: annoyanceLevelIndex(stats.annoyance),
+      humanWoken: humanWoken(),
       handPain: { left: pain('left'), right: pain('right') },
       danger,
       score: {
-        human: summary?.scores.human.total ?? humanScore({ ...live, humanWon: false }).total,
-        fly: summary?.scores.fly.total ?? flyScore({ ...live, humanWon: false }).total,
+        human: summary?.scores.human.total ?? humanScore(live, trickPoints(human)).total,
+        fly:
+          summary?.scores.fly.total ??
+          flyScore({ ...live, humanWon: !humanWoken() }, trickPoints(flyTricks)).total,
       },
+      tricks: { human, fly: flyTricks },
     };
   }
 

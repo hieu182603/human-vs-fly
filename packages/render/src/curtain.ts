@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MapDefinition } from '@hvf/maps';
+import { nightView } from './night-prints.ts';
 import { paint, piece, SolidBatch } from './room-geometry.ts';
 
 /** The gathered panels sit in front of the sheers, inside the same 8 cm collision slab. */
@@ -32,17 +33,12 @@ export function buildCurtain(room: THREE.Group, map: MapDefinition): void {
       const edge = Math.abs(z) / width;
       const binding = Math.abs(t) > 0.47 ? 0.68 : 1;
       if (sheer) {
-        // Diffuse window light and the soft silhouette of a mullion in the linen.
-        const moon = Math.exp(-13 * edge ** 2 - 5 * (t - 0.08) ** 2);
-        const sash = 1 - 0.38 * Math.exp(-((z / 0.035) ** 2));
-        color
-          .setHex(0x233757)
-          .lerp(glow, moon)
-          .multiplyScalar(sash * (1.07 - x / depth) * binding);
+        // The folds shade the view printed on the linen.
+        color.setScalar((1.07 - x / depth) * binding);
       } else {
         const rim = Math.max(0, 1 - 4 * edge);
         color
-          .setHex(0x45475d)
+          .setHex(0x3d4488)
           .lerp(glow, rim)
           .multiplyScalar((0.23 - (1.9 * x) / depth) * binding);
       }
@@ -52,8 +48,13 @@ export function buildCurtain(room: THREE.Group, map: MapDefinition): void {
 
   const sheer = new THREE.Mesh(
     panel(0),
-    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      map: nightView(width, height),
+      side: THREE.DoubleSide,
+    }),
   );
+  sheer.name = 'night-view';
   const drapes = new THREE.Mesh(
     mergeGeometries([panel(-1), panel(1)]),
     new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 }),
